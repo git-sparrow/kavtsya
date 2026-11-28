@@ -65,6 +65,27 @@ function devServerHost(): string | undefined {
 
 const API_URL = resolveApiUrl();
 
+class UnrecognizedSessionReply extends Error {
+  constructor() {
+    super("get-session answered with neither a session nor null");
+  }
+}
+
+function isSessionReply(body: string): boolean {
+  try {
+    const reply = JSON.parse(body) as {
+      session?: { id?: unknown };
+      user?: { id?: unknown };
+    } | null;
+    return (
+      typeof reply?.session?.id === "string" &&
+      typeof reply.user?.id === "string"
+    );
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Better Auth client for the app. The Expo plugin stores the session in
  * SecureStore, so it survives app restarts (acceptance criterion), and uses the
@@ -72,6 +93,31 @@ const API_URL = resolveApiUrl();
  */
 export const authClient = createAuthClient({
   baseURL: API_URL,
+  fetchOptions: {
+    plugins: [
+      /**
+       * Better Auth's client reads an empty `get-session` body as `null`, the
+       * value the server sends for a revoked or expired session, and passes any
+       * other 2xx body on unchecked. This sees the raw reply first and rejects
+       * all but a session or the literal `null`. The session atom then keeps the
+       * cached session, as on a network failure, and the Expo plugin never
+       * caches the bad body, so only the server's own word ends a session.
+       */
+      {
+        id: "session-reply-guard",
+        name: "session-reply-guard",
+        hooks: {
+          async onResponse({ request, response }) {
+            if (!response.ok || !String(request.url).includes("/get-session"))
+              return;
+            const body = await response.clone().text();
+            if (body !== "null" && !isSessionReply(body))
+              throw new UnrecognizedSessionReply();
+          },
+        },
+      },
+    ],
+  },
   plugins: [
     expoClient({
       scheme: "kavtsya",

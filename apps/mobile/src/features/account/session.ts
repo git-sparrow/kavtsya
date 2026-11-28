@@ -11,15 +11,16 @@ import {
 } from "./account-storage";
 
 /**
- * Only `ended` is the server's word (or this device's sign-out); `unreachable`
- * keeps the account's data, because losing the network is not a session ending
- * (ADR 0006).
+ * Only `ended` is the server's word (or this device's sign-out); `unknown`
+ * (no reply, an error reply, or a reply the auth client's session-reply guard
+ * rejected) keeps the account's data, because losing the network is not a
+ * session ending (ADR 0006).
  */
 export type SessionState =
   | { kind: "pending" }
   | { kind: "signedIn"; userId: string }
   | { kind: "ended" }
-  | { kind: "unreachable" };
+  | { kind: "unknown" };
 
 type SessionQuery = ReturnType<typeof authClient.useSession>;
 
@@ -37,12 +38,12 @@ function toSessionState({
   if (data) return { kind: "signedIn", userId: data.user.id };
   if (isPending) return { kind: "pending" };
   return error && error.status !== 401
-    ? { kind: "unreachable" }
+    ? { kind: "unknown" }
     : { kind: "ended" };
 }
 
 async function forgetEndedAccount(state: SessionState): Promise<void> {
-  if (state.kind === "pending" || state.kind === "unreachable") return;
+  if (state.kind === "pending" || state.kind === "unknown") return;
   const previous = await accountOnDevice();
   if (state.kind === "signedIn") {
     if (previous === state.userId) return;

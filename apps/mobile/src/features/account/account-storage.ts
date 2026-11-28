@@ -1,8 +1,9 @@
 import * as SecureStore from "expo-secure-store";
 
 /**
- * Every SecureStore entry the app keeps PER ACCOUNT (#91). Sign-out removes
- * each one (#402), so a per-account entry exists only by being listed here.
+ * Every SecureStore entry the app keeps PER ACCOUNT (#91). The end of the
+ * account's session removes each one (#402, #438), so a per-account entry
+ * exists only by being listed here.
  */
 const ACCOUNT_ENTRIES = ["member_code", "push_consent_decided"] as const;
 

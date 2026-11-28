@@ -1,7 +1,7 @@
 import { DEVICE_ID_HEADER } from "@kavtsya/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { cleanup, renderHook, waitFor } from "./support/render-hook";
+import { act, cleanup, renderHook, waitFor } from "./support/render-hook";
 
 /**
  * Driven through the real Better Auth client and its Expo plugin, with only the
@@ -49,7 +49,8 @@ type GetSessionReply =
   | { kind: "session"; userId: string }
   | { kind: "none" }
   | { kind: "unauthorized" }
-  | { kind: "offline" };
+  | { kind: "offline" }
+  | { kind: "malformed"; body: string };
 let server: GetSessionReply = { kind: "offline" };
 let signOutReachesServer = true;
 
@@ -76,6 +77,8 @@ const fetchMock = vi.fn(
         return json({ message: "Unauthorized" }, 401);
       case "offline":
         throw new TypeError("Network request failed");
+      case "malformed":
+        return new Response(server.body, { status: 200 });
     }
   },
 );
@@ -164,6 +167,38 @@ it("keeps the account through a session check that fails on the network", async 
   expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
 });
 
+it.each([
+  ["an empty body", ""],
+  ["an empty object", "{}"],
+  ["an HTML page", "<html><body>Sign in to Wi-Fi</body></html>"],
+])(
+  "keeps the account through a 200 get-session reply with %s",
+  async (_, body) => {
+    const { hook, checkSession } = await signedInAs("user-a");
+
+    server = { kind: "malformed", body };
+    await checkSession();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    hook.rerender();
+
+    expect(hook.result.current).toEqual({ kind: "signedIn", userId: "user-a" });
+    expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
+  },
+);
+
+it("stays signed in on an offline launch after a malformed get-session reply", async () => {
+  const { checkSession } = await signedInAs("user-a");
+  server = { kind: "malformed", body: "" };
+  await checkSession();
+  cleanup();
+
+  server = { kind: "offline" };
+  const { hook } = await freshLaunch();
+
+  expect(hook.result.current).toEqual({ kind: "signedIn", userId: "user-a" });
+  expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
+});
+
 it("keeps the account and stays signed in on an offline launch", async () => {
   await signedInAs("user-a");
   cleanup();
@@ -186,7 +221,7 @@ it("keeps the account on an offline launch after its session expired", async () 
   server = { kind: "offline" };
   const { hook } = await freshLaunch();
 
-  expect(hook.result.current).toEqual({ kind: "unreachable" });
+  expect(hook.result.current).toEqual({ kind: "unknown" });
   expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
 });
 
