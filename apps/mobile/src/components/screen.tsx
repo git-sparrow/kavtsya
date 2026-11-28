@@ -1,14 +1,8 @@
-import { type ReactNode, useEffect, useState } from "react";
-import {
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  Text,
-  View,
-} from "react-native";
+import type { ReactNode } from "react";
+import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useKeyboardVisible } from "@/lib/use-keyboard-visible";
 import { fontFamily, useTheme } from "@/theme";
 
 import { EdgeFade } from "./edge-fade";
@@ -113,24 +107,4 @@ export function Screen({
       </View>
     </KeyboardAvoidingView>
   );
-}
-
-// Android emits only the `did` events; iOS's `will` events land in the same
-// frame as KeyboardAvoidingView's padding change.
-const keyboardShow =
-  Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-const keyboardHide =
-  Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-
-function useKeyboardVisible() {
-  const [visible, setVisible] = useState(() => Keyboard.isVisible());
-  useEffect(() => {
-    const show = Keyboard.addListener(keyboardShow, () => setVisible(true));
-    const hide = Keyboard.addListener(keyboardHide, () => setVisible(false));
-    return () => {
-      show.remove();
-      hide.remove();
-    };
-  }, []);
-  return visible;
 }
