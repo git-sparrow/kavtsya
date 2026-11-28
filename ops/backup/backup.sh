@@ -7,8 +7,17 @@ work_dir=
 cleanup() {
   status=$?
   trap - EXIT
-  if [[ -n "$work_dir" ]]; then rm -rf -- "$work_dir"; fi
-  if (( status != 0 )); then printf 'backup failed stage=%s\n' "$stage" >&2; fi
+  error=
+  if [[ -n "$work_dir" ]]; then
+    # Only the bracketed S3 error code is safe to print; the rest of the AWS
+    # CLI message can carry the endpoint, key or credentials.
+    if [[ -s "$work_dir/aws.err" ]]; then
+      error=$(grep -oE 'An error occurred \([A-Za-z0-9]+\)' "$work_dir/aws.err" | head -n 1 | tr -dc 'A-Za-z0-9 ' || true)
+      error=${error##* }
+    fi
+    rm -rf -- "$work_dir"
+  fi
+  if (( status != 0 )); then printf 'backup failed stage=%s%s\n' "$stage" "${error:+ error=$error}" >&2; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -42,7 +51,9 @@ s3() (
   export AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true AWS_MAX_ATTEMPTS=3
   export AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_PAGER=
   export AWS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
-  aws --endpoint-url "$endpoint" --cli-connect-timeout 15 --cli-read-timeout 120 "$@" 2>/dev/null
+  # R2 rejected the CLI's default checksum on a small PutObject (#310).
+  export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+  aws --endpoint-url "$endpoint" --cli-connect-timeout 15 --cli-read-timeout 120 "$@" 2>"$work_dir/aws.err"
 )
 
 stage=version

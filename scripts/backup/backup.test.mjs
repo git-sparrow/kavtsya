@@ -54,6 +54,10 @@ elif name == 'pg_restore':
 elif name == 'aws':
     if 'put-object' in args:
         if mode == 'upload': sys.exit(1)
+        if mode == 'denied':
+            print('\\nAn error occurred (SignatureDoesNotMatch) when calling the PutObject operation: '
+                  + os.environ['AWS_ACCESS_KEY_ID'] + ' ' + os.environ['AWS_SECRET_ACCESS_KEY'], file=sys.stderr)
+            sys.exit(254)
         body = pathlib.Path(args[args.index('--body') + 1]).read_bytes()
         (root / 'uploaded').write_bytes(body)
         with (root / 'keys').open('a') as out: out.write(args[args.index('--key') + 1] + '\\n')
@@ -147,6 +151,29 @@ for (const [mode, stage] of [
     assertCleaned(f.calls());
   });
 }
+
+test("names the S3 error code of a failed upload without leaking its message", (t) => {
+  const f = fixture(t, "denied");
+  const result = f.run();
+  assert.equal(result.status, 254);
+  assert.equal(result.stdout, "");
+  assert.equal(
+    result.stderr,
+    "backup failed stage=upload error=SignatureDoesNotMatch\n",
+  );
+  assertCleaned(f.calls());
+});
+
+test("sends S3 checksums only when the operation requires them", (t) => {
+  // R2 rejected the default checksum on a 23-byte PutObject from the image's
+  // AWS CLI 2.23.6 with SignatureDoesNotMatch (#310); `when_required` passed.
+  const f = fixture(t);
+  assert.equal(f.run().status, 0);
+  for (const call of f.calls().filter((call) => call.name === "aws")) {
+    assert.equal(call.env.AWS_REQUEST_CHECKSUM_CALCULATION, "when_required");
+    assert.equal(call.env.AWS_RESPONSE_CHECKSUM_VALIDATION, "when_required");
+  }
+});
 
 test("uploads complete bytes under unique UTC keys and isolates child credentials", (t) => {
   const f = fixture(t);
