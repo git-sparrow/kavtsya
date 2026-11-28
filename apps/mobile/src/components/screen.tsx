@@ -1,5 +1,12 @@
-import type { ReactNode } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fontFamily, useTheme } from "@/theme";
@@ -13,6 +20,8 @@ import { EdgeFade } from "./edge-fade";
  *
  * The status-bar inset stays outside the scroll viewport so content cannot
  * obscure its icons. The bottom inset scrolls beneath an `EdgeFade` strip.
+ * An open keyboard covers the bottom inset, so the viewport then ends at the
+ * keyboard and the native scroll view keeps the focused input in view.
  *
  * `header` replaces the centred brand wordmark with a screen-supplied top row
  * (the redesign drops the logo from the Mode landings — logo lives on sign-in +
@@ -32,8 +41,11 @@ export function Screen({
   const insets = useSafeAreaInsets();
   const hasHeader = header !== undefined;
   const headerIsFixed = hasHeader && fixedHeader;
+  const keyboardVisible = useKeyboardVisible();
+  const bottomInset = keyboardVisible ? 0 : insets.bottom;
   return (
-    <View
+    <KeyboardAvoidingView
+      behavior="padding"
       style={{
         flex: 1,
         backgroundColor: t.c.background,
@@ -59,12 +71,12 @@ export function Screen({
             gap: t.space[4],
             paddingHorizontal: t.space[6],
             paddingTop: headerIsFixed ? t.space[4] : t.space[6],
-            paddingBottom: insets.bottom + t.space[6],
+            paddingBottom: bottomInset + t.space[6],
           }}
           // `automatic` would re-add the safe area on top of the padding above and
           // push every screen down twice.
           contentInsetAdjustmentBehavior="never"
-          scrollIndicatorInsets={{ bottom: insets.bottom }}
+          scrollIndicatorInsets={{ bottom: bottomInset }}
           keyboardShouldPersistTaps="handled"
         >
           {headerIsFixed ? null : hasHeader ? (
@@ -97,8 +109,28 @@ export function Screen({
           {children}
         </ScrollView>
         <EdgeFade edge="top" inset={0} />
-        <EdgeFade edge="bottom" />
+        {!keyboardVisible && <EdgeFade edge="bottom" />}
       </View>
-    </View>
+    </KeyboardAvoidingView>
   );
+}
+
+// Android emits only the `did` events; iOS's `will` events land in the same
+// frame as KeyboardAvoidingView's padding change.
+const keyboardShow =
+  Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+const keyboardHide =
+  Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+function useKeyboardVisible() {
+  const [visible, setVisible] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const show = Keyboard.addListener(keyboardShow, () => setVisible(true));
+    const hide = Keyboard.addListener(keyboardHide, () => setVisible(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return visible;
 }
