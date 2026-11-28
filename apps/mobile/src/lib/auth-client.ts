@@ -65,6 +65,31 @@ function devServerHost(): string | undefined {
 
 const API_URL = resolveApiUrl();
 
+class UnrecognizedSessionReply extends Error {
+  constructor() {
+    super("get-session answered with neither a session nor null");
+  }
+}
+
+function parsedJson(body: string): unknown {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The user id of a `get-session` reply that carries a session. */
+export function sessionUserId(reply: unknown): string | undefined {
+  const { session, user } = (reply ?? {}) as {
+    session?: { id?: unknown };
+    user?: { id?: unknown };
+  };
+  return typeof session?.id === "string" && typeof user?.id === "string"
+    ? user.id
+    : undefined;
+}
+
 /**
  * Better Auth client for the app. The Expo plugin stores the session in
  * SecureStore, so it survives app restarts (acceptance criterion), and uses the
@@ -72,6 +97,30 @@ const API_URL = resolveApiUrl();
  */
 export const authClient = createAuthClient({
   baseURL: API_URL,
+  fetchOptions: {
+    plugins: [
+      /**
+       * Better Auth's client parses an empty `get-session` body to `null`, the
+       * value the server sends for a revoked or expired session, so only the
+       * raw text tells them apart. This rejects any 2xx body but a session or
+       * the literal `null`. The session atom then keeps the cached session, as
+       * on a network failure, and the Expo plugin does not cache the body.
+       */
+      {
+        id: "session-reply-guard",
+        name: "session-reply-guard",
+        hooks: {
+          async onResponse({ request, response }) {
+            const { pathname } = new URL(String(request.url));
+            if (!response.ok || !pathname.endsWith("/get-session")) return;
+            const body = await response.clone().text();
+            if (body !== "null" && !sessionUserId(parsedJson(body)))
+              throw new UnrecognizedSessionReply();
+          },
+        },
+      },
+    ],
+  },
   plugins: [
     expoClient({
       scheme: "kavtsya",

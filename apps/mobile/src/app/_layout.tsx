@@ -6,13 +6,15 @@ import { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { RenderErrorFallback } from "@/components/render-error-fallback";
-import { authClient } from "@/lib/auth-client";
+import { useSessionForgettingEndedAccounts } from "@/features/account/session";
+import { initForegroundNotifications } from "@/features/push/foreground-notifications";
 import { initCrashReporting } from "@/lib/crash-reporting";
 import { ThemePreferenceProvider, fontAssets, useTheme } from "@/theme";
 
 // As early as the root module allows. Its imports evaluate before this line,
 // so a throw while they load is the one kind it cannot report.
 initCrashReporting();
+initForegroundNotifications();
 
 // Hold the splash until both the cached session and the brand fonts resolve, so
 // the app never flashes a wrong-font or signed-out frame on launch.
@@ -59,19 +61,18 @@ function ThemedStatusBar() {
 }
 
 function RootShell() {
-  // useSession reads the SecureStore-cached session first, so a returning
-  // Customer lands authenticated without a network round-trip on launch.
-  const { data: session, isPending } = authClient.useSession();
+  const session = useSessionForgettingEndedAccounts();
   // A font failure shouldn't wedge launch — fall through to system fonts.
   const [fontsLoaded, fontError] = useFonts(fontAssets);
 
-  const ready = !isPending && (fontsLoaded || !!fontError);
+  const ready = session.kind !== "pending" && (fontsLoaded || !!fontError);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
   }, [ready]);
 
   if (!ready) return null; // splash stays up until the app is ready to paint
+  const signedIn = session.kind === "signedIn";
 
   return (
     <SafeAreaProvider>
@@ -80,10 +81,10 @@ function RootShell() {
           false the router redirects to the first available screen, so signing
           in/out reactively swaps the auth screen for the app and back. */}
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={!!session}>
+        <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(app)" />
         </Stack.Protected>
-        <Stack.Protected guard={!session}>
+        <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="sign-in" />
         </Stack.Protected>
       </Stack>

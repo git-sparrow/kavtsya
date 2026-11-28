@@ -6,10 +6,10 @@
         "repo": "cloudflare/skills"
       }
     },
-    "expo-plugins": {
+    "git-sparrow": {
       "source": {
         "source": "github",
-        "repo": "expo/skills"
+        "repo": "git-sparrow/skills"
       }
     },
     "mattpocock": {
@@ -27,11 +27,13 @@
   },
   "enabledPlugins": {
     "cloudflare@cloudflare": true,
-    "expo@expo-plugins": true,
+    "expo@claude-plugins-official": true,
     "mattpocock-skills@mattpocock": true,
-    "pstack@pstack-claude": true
+    "pstack@pstack-claude": true,
+    "skills@git-sparrow": true
   },
   "permissions": {
     "allow": ["mcp__argent"]
-  }
+  },
+  "skillListingBudgetFraction": 0.02
 }
