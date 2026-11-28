@@ -7,6 +7,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { RenderErrorFallback } from "@/components/render-error-fallback";
 import { useSessionForgettingEndedAccounts } from "@/features/account/session";
+import { SignedInAccountProvider } from "@/features/account/signed-in-account";
 import { initForegroundNotifications } from "@/features/push/foreground-notifications";
 import { initCrashReporting } from "@/lib/crash-reporting";
 import { ThemePreferenceProvider, fontAssets, useTheme } from "@/theme";
@@ -77,17 +78,19 @@ function RootShell() {
   return (
     <SafeAreaProvider>
       <ThemedStatusBar />
-      {/* Stack.Protected gates routes on the session: when a group's guard is
+      <SignedInAccountProvider userId={signedIn ? session.userId : null}>
+        {/* Stack.Protected gates routes on the session: when a group's guard is
           false the router redirects to the first available screen, so signing
           in/out reactively swaps the auth screen for the app and back. */}
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Protected guard={signedIn}>
-          <Stack.Screen name="(app)" />
-        </Stack.Protected>
-        <Stack.Protected guard={!signedIn}>
-          <Stack.Screen name="sign-in" />
-        </Stack.Protected>
-      </Stack>
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Protected guard={signedIn}>
+            <Stack.Screen name="(app)" />
+          </Stack.Protected>
+          <Stack.Protected guard={!signedIn}>
+            <Stack.Screen name="sign-in" />
+          </Stack.Protected>
+        </Stack>
+      </SignedInAccountProvider>
     </SafeAreaProvider>
   );
 }

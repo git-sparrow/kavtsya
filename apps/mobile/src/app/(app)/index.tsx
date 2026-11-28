@@ -9,6 +9,8 @@ import { Screen } from "@/components/screen";
 import { ErrorText } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
 import { signOut } from "@/features/account/sign-out";
+import { MemberCodeCard } from "@/features/loyalty/member-code-card";
+import { useMemberCode } from "@/features/loyalty/use-member-code";
 import { CustomerMode } from "@/features/mode/customer-mode";
 import { useMode } from "@/features/mode/mode-context";
 import { OwnerMode } from "@/features/mode/owner-mode";
@@ -57,6 +59,9 @@ export default function Home() {
   // next failure — and the focus refetch below can't re-raise the one they just
   // dismissed either.
   const shiftCheck = useScreenAction({ error: shiftError });
+  // Read here, not only inside Customer Mode: with `/api/me` failing no Mode
+  // can be derived, yet the cached code needs only the device session (#462).
+  const memberCode = useMemberCode();
 
   usePushTokenUpkeep(me?.pushConsent);
 
@@ -67,9 +72,13 @@ export default function Home() {
     }, [reload, reloadShift]),
   );
 
+  // Without the profile no Mode can be derived, but every account has a member
+  // code: dictating it still earns a Зернятко with no signal (ADR 0006, #462).
+  // Everything that needs the network waits behind the retry below.
   if (error) {
     return (
       <Screen>
+        {memberCode ? <MemberCodeCard code={memberCode} /> : null}
         <Card>
           <ErrorText>{error}</ErrorText>
           <Button

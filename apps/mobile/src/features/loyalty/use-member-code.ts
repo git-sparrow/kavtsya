@@ -5,7 +5,7 @@ import {
   accountKey,
   setAccountEntry,
 } from "@/features/account/account-storage";
-import { useMe } from "@/features/account/me-context";
+import { useSignedInAccountId } from "@/features/account/signed-in-account";
 import { fetchMemberCode } from "@/lib/api";
 
 /** The pre-#91 account-less entry — deleted on sight so nobody inherits it. */
@@ -19,18 +19,19 @@ const LEGACY_STORAGE_KEY = "kavtsya.member_code";
  * cached → fetched once and stored. A first launch that is offline retries on
  * the next mount; until then the QR screen simply omits the code line.
  *
- * Null until the signed-in account is known — the cache is keyed by account
- * (#91), so there is nothing safe to show before that.
+ * Keyed by the account the device session holds, not by `/api/me` (#91,
+ * #462): an offline cold launch knows the account but cannot load the profile,
+ * and that is exactly when the cached code matters. Null while no account is
+ * signed in.
  */
 export function useMemberCode(): string | null {
-  const { me } = useMe();
-  const userId = me?.id;
+  const userId = useSignedInAccountId();
   // The code is stored WITH the account it belongs to, and an account switch
   // drops it during this very render (the sanctioned adjust-state-on-render
   // pattern) — the previous account's code never paints, not even for the
   // frame before an effect could run.
   const [entry, setEntry] = useState<{
-    userId: string | undefined;
+    userId: string | null;
     code: string | null;
   }>({ userId, code: null });
   if (entry.userId !== userId) setEntry({ userId, code: null });
