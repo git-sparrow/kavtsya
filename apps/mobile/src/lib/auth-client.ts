@@ -71,19 +71,23 @@ class UnrecognizedSessionReply extends Error {
   }
 }
 
-function isSessionReply(body: string): boolean {
+function parsedJson(body: string): unknown {
   try {
-    const reply = JSON.parse(body) as {
-      session?: { id?: unknown };
-      user?: { id?: unknown };
-    } | null;
-    return (
-      typeof reply?.session?.id === "string" &&
-      typeof reply.user?.id === "string"
-    );
+    return JSON.parse(body);
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/** The user id of a `get-session` reply that carries a session. */
+export function sessionUserId(reply: unknown): string | undefined {
+  const { session, user } = (reply ?? {}) as {
+    session?: { id?: unknown };
+    user?: { id?: unknown };
+  };
+  return typeof session?.id === "string" && typeof user?.id === "string"
+    ? user.id
+    : undefined;
 }
 
 /**
@@ -96,22 +100,21 @@ export const authClient = createAuthClient({
   fetchOptions: {
     plugins: [
       /**
-       * Better Auth's client reads an empty `get-session` body as `null`, the
-       * value the server sends for a revoked or expired session, and passes any
-       * other 2xx body on unchecked. This sees the raw reply first and rejects
-       * all but a session or the literal `null`. The session atom then keeps the
-       * cached session, as on a network failure, and the Expo plugin never
-       * caches the bad body, so only the server's own word ends a session.
+       * Better Auth's client parses an empty `get-session` body to `null`, the
+       * value the server sends for a revoked or expired session, so only the
+       * raw text tells them apart. This rejects any 2xx body but a session or
+       * the literal `null`. The session atom then keeps the cached session, as
+       * on a network failure, and the Expo plugin does not cache the body.
        */
       {
         id: "session-reply-guard",
         name: "session-reply-guard",
         hooks: {
           async onResponse({ request, response }) {
-            if (!response.ok || !String(request.url).includes("/get-session"))
-              return;
+            const { pathname } = new URL(String(request.url));
+            if (!response.ok || !pathname.endsWith("/get-session")) return;
             const body = await response.clone().text();
-            if (body !== "null" && !isSessionReply(body))
+            if (body !== "null" && !sessionUserId(parsedJson(body)))
               throw new UnrecognizedSessionReply();
           },
         },
