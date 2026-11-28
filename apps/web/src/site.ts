@@ -10,10 +10,16 @@ export const CONTROLLER_NAME = "Олександр Горобець (Oleksandr H
 
 export const CONTACT_MAILTO = `mailto:${CONTACT_EMAIL}`;
 
-export const POLICY_EFFECTIVE_DATE = "6 листопада 2026 року";
+export const POLICY_EFFECTIVE_DATE = "28 листопада 2026 року";
 
 export const SENTRY_RETENTION =
   "Звіти про збої Sentry зберігає 30 днів на нашому поточному безкоштовному плані і 90 днів на платному.";
+
+export const BACKUP_RETENTION =
+  "Резервні копії бази даних видаляються автоматично через 30 днів після створення. Cloudflare стирає копію не в ту саму мить, а з невеликою затримкою після цього строку.";
+
+export const BACKUP_RESTORE_RULE =
+  "Якщо базу доведеться відновити з резервної копії, ми не запустимо застосунок, доки не повторимо видалення акаунтів і зміни згоди на новини від кав'ярень, зроблені після цієї копії.";
 
 interface StoreListing {
   store: string;

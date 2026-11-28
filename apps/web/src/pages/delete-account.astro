@@ -1,6 +1,8 @@
 ---
 import Page from "../layouts/Page.astro";
 import {
+  BACKUP_RESTORE_RULE,
+  BACKUP_RETENTION,
   BRAND,
   CONTACT_EMAIL,
   CONTROLLER_LEAD,
@@ -80,6 +82,10 @@ import {
     перестає працювати.
   </p>
   <p>{SENTRY_RETENTION}</p>
+  <p>
+    Резервні копії бази даних, зроблені до видалення, ще містять твої дані,
+    крім сеансів входу. {BACKUP_RETENTION} {BACKUP_RESTORE_RULE}
+  </p>
   <p>
     Якщо ти видаляєш акаунт у застосунку, він стирає з цього телефону твій код
     учасника та інші дані акаунта, крім вибраної теми оформлення. На інших
