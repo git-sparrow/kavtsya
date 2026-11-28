@@ -5,7 +5,7 @@ const SignedInAccountContext = createContext<string | null>(null);
 /**
  * The account the device session holds, from the root's session gate. Unlike
  * `/api/me` it needs no network, so per-account device data (the member code)
- * stays reachable on an offline cold launch (#462, ADR 0006).
+ * stays reachable on an offline cold launch (ADR 0006).
  */
 export function SignedInAccountProvider({
   userId,

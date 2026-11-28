@@ -1,16 +1,15 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback } from "react";
-import { ActivityIndicator } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 
 import { Button } from "@/components/button";
-import { Card } from "@/components/card";
 import { NoticeBanner } from "@/components/notice-banner";
 import { Screen } from "@/components/screen";
-import { ErrorText } from "@/components/text";
+import { StatusStrip } from "@/components/status-strip";
 import { useMe } from "@/features/account/me-context";
 import { signOut } from "@/features/account/sign-out";
 import { MemberCodeCard } from "@/features/loyalty/member-code-card";
-import { useMemberCode } from "@/features/loyalty/use-member-code";
+import { useCachedMemberCode } from "@/features/loyalty/use-member-code";
 import { CustomerMode } from "@/features/mode/customer-mode";
 import { useMode } from "@/features/mode/mode-context";
 import { OwnerMode } from "@/features/mode/owner-mode";
@@ -33,6 +32,45 @@ export { LandingErrorBoundary as ErrorBoundary } from "@/components/render-error
  * needs it still gets told what is missing.
  */
 const SHIFT_CHECK_FAILED_DETAIL = "Якщо ви на зміні, сканер поки недоступний.";
+
+/**
+ * `/api/me` failed, so no Mode can be derived. The member code needs only the
+ * device session, so a code Customer Mode already cached stays on screen:
+ * dictating it still earns a Зернятко with no signal (ADR 0006). The read is
+ * cache-only because the account's role is unknown here.
+ */
+function ProfileUnavailable({
+  error,
+  onRetry,
+}: {
+  error: string;
+  onRetry: () => void;
+}) {
+  const t = useTheme();
+  const memberCode = useCachedMemberCode();
+  return (
+    <Screen>
+      <View style={{ alignSelf: "stretch", gap: t.space[3] }}>
+        {memberCode ? <MemberCodeCard code={memberCode} /> : null}
+        <StatusStrip
+          intent="danger"
+          title="Не вдалося завантажити дані"
+          detail={error}
+        />
+        <Button
+          title="Спробувати знову"
+          variant="secondary"
+          onPress={onRetry}
+        />
+        <Button
+          title="Вийти"
+          variant="secondary"
+          onPress={() => void signOut()}
+        />
+      </View>
+    </Screen>
+  );
+}
 
 /**
  * The Mode dispatcher (#96, ADR 0015). The app opens here and renders exactly
@@ -59,9 +97,6 @@ export default function Home() {
   // next failure — and the focus refetch below can't re-raise the one they just
   // dismissed either.
   const shiftCheck = useScreenAction({ error: shiftError });
-  // Read here, not only inside Customer Mode: with `/api/me` failing no Mode
-  // can be derived, yet the cached code needs only the device session (#462).
-  const memberCode = useMemberCode();
 
   usePushTokenUpkeep(me?.pushConsent);
 
@@ -72,28 +107,8 @@ export default function Home() {
     }, [reload, reloadShift]),
   );
 
-  // Without the profile no Mode can be derived, but every account has a member
-  // code: dictating it still earns a Зернятко with no signal (ADR 0006, #462).
-  // Everything that needs the network waits behind the retry below.
   if (error) {
-    return (
-      <Screen>
-        {memberCode ? <MemberCodeCard code={memberCode} /> : null}
-        <Card>
-          <ErrorText>{error}</ErrorText>
-          <Button
-            title="Спробувати знову"
-            variant="secondary"
-            onPress={() => void reload()}
-          />
-          <Button
-            title="Вийти"
-            variant="secondary"
-            onPress={() => void signOut()}
-          />
-        </Card>
-      </Screen>
-    );
+    return <ProfileUnavailable error={error} onRetry={() => void reload()} />;
   }
 
   if (loading || !me) {

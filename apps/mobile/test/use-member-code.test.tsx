@@ -21,7 +21,7 @@ vi.mock("@/lib/api", () => ({ fetchMemberCode }));
 
 const { SignedInAccountProvider } =
   await import("../src/features/account/signed-in-account");
-const { useMemberCode } =
+const { useCachedMemberCode, useMemberCode } =
   await import("../src/features/loyalty/use-member-code");
 
 function signedInAs(userId: string | null) {
@@ -83,4 +83,28 @@ it("shows nothing while no account is signed in", () => {
 
   expect(result.current).toBeNull();
   expect(fetchMemberCode).not.toHaveBeenCalled();
+});
+
+it("the cache-only read shows a cached code and never asks the API", async () => {
+  store.set("kavtsya.member_code.u1", "K7Q4M2ZX");
+
+  const { result } = renderHook(() => useCachedMemberCode(), {
+    wrapper: signedInAs("u1"),
+  });
+
+  await waitFor(() => expect(result.current).toBe("K7Q4M2ZX"));
+  expect(fetchMemberCode).not.toHaveBeenCalled();
+});
+
+it("the cache-only read never creates a code for an account without one", async () => {
+  fetchMemberCode.mockResolvedValue("ABCD1234");
+
+  const { result } = renderHook(() => useCachedMemberCode(), {
+    wrapper: signedInAs("owner"),
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(result.current).toBeNull();
+  expect(fetchMemberCode).not.toHaveBeenCalled();
+  expect(store.size).toBe(0);
 });
