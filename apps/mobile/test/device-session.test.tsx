@@ -1,7 +1,7 @@
 import { DEVICE_ID_HEADER } from "@kavtsya/shared";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { cleanup, renderHook, waitFor } from "./support/render-hook";
+import { act, cleanup, renderHook, waitFor } from "./support/render-hook";
 
 /**
  * Driven through the real Better Auth client and its Expo plugin, with only the
@@ -49,7 +49,8 @@ type GetSessionReply =
   | { kind: "session"; userId: string }
   | { kind: "none" }
   | { kind: "unauthorized" }
-  | { kind: "offline" };
+  | { kind: "offline" }
+  | { kind: "raw"; body: string; contentType?: string };
 let server: GetSessionReply = { kind: "offline" };
 let signOutReachesServer = true;
 
@@ -62,11 +63,15 @@ const json = (body: unknown, status = 200) =>
 const fetchMock = vi.fn(
   async (input: RequestInfo | URL, _init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
-    if (url.endsWith("/sign-out")) {
+    const { pathname } = new URL(url);
+    if (pathname.endsWith("/sign-out")) {
       if (!signOutReachesServer) throw new TypeError("Network request failed");
       return json({ success: true });
     }
-    if (!url.includes("/get-session")) throw new Error(`unexpected ${url}`);
+    if (pathname.endsWith("/sign-in/email"))
+      return json({ redirect: false, token: "token", user: { id: "user-a" } });
+    if (!pathname.endsWith("/get-session"))
+      throw new Error(`unexpected ${url}`);
     switch (server.kind) {
       case "session":
         return json(sessionOf(server.userId));
@@ -76,6 +81,13 @@ const fetchMock = vi.fn(
         return json({ message: "Unauthorized" }, 401);
       case "offline":
         throw new TypeError("Network request failed");
+      case "raw":
+        return new Response(server.body, {
+          status: 200,
+          headers: server.contentType
+            ? { "content-type": server.contentType }
+            : undefined,
+        });
     }
   },
 );
@@ -118,7 +130,10 @@ beforeEach(() => {
   fetchMock.mockClear();
   signOutReachesServer = true;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
 
 it("forgets the account when the server revokes its session", async () => {
   const { hook, checkSession } = await signedInAs("user-a");
@@ -164,6 +179,70 @@ it("keeps the account through a session check that fails on the network", async 
   expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
 });
 
+it.each([
+  ["an empty body", ""],
+  ["an empty object", "{}"],
+  ["an HTML page", "<html><body>Sign in to Wi-Fi</body></html>"],
+])(
+  "keeps the account through a 200 get-session reply with %s",
+  async (_, body) => {
+    const { hook, checkSession } = await signedInAs("user-a");
+
+    server = { kind: "raw", body };
+    await checkSession();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    hook.rerender();
+
+    expect(hook.result.current).toEqual({ kind: "signedIn", userId: "user-a" });
+    expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
+  },
+);
+
+it.each([
+  ["a session", JSON.stringify(sessionOf("user-a"))],
+  ["null", "null"],
+])(
+  "keeps the account through a 200 get-session reply with %s as octet-stream",
+  async (_, body) => {
+    const { hook, checkSession } = await signedInAs("user-a");
+
+    server = { kind: "raw", body, contentType: "application/octet-stream" };
+    await checkSession();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    hook.rerender();
+
+    expect(hook.result.current).toEqual({ kind: "unknown" });
+    expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
+  },
+);
+
+it("signs in on an API host whose name contains get-session", async () => {
+  vi.stubEnv("EXPO_PUBLIC_API_URL", "https://get-session.example.com");
+  vi.resetModules();
+  const { authClient } = await import("../src/lib/auth-client");
+
+  const { data, error } = await authClient.signIn.email({
+    email: "user-a@example.com",
+    password: "password",
+  });
+
+  expect(error).toBeNull();
+  expect(data?.user.id).toBe("user-a");
+});
+
+it("stays signed in on an offline launch after a malformed get-session reply", async () => {
+  const { checkSession } = await signedInAs("user-a");
+  server = { kind: "raw", body: "" };
+  await checkSession();
+  cleanup();
+
+  server = { kind: "offline" };
+  const { hook } = await freshLaunch();
+
+  expect(hook.result.current).toEqual({ kind: "signedIn", userId: "user-a" });
+  expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
+});
+
 it("keeps the account and stays signed in on an offline launch", async () => {
   await signedInAs("user-a");
   cleanup();
@@ -186,7 +265,7 @@ it("keeps the account on an offline launch after its session expired", async () 
   server = { kind: "offline" };
   const { hook } = await freshLaunch();
 
-  expect(hook.result.current).toEqual({ kind: "unreachable" });
+  expect(hook.result.current).toEqual({ kind: "unknown" });
   expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
 });
 
