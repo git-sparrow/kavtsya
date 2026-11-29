@@ -8,7 +8,7 @@ const entries = (dir) => readdir(path.join(root, dir), { withFileTypes: true });
 const pluginDir = ".agents/plugins/mattpocock-skills";
 // Argent skills the release ships that we deliberately do not vendor.
 // Asserted absent below, not merely excused — see checkArgentVendoring().
-const PRUNED_SKILLS = ["argent-tv-interact"];
+const PRUNED_SKILLS = ["argent-tv-interact", "argent-macos-app-interact"];
 // Skills this repo owns, shared by Claude and Codex through one file each.
 const FIRST_PARTY_SKILLS = ["verify"];
 const plugin = JSON.parse(
@@ -94,8 +94,8 @@ async function checkRepoAgentWiring() {
 }
 
 /**
- * Everything that exists because Argent ships its skills, rules and agent
- * definitions as files we vendor and pin. If the provider ever changes, this
+ * Everything that exists because Argent ships its skills and rules as files
+ * we vendor and pin. If the provider ever changes, this
  * is the function that goes. Returns the vendored Argent skill names.
  */
 async function checkArgentVendoring() {
@@ -157,11 +157,10 @@ async function checkArgentVendoring() {
     }
   }
   routed.delete("argent-mcp"); // the MCP server, not a skill
-  routed.delete("argent-environment-inspector"); // an agent, asserted below
   for (const name of PRUNED_SKILLS) {
-    // Kavtsya ships iOS + Android phone targets only, so the TV skill is
-    // deliberately pruned even though the release ships it and both files
-    // route to it (docs/argent-howto.md). `argent init --local` restores the
+    // Kavtsya ships iOS + Android phone targets only, so the TV and Mac app
+    // skills are deliberately pruned even though the release ships them
+    // (docs/argent-howto.md). `argent init --local` restores the
     // full wizard set on every bump, so assert the prune rather than merely
     // exempting it from the routing check — an unnoticed restore is how a
     // pruned set drifts back.
@@ -195,14 +194,6 @@ async function checkArgentVendoring() {
   assert.equal(JSON.parse(command), claudeMcp.command, "MCP commands differ");
   assert.deepEqual(JSON.parse(args), claudeMcp.args, "MCP arguments differ");
 
-  const inspector = ".claude/agents/argent-environment-inspector.md";
-  assert((await stat(path.join(root, inspector))).size > 0);
-  assert(
-    (await read(".codex/agents/argent-environment-inspector.toml")).includes(
-      inspector,
-    ),
-    "Codex inspector must reference the shared instructions",
-  );
   assert(
     (await read("AGENTS.md")).includes(".claude/rules/argent.md"),
     "Shared instructions must route Codex to the Argent rules",

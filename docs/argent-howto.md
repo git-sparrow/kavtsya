@@ -15,7 +15,7 @@ things, in priority order:
 Local mode, same philosophy as our vendored skills — everything travels with the repo, no
 per-machine global installs:
 
-- **`@swmansion/argent`** pinned **exactly** (`0.27.0`, pre-1.0 API churn) in the root
+- **`@swmansion/argent`** pinned **exactly** (`0.35.0`, pre-1.0 API churn) in the root
   `devDependencies`. `pnpm install` is the whole setup on a fresh clone.
 - **`.mcp.json`** (committed) registers the MCP server for Claude Code. It runs the project-local
   copy (`node node_modules/@swmansion/argent/dist/cli.js mcp`) — nothing machine-specific in it.
@@ -27,8 +27,11 @@ per-machine global installs:
   > and this is exactly that.
 - **Skills** in `.agents/skills/argent-*` with `.claude/skills/` symlinks, tracked in
   `skills-lock.json` — the wizard followed our vendored-skills layout on its own.
-- **Rules & agent**: `.claude/rules/argent.md` (loaded for mobile work, see below),
-  `.claude/agents/argent-environment-inspector.md`.
+- **Rule**: `.claude/rules/argent.md` (loaded for mobile work, see below). Since 0.35 it is only
+  the "Argent is not installed" fallback: the usage guidance (tapping, device selection, skill
+  routing) ships as the MCP server's own instructions, so it reaches every client that loads the
+  server and needs no vendored file. The same release retired the `argent-environment-inspector`
+  agent; `init` deletes the copy it shipped.
 - **`.codex/config.toml`** is rewritten by `init` as well: it registers the same MCP server for
   Codex, inlines the rules file into `developer_instructions` (Codex has no always-on rules file),
   and writes a per-tool `approval_mode = "approve"` allowlist. That allowlist is Codex parity with
@@ -47,15 +50,15 @@ per-machine global installs:
   won't start.
 
 **Pruned from the wizard's output** (restore any time by re-running
-`./node_modules/.bin/argent init --local`): `argent-tv-interact` (no TV app, and none planned —
-Kavtsya is a phone app) and `.vscode/mcp.json` (gitignored anyway; nobody drives MCP from VS Code
+`./node_modules/.bin/argent init --local`): `argent-tv-interact` and `argent-macos-app-interact`
+(no TV or Mac app, and none planned — Kavtsya is a phone app) and `.vscode/mcp.json` (gitignored anyway; nobody drives MCP from VS Code
 here). Everything else the wizard ships is vendored.
 
 That prune has to be **re-applied after each bump** — `argent init` restores the full wizard set,
 including skills added since the last run. Prune the directory in `.agents/skills/`, its
 `.claude/skills/` symlink, **and** its `skills-lock.json` entry; leaving the lock entry behind is
 the failure mode that makes the set look tracked when it is not. `pnpm agents:check` now asserts
-the TV prune outright (#263), so a forgotten re-prune fails the gate instead of silently widening
+the prune outright (#263), so a forgotten re-prune fails the gate instead of silently widening
 the vendored set — and it sweeps the routing in **both** vendored files, since 0.25 inlines the
 same rules text into `.codex/config.toml`.
 
@@ -91,14 +94,14 @@ the name:
 We now have two flow systems, so keep the seam sharp rather than letting them drift into the same
 job (`docs/flows/README.md` owns the Maestro side):
 
-| | Argent flows (`argent-create-flow`, `argent-qa-flows`) | Maestro (`apps/mobile/.maestro/`) |
+| | Argent e2e tests (`argent-create-e2e`, `argent-qa-e2e`) | Maestro (`apps/mobile/.maestro/`) |
 | --- | --- | --- |
 | Driven by | an agent, in-session | `capture.sh` / CI, headless |
 | Good for | authoring and replaying a path while iterating; profiling A/B; regression evidence from acceptance criteria | the committed per-role screenshot gallery and E2E smoke suite |
-| Lives in | `.argent/flows/` | `apps/mobile/.maestro/` |
+| Lives in | `.argent/e2e/` (0.35 renamed flows to e2e tests; `.argent/flows/` is still read) | `apps/mobile/.maestro/` |
 
 Rule of thumb: if a human will re-run it on a schedule, it belongs in Maestro. If an agent needs to
-walk the same path twice in one session, record an Argent flow. **Do not port the gallery flows to
+walk the same path twice in one session, record an Argent e2e test. **Do not port the gallery flows to
 Argent** — duplicated E2E is exactly the "state in two places" debt the product principles rule
 out.
 
@@ -110,7 +113,7 @@ merge is restrictive, so no machine-level setting can turn it back on. `argent t
 then reports `source: config.json (project and global)`.
 
 Unlike the skill prune above, this one **does not need re-applying after a bump**: verified on
-0.25.2 (2026-09-23) and 0.27.0 (2026-10-05) by running a plain `argent init --local` afterwards
+0.25.2 (2026-09-23), 0.27.0 (2026-10-05) and 0.35.0 (2026-11-29) by running a plain `argent init --local` afterwards
 and re-reading the file and `telemetry status` — both unchanged. Telemetry is on by the wizard
 default otherwise, and excludes source code, paths, and tool inputs; 0.22 moved its transport
 from PostHog to OpenTelemetry OTLP (v0.22.0 release notes, read 2026-09-23).
@@ -150,7 +153,7 @@ Tips learned wiring this up (2026-07-10):
     short of the threshold — a single scan demos earn → redeem → Ворожка.
   - Also seeded: `pro.owner@` (Pro café + analytics history), `barista@` (rostered Barista),
     `new.owner@` / `new.customer@` (empty states) — see `seed-world.ts`.
-- **Recorded flows** (`.argent/flows/`, replay with `flow-execute`): `customer-qr-screen` and
+- **Recorded flows** (`.argent/flows/`, replay with `e2e-execute`): `customer-qr-screen` and
   `owner-to-scan-screen` walk from a fresh `open-url` to the respective screen — start every
   verification/design session by replaying one instead of re-deriving navigation. Prerequisites:
   stack running (`db:up` + `dev:api` + Metro), demo world seeded, simulator booted, the account

@@ -15,7 +15,6 @@ review; switch roles whenever useful.
 | Argent MCP | Local pinned dependency | `.mcp.json` | `.codex/config.toml` |
 | Cloudflare MCP (read-only) | `mcp.cloudflare.com/mcp`, signed in per tool with Read scopes | `cloudflare` plugin in `.claude/settings.json` | `.codex/config.toml`; `execute` prompts every call |
 | Argent rules | `.claude/rules/argent.md` | Claude rule file | Explicit read directed by `AGENTS.md` |
-| Environment inspector | `.claude/agents/argent-environment-inspector.md` | Claude agent | Thin `.codex/agents/` adapter reads the same instructions |
 
 Keep model choices, account sign-in, credentials and personal permission settings
 in each tool's user configuration. This repository config does not change the
@@ -26,7 +25,7 @@ application's AI provider or share subscription credentials between tools.
 1. Install the project prerequisites from `README.md`, then run
    `pnpm install --frozen-lockfile` from the checkout root.
 2. Run `pnpm agents:check`. It checks the shared import, relative skill links,
-   manifest coverage, inspector reference and matching Argent MCP commands.
+   manifest coverage and matching Argent MCP commands.
    It requires neither an AI account nor a running simulator.
 3. Open that checkout's root in the chosen client and complete its normal
    sign-in and workspace trust flow. Project Codex MCP settings require a trusted
