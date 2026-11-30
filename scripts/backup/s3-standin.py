@@ -2,7 +2,6 @@
 
 import hashlib
 import http.server
-import io
 import pathlib
 import ssl
 
@@ -24,6 +23,16 @@ def read_chunks(stream):
             raise ValueError("Invalid chunk framing")
 
 
+def has_request_checksum(headers):
+    """R2 answers SignatureDoesNotMatch to request checksums the AWS CLI sends by default."""
+    names = {name.lower() for name in headers.keys()}
+    return (
+        any(name.startswith("x-amz-checksum-") for name in names)
+        or bool(names & {"x-amz-sdk-checksum-algorithm", "x-amz-trailer"})
+        or "aws-chunked" in headers.get("Content-Encoding", "")
+    )
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -38,10 +47,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             data = read_chunks(self.rfile)
         else:
             data = self.rfile.read(int(self.headers["Content-Length"]))
-        if self.headers.get("Content-Encoding") == "aws-chunked":
-            data = read_chunks(io.BytesIO(data))
-        if len(data) != int(self.headers.get("X-Amz-Decoded-Content-Length", len(data))):
-            raise ValueError("Decoded object length differs")
+        if has_request_checksum(self.headers):
+            body = b"<Error><Code>SignatureDoesNotMatch</Code></Error>"
+            self.send_response(403)
+            self.send_header("Content-Type", "application/xml")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self.object_file().write_bytes(data)
         self.send_response(200)
         self.send_header("ETag", '"standin"')
