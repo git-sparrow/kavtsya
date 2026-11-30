@@ -22,6 +22,11 @@ Each build applies Debian's current security updates, so two builds of one
 commit can differ. Scan the image Railway built, not a local one: check the
 packages a scan flagged with `railway ssh -s api -- dpkg-query -W <package>`.
 
+To read one service's deploy state, `railway service status -s <service> --json`
+gives its status and `railway deployment list -s <service> --limit 1 --json` its
+commit. Region, cron schedule and image digest are only in `railway status --json`.
+(Checked on 2026-11-30 with Railway CLI 5.77.0 against `database-backup`.)
+
 ## Changing infrastructure
 
 Edit `.railway/railway.ts`, then from the repo root:
@@ -45,6 +50,14 @@ railway config plan --out plan.json
 railway config apply --plan plan.json
 ```
 
+Run `plan` from a checkout of `origin/main`: it reads `.railway/railway.ts` from
+the current checkout, so a feature branch plans its own, possibly older, file.
+`apply --plan` applies the pinned file without re-reading it. Without a terminal,
+such as an agent's shell or Claude Code's `!` prompt, `apply` refuses until given
+`--yes`. Add it only after the maintainer has reviewed that plan. (Seen on
+2026-11-28 with Railway CLI 5.71.0; `--plan` and `--yes` re-checked with `--help`
+on 5.77.0, 2026-11-30.)
+
 A custom domain can't be declared until it exists. Attach a new one only after
 the API passes its security review, and don't publish it or point a build at it
 before then. Create it with `railway domain <API_DOMAIN> -s api --port <API_PORT>`
@@ -63,8 +76,15 @@ them `preserve()`. `--stdin` keeps values out of shell history:
 ```bash
 openssl rand -base64 32 | railway variable set BETTER_AUTH_SECRET --stdin -s api
 openssl rand -base64 32 | railway variable set QR_TOKEN_SECRET --stdin -s api
-railway variable set ANTHROPIC_API_KEY --stdin -s generate-fortunes  # paste, then Ctrl-D
+pbpaste | railway variable set ANTHROPIC_API_KEY --stdin -s generate-fortunes
+pbcopy < /dev/null   # clear the clipboard
 ```
+
+`--stdin` takes exactly one `KEY`, and typing a value followed by Ctrl-D does not
+work from Claude Code's `!` prompt, so copy the secret and pipe `pbpaste` as above.
+Set a non-secret value, such as a bucket name or endpoint, as `KEY=VALUE`.
+(`--stdin` usage checked with `--help` on Railway CLI 5.77.0, 2026-11-30; the `!`
+prompt behaviour seen on 2026-11-28.)
 
 Rotating `BETTER_AUTH_SECRET` signs everyone out; rotating `QR_TOKEN_SECRET`
 invalidates QR codes for at most one TTL.
@@ -181,6 +201,12 @@ and at rest. Anyone with object read access can restore the archive.
      --set=ON_ERROR_STOP=1 --command='SHOW server_version;'
    ```
 
+   `railway ssh` needs an SSH key registered with Railway first
+   (`railway ssh keys add` or `railway ssh keys github`); without one it fails
+   with "No registered SSH keys found" (seen on 2026-11-28). The service image
+   tag in `railway status --json` (`postgres-ssl:18` on 2026-11-28) is a weaker
+   signal than this query. The job's `version` stage is the backstop: it compares
+   `server_version_num` with its client and fails a mismatch before dumping.
    The password is read from the official image's environment, never passed in
    arguments. Record the server major on #310. The image's preflight refuses a
    different major. Match the client image and isolated restore target to the
@@ -208,8 +234,10 @@ and at rest. Anyone with object read access can restore the archive.
    `railway add --service database-backup`. Do not pass `--repo` or `--image`.
    Confirm it has no source or deployment before supplying its preserved variables
    through the Secrets procedure above: `R2_BUCKET`, `R2_ENDPOINT_URL`,
-   `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. Withhold the final secret
-   until the disclosures in step 4 are live. Missing configuration makes the job
+   `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. The last two take the job
+   credential's (Object Read & Write) **Access Key ID** and **Secret Access Key**
+   from R2; the `AWS_` names are what the AWS CLI reads, not AWS credentials.
+   Withhold the final secret until the disclosures in step 4 are live. Missing configuration makes the job
    exit before connecting to the database. The empty service supplies an existing
    home for `preserve()` values without relying on new-service preservation.
    Use `https://<account-id>.eu.r2.cloudflarestorage.com` for an EU-jurisdiction
@@ -237,8 +265,9 @@ and at rest. Anyone with object read access can restore the archive.
 
 Use a trusted machine with Docker, the AWS CLI, enough private disk space, and
 this checkout at the snapshot's schema revision. Keep archives outside the repo.
-Run the following in Bash. Enter the separate Object Read-only credentials at
-hidden prompts. Set `R2_ENDPOINT_URL`, `R2_BUCKET`, and `BACKUP_KEY` to the
+Run the following in Bash in a real terminal: the hidden `read -s` prompts do not
+work from Claude Code's `!` prompt. Enter the separate Object Read-only
+credentials at hidden prompts. Set `R2_ENDPOINT_URL`, `R2_BUCKET`, and `BACKUP_KEY` to the
 nonsecret endpoint, bucket, and chosen object key before running:
 
 ```bash
