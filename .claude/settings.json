@@ -33,7 +33,17 @@
     "skills@git-sparrow": true
   },
   "permissions": {
-    "allow": ["mcp__argent"]
+    "allow": ["mcp__argent"],
+    "ask": [
+      "Bash(railway config apply *)",
+      "Bash(railway cron run *)",
+      "Bash(railway variable set *)",
+      "Bash(railway variables set *)",
+      "Bash(railway vars set *)",
+      "Bash(railway var set *)",
+      "Bash(railway add *)",
+      "Bash(gh pr merge *)"
+    ]
   },
   "skillListingBudgetFraction": 0.02
 }
