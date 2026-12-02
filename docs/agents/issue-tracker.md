@@ -16,6 +16,21 @@ Implemented work closes through a merged PR whose body says `Closes #<number>`;
 never close an issue directly for code or docs that have not merged. Direct
 `gh issue close` is for triage outcomes (duplicate, `wontfix`, out of scope).
 
+## Before dispatching an issue
+
+Check that `main` doesn't already meet it. A fix merged without `Closes #N`
+leaves its issue open: #327 fixed #401 five days after it was filed, and an
+agent later spent a run finding that out. Each of these finds #327 for #401
+(checked 2026-12-02):
+
+```sh
+gh pr list --state merged --search "<number> OR <key term>"
+git log origin/main --oneline -i --grep '<key term>'
+git log origin/main --oneline -S '<identifier the fix adds or removes>'
+```
+
+If `main` meets the issue, close it with a comment naming the commit.
+
 Infer the repo from `git remote -v` — `gh` does this automatically when run inside a clone.
 
 ## When a skill says "publish to the issue tracker"

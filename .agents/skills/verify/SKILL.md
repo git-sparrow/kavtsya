@@ -112,6 +112,23 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
 - If Argent tools are missing, check the client-specific setup in
   `docs/agents/workflow.md`; do not treat a config file as proof of a connection.
 - `pnpm db:reset` wipes the volume — re-run `db:seed-demo` after.
+- **Metro under `CI=1` doesn't watch files.** It logs "Metro is running in CI
+  mode, reloads are disabled" and keeps serving the bundle it built at start
+  (`@expo/cli` 57.0.30). On 2026-11-28 a main-vs-PR screenshot comparison was
+  really PR vs PR. Start Metro without `CI` for any before/after capture, or
+  restart it after each branch switch.
+- **`npx expo config --type introspect` is not evidence of native permissions.**
+  With an old gitignored `apps/mobile/android/` it still lists permissions the
+  config removed, because `withPermissions` only adds (#401). Only a clean
+  prebuild in a scratch copy shows the real manifest:
+  `CI=1 npx expo prebuild --no-install --clean`.
+- **Gboard opens handwriting under Argent taps** on the Android emulator. Turn
+  it off with `adb shell settings put secure stylus_handwriting_enabled 0`
+  (seen 2026-11-28; unverified on other emulator images).
+- **Return on the scanner's member-code field accrues.** `scan.member-code-input`
+  submits on Return exactly like «Нарахувати за кодом», so it records a real
+  Purchase and Зернятко for that Customer. After such a check, run
+  `db:seed-demo-fresh` to restore the core loop's one-short balance.
 - API dates cross the wire as strings: `apiFetch` deliberately
   overrides Better Auth's Date-reviving parser — don't "fix" string dates you
   see in responses.
