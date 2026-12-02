@@ -7,8 +7,9 @@
     "node": "^24.22.1"
   },
   "scripts": {
-    "dev:api": "pnpm --filter @kavtsya/api dev",
-    "dev:mobile": "pnpm --filter @kavtsya/mobile start",
+    "dev:api": "node scripts/dev.mjs api",
+    "dev:mobile": "node scripts/dev.mjs metro",
+    "dev:stop": "node scripts/dev.mjs stop",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && docker compose up -d --wait db",
