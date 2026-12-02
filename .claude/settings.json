@@ -37,12 +37,27 @@
     "ask": [
       "Bash(railway config apply *)",
       "Bash(railway cron run *)",
-      "Bash(railway variable set *)",
-      "Bash(railway variables set *)",
-      "Bash(railway vars set *)",
-      "Bash(railway var set *)",
+      "Bash(railway var* set *)",
+      "Bash(railway var* edit *)",
+      "Bash(railway var* delete *)",
+      "Bash(railway var* rm *)",
+      "Bash(railway var* remove *)",
       "Bash(railway add *)",
+      "Bash(railway down *)",
+      "Bash(railway redeploy *)",
+      "Bash(railway restart *)",
+      "Bash(railway service redeploy *)",
+      "Bash(railway service restart *)",
+      "Bash(railway service delete *)",
+      "Bash(railway service rm *)",
+      "Bash(railway service remove *)",
       "Bash(gh pr merge *)"
+    ],
+    "deny": [
+      "Bash(railway up *)",
+      "Bash(railway delete *)",
+      "Bash(railway rm *)",
+      "Bash(railway remove *)"
     ]
   },
   "skillListingBudgetFraction": 0.02
