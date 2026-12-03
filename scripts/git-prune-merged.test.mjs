@@ -205,19 +205,24 @@ describe("composeProjectName", () => {
 });
 
 describe("applyPrune", () => {
-  function run(
+  async function run(
     decisions,
     composeDown,
     others = [],
     projectName = (dir) => dir,
+    stopServers = () => {},
   ) {
     const calls = [];
-    const kept = applyPrune(decisions, {
+    const kept = await applyPrune(decisions, {
       worktrees: [
         ...decisions.map((d) => d.worktree).filter(Boolean),
         ...others,
       ],
       projectName,
+      stopServers: async (dir) => {
+        calls.push(`stop ${dir}`);
+        await stopServers(dir);
+      },
       composeDown: (dir) => {
         calls.push(`down ${dir}`);
         composeDown(dir);
@@ -229,11 +234,15 @@ describe("applyPrune", () => {
     return { kept, calls };
   }
 
-  it("takes the Postgres down before removing the worktree and branch", () => {
+  it("stops the dev servers, then takes the Postgres down, before removing the worktree and branch", async () => {
     const worktree = tree("fix/a");
-    const { kept, calls } = run([{ branch: "fix/a", worktree }], () => {});
+    const { kept, calls } = await run(
+      [{ branch: "fix/a", worktree }],
+      () => {},
+    );
     assert.deepEqual(kept, []);
     assert.deepEqual(calls, [
+      `stop ${worktree.path}`,
       `down ${worktree.path}`,
       `remove ${worktree.path}`,
       "branch fix/a",
@@ -241,9 +250,9 @@ describe("applyPrune", () => {
     ]);
   });
 
-  it("keeps the worktree and branch, with the reason, when compose fails", () => {
+  it("keeps the worktree and branch, with the reason, when compose fails", async () => {
     const worktree = tree("fix/a");
-    const { kept, calls } = run([{ branch: "fix/a", worktree }], () => {
+    const { kept, calls } = await run([{ branch: "fix/a", worktree }], () => {
       throw new Error("Cannot connect to the Docker daemon");
     });
     assert.equal(kept.length, 1);
@@ -257,10 +266,29 @@ describe("applyPrune", () => {
     );
   });
 
-  it("keeps a worktree whose Compose project another checkout shares, without running down -v", () => {
+  it("keeps the worktree and branch, with the reason, when a dev server will not stop", async () => {
+    const worktree = tree("fix/a");
+    const { kept, calls } = await run(
+      [{ branch: "fix/a", worktree }],
+      () => {},
+      [],
+      undefined,
+      () => {
+        throw new Error("api (process group 42) survived SIGKILL");
+      },
+    );
+    assert.equal(kept.length, 1);
+    assert.match(kept[0].reason, /could not stop the dev servers.*survived/);
+    assert.deepEqual(
+      calls.filter((call) => /^(down|remove|branch) /.test(call)),
+      [],
+    );
+  });
+
+  it("keeps a worktree whose Compose project another checkout shares, without running down -v", async () => {
     const main = { path: "/a/X", branch: "main", main: true };
     const worktree = { path: "/b/X", branch: "fix/a", main: false };
-    const { kept, calls } = run(
+    const { kept, calls } = await run(
       [{ branch: "fix/a", worktree }],
       () => {
         throw new Error("docker must not run");
@@ -276,18 +304,21 @@ describe("applyPrune", () => {
     );
   });
 
-  it("needs no Docker for a branch without a worktree", () => {
-    const { kept, calls } = run([{ branch: "fix/a", worktree: null }], () => {
-      throw new Error("docker must not run");
-    });
+  it("needs no Docker for a branch without a worktree", async () => {
+    const { kept, calls } = await run(
+      [{ branch: "fix/a", worktree: null }],
+      () => {
+        throw new Error("docker must not run");
+      },
+    );
     assert.deepEqual(kept, []);
     assert.deepEqual(calls, ["branch fix/a", "log pruned fix/a"]);
   });
 
-  it("keeps going after one worktree fails", () => {
+  it("keeps going after one worktree fails", async () => {
     const failing = tree("fix/a");
     const fine = tree("fix/b");
-    const { kept, calls } = run(
+    const { kept, calls } = await run(
       [
         { branch: "fix/a", worktree: failing },
         { branch: "fix/b", worktree: fine },

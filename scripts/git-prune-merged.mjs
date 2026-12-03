@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
+import { RECORD_DIR, stopRecorded } from "./dev.mjs";
 import { withDbPort } from "./env-worktree.mjs";
 import { parseWorktrees } from "./worktrees.mjs";
 
@@ -20,6 +21,7 @@ const DISPOSABLE = [
   ".husky/_/",
   "coverage/",
   "apps/web/src/styles/tokens.css",
+  `${RECORD_DIR}/`,
 ];
 
 /**
@@ -111,16 +113,24 @@ function git(args, cwd) {
 }
 
 /**
- * Carries out the prune decisions. A worktree's Postgres (its Compose project,
- * container and volume) goes before the worktree does; when that fails the
- * worktree and branch stay, so a later run finishes the job. So do they when
- * another checkout in `worktrees` shares the Compose project name, since
- * `down -v` would delete that checkout's database too. Returns the
- * `{ branch, reason }` of each one kept.
+ * Carries out the prune decisions. A worktree's recorded dev servers, then its
+ * Postgres (its Compose project, container and volume) go before the worktree
+ * does; when either fails the worktree and branch stay, so a later run
+ * finishes the job. So do they when another checkout in `worktrees` shares the
+ * Compose project name, since `down -v` would delete that checkout's database
+ * too. Returns the `{ branch, reason }` of each one kept.
  */
-export function applyPrune(
+export async function applyPrune(
   decisions,
-  { worktrees, projectName, composeDown, removeWorktree, deleteBranch, log },
+  {
+    worktrees,
+    projectName,
+    stopServers,
+    composeDown,
+    removeWorktree,
+    deleteBranch,
+    log,
+  },
 ) {
   const kept = [];
   for (const { branch, worktree } of decisions) {
@@ -132,6 +142,14 @@ export function applyPrune(
       );
       if (clash) {
         const reason = `Compose project "${name}" is shared with ${clash.path}; docker compose down -v would delete its Postgres too`;
+        kept.push({ branch, reason });
+        log(`kept   ${branch}: ${reason}`);
+        continue;
+      }
+      try {
+        await stopServers(worktree.path);
+      } catch (error) {
+        const reason = `could not stop the dev servers recorded in ${worktree.path}: ${error.message}`;
         kept.push({ branch, reason });
         log(`kept   ${branch}: ${reason}`);
         continue;
@@ -157,7 +175,7 @@ const mainEnvOf = (worktrees) => {
   return existsSync(file) ? readFileSync(file, "utf8") : null;
 };
 
-function main() {
+async function main() {
   const apply = process.argv.includes("--apply");
   const worktrees = parseWorktrees(git(["worktree", "list", "--porcelain"]));
   const branches = git([
@@ -222,7 +240,7 @@ function main() {
       worktree && !worktree.main ? ` (${path.basename(worktree.path)})` : "";
     const postgres =
       action === "prune" && worktree
-        ? "; its Postgres goes too (docker compose down -v)"
+        ? "; its dev servers and Postgres go too (docker compose down -v)"
         : "";
     console.log(`${action.padEnd(5)} ${branch}${where}: ${reason}${postgres}`);
   }
@@ -233,9 +251,10 @@ function main() {
       console.log(`\nRun with --apply to prune ${prunable.length}.`);
     return;
   }
-  const kept = applyPrune(prunable, {
+  const kept = await applyPrune(prunable, {
     worktrees,
     projectName: composeProjectName,
+    stopServers: stopRecorded,
     composeDown: (cwd) =>
       execFileSync("docker", ["compose", "down", "-v"], {
         cwd,
@@ -253,5 +272,5 @@ function main() {
 
 // Not `import.meta.main`: matches scripts/deps-check/check-deps.mjs.
 if (process.argv[1] && import.meta.filename === path.resolve(process.argv[1])) {
-  main();
+  await main();
 }

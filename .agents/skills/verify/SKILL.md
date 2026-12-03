@@ -39,8 +39,9 @@ agent must not reset that database or run its suite concurrently.
 pnpm db:up             # local Postgres (docker compose); needs Docker running: open -a Docker
 pnpm db:seed-demo      # idempotent demo world (additive; safe to re-run mid-demo)
 # pnpm db:seed-demo-fresh   # wipe data tables then reseed — clears accreted junk
-pnpm dev:api           # API on :3000 — runs migrations first (predev)
-pnpm dev:mobile        # Metro on :8081 (only needed for mobile surfaces)
+pnpm dev:api           # API on :3000 (PORT=3001 for another) — runs migrations first (predev)
+pnpm dev:mobile        # Metro on :8081 (--port 8082 for another; only needed for mobile surfaces)
+pnpm dev:stop          # when done: stops the servers this checkout started, and only those
 ```
 
 Demo world — one defined, idempotent roster (source of truth: `apps/api/scripts/seed-world.ts`).

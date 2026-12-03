@@ -66,7 +66,7 @@ re-run the suite on both platforms when you do.
 ```sh
 pnpm db:up && pnpm db:seed-demo             # seeded demo world (seed-world.ts)
 pnpm dev:api                                # API on :3000
-pnpm --filter @kavtsya/mobile exec expo start --no-dev --minify   # production-mode Metro
+pnpm dev:mobile --no-dev --minify           # production-mode Metro
 # …with the dev build booted on the simulator, then:
 apps/mobile/.maestro/capture.sh
 ```
@@ -147,7 +147,7 @@ and logs, `maestro/suite.log` the whole suite's console output, plus `api.log` a
 ```sh
 pnpm db:up && pnpm migrate && pnpm db:seed-demo
 pnpm dev:api
-pnpm --filter @kavtsya/mobile exec expo start --no-dev --minify
+pnpm dev:mobile --no-dev --minify
 (cd apps/mobile && npx expo run:android --no-bundler)   # debug build on a booted emulator
 MAESTRO_DEVICE=emulator-5554 CAPTURE_SCANNER=1 apps/mobile/.maestro/capture.sh
 ```

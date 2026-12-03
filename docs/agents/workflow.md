@@ -159,8 +159,8 @@ other runtime resources before starting services or checks:
 | --- | --- |
 | API test database | Each checkout runs its own Postgres via `DB_PORT`; one test run at a time per checkout. |
 | Development database | Each checkout runs its own Postgres via `DB_PORT`. Never reset or seed another checkout's. |
-| API / Metro | One owner at a time of the default ports. |
-| Simulator / emulator | One owner per device; identify the app/build and attached Metro instance. |
+| API / Metro | Each checkout's own, on ports no other checkout uses (`PORT=3001 pnpm dev:api`, `pnpm dev:mobile --port 8082`). |
+| Simulator / emulator | Each agent's own, created for its task: `.claude/rules/argent.md`, "Own your devices and Metro". |
 
 The test harness reads `TEST_DATABASE_URL` in
 `apps/api/test/helpers/testDb.ts`. Its `fileParallelism: false` setting coordinates
@@ -171,14 +171,17 @@ names the container and data volume after the checkout folder and publishes
 run `docker compose down -v` in a worktree before removing it by hand;
 `pnpm git:prune-merged --apply` does this for you.
 
-Record ownership in the handoff and release it
+`pnpm dev:api` and `pnpm dev:mobile` record the server's process group in the
+checkout's gitignored `.dev/`; `pnpm dev:stop` stops what that checkout recorded
+and nothing else. Record ownership in the handoff and release it
 when done. After a PR merges, run `pnpm git:prune-merged` from the main checkout:
 it lists each local branch with a keep or prune decision, and `-- --apply`
-removes the merged branches with their worktrees and each worktree's Postgres
-(`docker compose down -v`; a worktree stays, with the reason, when that fails or
+removes the merged branches with their worktrees, each worktree's recorded dev
+servers and its Postgres (`docker compose down -v`; a worktree stays, with the
+reason, when either fails or
 when another checkout shares its Compose project name). It
 keeps any worktree that holds uncommitted, untracked or non-build ignored files,
-including a `.env` that differs from what `pnpm env:worktree` would write. Stop only task-owned processes and Argent device servers, naming the
+including a `.env` that differs from what `pnpm env:worktree` would write. Stop only task-owned processes (`pnpm dev:stop`) and Argent device servers, naming the
 devices used. Never run a machine-wide cleanup or `db:reset` as handoff housekeeping.
 
 ## Maintenance and verification sources
