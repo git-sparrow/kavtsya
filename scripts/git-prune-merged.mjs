@@ -21,6 +21,7 @@ const DISPOSABLE = [
   ".husky/_/",
   "coverage/",
   "apps/web/src/styles/tokens.css",
+  "apps/mobile/expo-env.d.ts",
   `${RECORD_DIR}/`,
 ];
 

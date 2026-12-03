@@ -120,6 +120,7 @@ describe("workAtStake", () => {
       "!! apps/mobile/ios/Podfile.lock",
       "!! .husky/_/pre-commit",
       "!! apps/web/src/styles/tokens.css",
+      "!! apps/mobile/expo-env.d.ts",
       "!! apps/api/.env",
       "!! .claude/settings.local.json",
     ].join("\n");
