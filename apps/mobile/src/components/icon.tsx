@@ -25,7 +25,7 @@ const GLYPHS: Record<string, ReactNode> = {
   // Плюс / мінус for the threshold stepper.
   plus: <Path d="M12 5v14M5 12h14" />,
   minus: <Path d="M5 12h14" />,
-  // Viewfinder brackets — the «Сканувати QR клієнта» hero glyph.
+  // Viewfinder brackets — the «Сканувати QR гостя» hero glyph.
   scan: (
     <Path d="M4 8V6a2 2 0 012-2h2M16 4h2a2 2 0 012 2v2M20 16v2a2 2 0 01-2 2h-2M8 20H6a2 2 0 01-2-2v-2" />
   ),
@@ -61,7 +61,7 @@ const GLYPHS: Record<string, ReactNode> = {
       <Path d="M10 20v-4.5h4V20" />
     </>
   ),
-  // Мій профіль клієнта — a single person (head + shoulders).
+  // Перейти в режим гостя — a single person (head + shoulders).
   user: (
     <>
       <Circle cx={12} cy={8} r={3.4} />

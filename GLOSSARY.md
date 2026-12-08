@@ -6,9 +6,9 @@ A multi-café loyalty platform for the Ukrainian market. Each Café runs its own
 
 ### Participants
 
-**Customer**:
+**Customer** («гість», pl. «гості» in the UI and on the website):
 A person who uses the app to collect Зернятка and redeem Rewards at participating Cafés.
-_Avoid_: User, member, guest
+_Avoid_: User, member, guest (in code/docs); «клієнт» (in the UI)
 
 **Кавовар** (CafeOwner in code and docs):
 The operator of a participating Café — scans Customer QR codes, configures the loyalty program, and sends push notifications. A CafeOwner is also a Customer: one account holds both roles, and CafeOwner Mode is simply unlocked on top of the standard Customer experience. Café registration is a post-signup action from Settings; registering unlocks CafeOwner Mode, which then becomes the account's primary surface (ADR 0015).

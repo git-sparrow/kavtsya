@@ -79,7 +79,7 @@ function ProAnalytics({ cafeId }: { cafeId: string }) {
 /** The three promises Pro Аналітика buys — the last cross-sells Розсилка (5a's twin). */
 const ANALYTICS_CHECKS = [
   "Пікові години — коли ставити другого бариста",
-  "Нові та постійні клієнти — за 7 чи 30 днів",
+  "Нові та постійні гості — за 7 чи 30 днів",
   "Разом з Розсилкою: розкажи постійним про нове",
 ];
 
