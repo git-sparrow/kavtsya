@@ -77,6 +77,8 @@ const NO_BODY: Parser<void> = { parse: () => undefined };
  */
 type RejectionMapper = (code: string) => Error | undefined;
 
+const NO_CONNECTION = "Немає з'єднання — перевірте інтернет і спробуйте ще раз";
+
 type RequestOptions = {
   method?: string;
   body?: unknown;
@@ -102,7 +104,10 @@ async function request<T>(
   if (method) wire.method = method;
   if (body !== undefined) wire.body = body;
 
-  const { data, error } = await apiFetch(path, wire);
+  const { data, error } = await apiFetch(path, wire).catch((cause) => {
+    // No answer at all: the device's own fetch error is not screen copy.
+    throw new Error(NO_CONNECTION, { cause });
+  });
   if (error) throw toError(error, fallback, rejections);
   return schema.parse(data);
 }
