@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import { useEffect } from "react";
+import { AccessibilityInfo, Platform, Text, View } from "react-native";
 
 import { Icon, type IconName } from "@/components/icon";
 import { fontFamily, useTheme } from "@/theme";
@@ -55,7 +56,8 @@ export function statusBackground(
  * One anatomy, three intents: a `radius-md` strip with an icon + a bold title +
  * an optional detail line. Status is always icon + text, never colour alone, and
  * the strip is a live region so a screen-reader hears the outcome on mount
- * (danger is assertive; success/info polite).
+ * (danger is assertive; success/info polite). Live regions are Android-only, so
+ * on iOS a danger strip announces itself instead.
  * - `success` — `success-surface`, check glyph + title in `success`.
  * - `danger` — `danger-surface`, alert glyph + title in `danger`, detail is the
  *   recovery instruction.
@@ -83,6 +85,13 @@ export function StatusStrip({
   const t = useTheme();
 
   const { bg, icon, accent, onAccent } = intentSpec(t)[intent];
+
+  const announcement = detail ? `${title} ${detail}` : title;
+  useEffect(() => {
+    if (intent === "danger" && Platform.OS === "ios") {
+      AccessibilityInfo.announceForAccessibility(announcement);
+    }
+  }, [intent, announcement]);
 
   return (
     <View
