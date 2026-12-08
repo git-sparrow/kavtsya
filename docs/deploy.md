@@ -123,11 +123,21 @@ build in [`apps/web`](../apps/web), served by the Worker `kavtsya-web` at
 | Account deletion | `https://kavtsya.com/delete-account/` |
 | Support | `https://kavtsya.com/support/` |
 
-Workers Builds deploys from `main` (root directory `apps/web`, production
-branch `main`). It runs `pnpm install --frozen-lockfile && pnpm build`, then
-`npx wrangler deploy`, and installs the whole workspace. After a site change, open the Cloudflare check on
-the merge commit. In the Worker's **Builds** tab, confirm that the same commit
-deployed successfully from a push, then check the changed page on
+In **Workers & Pages → kavtsya-web → Settings → Build → Build watch paths**,
+set **Include paths** to these two repository-relative patterns and leave
+**Exclude paths** empty:
+
+- `apps/web/*`
+- `packages/shared/design-tokens.json`
+
+Cloudflare's [directory wildcard](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/)
+covers nested files. The shared token file is a separate input to the site build.
+
+Workers Builds deploys from `main` with root directory `apps/web`. It runs
+`pnpm install --frozen-lockfile && pnpm build`, then `npx wrangler deploy`,
+and installs the whole workspace. After a site change, open the Cloudflare
+check on the merge commit. In the Worker's **Builds** tab, confirm that the
+same commit deployed successfully from a push, then check the changed page on
 `https://kavtsya.com`.
 
 If the merge has no Cloudflare check or build, open GitHub's
