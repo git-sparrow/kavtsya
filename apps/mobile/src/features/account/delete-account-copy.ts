@@ -1,6 +1,6 @@
 import type { DeletionPreview, OwnedCafeClosure } from "@kavtsya/shared";
 
-import { BEAN_FORMS, CLIENT_FORMS, pluralizeUk } from "@/lib/plural";
+import { BEAN_FORMS, CUSTOMER_FORMS, pluralizeUk } from "@/lib/plural";
 
 /**
  * The words of the delete-account exit (#143, screens 6b/7d), kept apart from
@@ -52,24 +52,24 @@ function beansInventory(preview: DeletionPreview): string | null {
 }
 
 /**
- * «37 клієнтів втратять свої зернятка тут — і побачать, що кав'ярня закрита» —
+ * «37 гостей втратять свої зернятка тут — і побачать, що кав'ярня закрита» —
  * the weight of ONE Café's closure, spelled out (7d).
  *
  * BOTH verbs agree, not just the noun: Ukrainian takes the singular after a
- * *one* form, so 1 and 41 read «клієнт втратить … і побачить». The second clause
+ * *one* form, so 1 and 41 read «гість втратить … і побачить». The second clause
  * drops its pronoun rather than picking one, which keeps it agreeing with the
- * elided «клієнт» and avoids putting a gender on a real person.
+ * elided «гість» and avoids putting a gender on a real person.
  */
 function customersLoseHere(n: number): string {
-  const noun = pluralizeUk(n, CLIENT_FORMS);
-  const one = noun === CLIENT_FORMS.one;
+  const noun = pluralizeUk(n, CUSTOMER_FORMS);
+  const one = noun === CUSTOMER_FORMS.one;
   return `${n} ${noun} ${one ? "втратить" : "втратять"} свої зернятка тут — і ${
     one ? "побачить" : "побачать"
   }, що кав'ярня закрита.`;
 }
 
 /**
- * The same weight across SEVERAL Cafés — «Клієнти втратять свої зернятка: 37 у
+ * The same weight across SEVERAL Cafés — «Гості втратять свої зернятка: 37 у
  * «Демо», 4 у «Вечір».»
  *
  * The counts are deliberately NOT summed. One Customer can hold Зернятка at two
@@ -82,7 +82,7 @@ function customersLosePerCafe(cafes: readonly OwnedCafeClosure[]): string {
     .filter((c) => c.affectedCustomers > 0)
     .map((c) => `${c.affectedCustomers} у «${c.cafeName}»`)
     .join(", ");
-  return `Клієнти втратять свої зернятка: ${named} — і побачать, що кав'ярні закриті.`;
+  return `Гості втратять свої зернятка: ${named} — і побачать, що кав'ярні закриті.`;
 }
 
 /** The Customer's question (6b): what disappears, named Café by Café. */

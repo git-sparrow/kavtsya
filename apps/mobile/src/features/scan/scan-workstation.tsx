@@ -132,7 +132,7 @@ export function ScanWorkstation({
     return (
       <Screen header={header}>
         <Muted style={{ textAlign: "left" }}>
-          Щоб сканувати QR-код клієнта, потрібен доступ до камери.
+          Щоб сканувати QR-код гостя, потрібен доступ до камери.
         </Muted>
         <Button
           title="Дозволити камеру"
@@ -155,7 +155,7 @@ export function ScanWorkstation({
             testID="scan.member-code-input"
             value={typedCode}
             onChangeText={setTypedCode}
-            placeholder="Або введи код клієнта"
+            placeholder="Або введи код гостя"
             autoCapitalize="characters"
             autoCorrect={false}
             onSubmitEditing={submitTypedCode}
@@ -354,7 +354,7 @@ function Viewfinder({
           color: t.color.neutral[100],
         }}
       >
-        Наведи камеру на QR-код клієнта
+        Наведи камеру на QR-код гостя
       </Text>
     </View>
   );

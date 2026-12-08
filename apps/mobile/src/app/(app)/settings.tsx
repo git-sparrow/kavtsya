@@ -325,8 +325,8 @@ export default function Settings() {
                 <ListRow
                   testID="settings.customer-mode"
                   icon="user"
-                  title="Мій профіль клієнта"
-                  caption="Твій QR і зернятка — як у Customer Mode"
+                  title="Перейти в режим гостя"
+                  caption="Твій QR і зернятка — як у кожного гостя"
                   onPress={() => {
                     switchTo("customer");
                     router.back();

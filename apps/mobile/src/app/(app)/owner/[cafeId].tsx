@@ -78,7 +78,7 @@ export default function CafeProgram() {
           intent="success"
           solid
           title="Збережено"
-          detail="Клієнти вже бачать нові умови"
+          detail="Гості вже бачать нові умови"
         />
         <Surface>
           <Text
@@ -133,7 +133,7 @@ export default function CafeProgram() {
         />
         <View style={{ alignItems: "center", gap: t.space[2] }}>
           <BeanRow balance={0} threshold={thresholdNum} size="large" />
-          <Muted>Так це побачить клієнт</Muted>
+          <Muted>Так це побачить гість</Muted>
         </View>
       </Surface>
 

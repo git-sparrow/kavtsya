@@ -77,6 +77,9 @@ const NO_BODY: Parser<void> = { parse: () => undefined };
  */
 type RejectionMapper = (code: string) => Error | undefined;
 
+const NO_CONNECTION =
+  "Немає зв'язку з Кавцею — перевір інтернет і спробуй ще раз";
+
 type RequestOptions = {
   method?: string;
   body?: unknown;
@@ -102,7 +105,10 @@ async function request<T>(
   if (method) wire.method = method;
   if (body !== undefined) wire.body = body;
 
-  const { data, error } = await apiFetch(path, wire);
+  const { data, error } = await apiFetch(path, wire).catch((cause) => {
+    // No answer at all: the device's own fetch error is not screen copy.
+    throw new Error(NO_CONNECTION, { cause });
+  });
   if (error) throw toError(error, fallback, rejections);
   return schema.parse(data);
 }
@@ -201,16 +207,16 @@ export class ScanRejectionError extends Error {
  */
 const SCAN_REJECTIONS: Record<ScanRejection, string> = {
   token_used:
-    "Цей код уже використано — зачекайте кілька секунд, QR клієнта оновиться сам",
-  expired_token: "Код протермінувався — попросіть клієнта показати новий",
+    "Цей код уже використано — зачекайте кілька секунд, QR гостя оновиться сам",
+  expired_token: "Код протермінувався — попросіть гостя показати новий",
   invalid_token: "Це не QR-код Кавці",
   self_scan: "Власний код сканувати не можна",
   own_cafe: "У власній кав'ярні зернятка не нараховуються",
   not_found: "Кав'ярню не знайдено",
   unknown_member_code:
-    "Такого коду немає — попросіть клієнта перевірити код у застосунку",
+    "Такого коду немає — попросіть гостя перевірити код у застосунку",
   manual_limit_reached:
-    "Денний ліміт ручних нарахувань для цього клієнта вичерпано",
+    "Денний ліміт ручних нарахувань для цього гостя вичерпано",
 };
 
 /**

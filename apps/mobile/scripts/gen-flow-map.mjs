@@ -37,7 +37,7 @@ const LABELS = {
   "/": "Home<br/>(Mode dispatcher)",
   "/settings": "Settings<br/>(Налаштування)",
   "/shift/request": "Стати баристою<br/>(shift/request)",
-  "/owner/scan": "Сканувати QR клієнта<br/>(owner/scan)",
+  "/owner/scan": "Сканувати QR гостя<br/>(owner/scan)",
   "/owner/[cafeId]": "Програма кав'ярні<br/>(owner/[cafeId])",
   "/owner/shifts": "Зміни<br/>(owner/shifts)",
   "/owner/roster": "Ростер бариста<br/>(owner/roster)",

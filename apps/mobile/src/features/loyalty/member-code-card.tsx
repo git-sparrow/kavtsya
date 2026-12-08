@@ -15,6 +15,7 @@ export function MemberCodeCard({ code }: { code: string }) {
       <Text
         selectable
         numberOfLines={1}
+        accessibilityLabel={`Твій код учасника: ${formatMemberCode(code)}`}
         style={{
           fontSize: t.font.size["2xl"],
           fontVariant: ["tabular-nums"],

@@ -16,18 +16,18 @@ export interface RejectionCopy {
 export const SCAN_REJECTION_COPY: Record<ScanRejection, RejectionCopy> = {
   expired_token: {
     title: "Код застарів",
-    detail: "Попроси клієнта оновити екран із QR — код живе 90 секунд",
+    detail: "Попроси гостя оновити екран із QR — код живе 90 секунд",
   },
   token_used: {
     title: "Код уже використано",
-    detail: "Зачекай кілька секунд — QR клієнта оновиться сам",
+    detail: "Зачекай кілька секунд — QR гостя оновиться сам",
   },
   invalid_token: {
     title: "Це не QR-код Кавці",
-    detail: "Переконайся, що скануєш код клієнта із застосунку",
+    detail: "Переконайся, що скануєш код гостя із застосунку",
   },
   unknown_member_code: {
-    title: "Клієнта не знайдено",
+    title: "Гостя не знайдено",
     detail: "Перевір код і спробуй ще",
   },
   self_scan: {
@@ -43,7 +43,7 @@ export const SCAN_REJECTION_COPY: Record<ScanRejection, RejectionCopy> = {
   },
   manual_limit_reached: {
     title: "Ліміт на сьогодні вичерпано",
-    detail: "Цьому клієнту вже нараховано максимум за кодом сьогодні",
+    detail: "Цьому гостю вже нараховано максимум за кодом сьогодні",
   },
 };
 
