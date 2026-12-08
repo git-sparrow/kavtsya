@@ -77,7 +77,8 @@ const NO_BODY: Parser<void> = { parse: () => undefined };
  */
 type RejectionMapper = (code: string) => Error | undefined;
 
-const NO_CONNECTION = "Немає з'єднання — перевірте інтернет і спробуйте ще раз";
+const NO_CONNECTION =
+  "Немає зв'язку з Кавцею — перевір інтернет і спробуй ще раз";
 
 type RequestOptions = {
   method?: string;

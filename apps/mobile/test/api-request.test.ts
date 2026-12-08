@@ -129,7 +129,7 @@ describe("request: errors", () => {
 
     for (const call of [api.fetchMe, api.fetchBalances, api.fetchQrToken]) {
       await expect(call()).rejects.toThrow(
-        "Немає з'єднання — перевірте інтернет і спробуйте ще раз",
+        "Немає зв'язку з Кавцею — перевір інтернет і спробуй ще раз",
       );
     }
   });
