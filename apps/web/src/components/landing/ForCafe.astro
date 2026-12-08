@@ -22,6 +22,14 @@ const benefits = [
   },
 ];
 
+const freeFeatures = [
+  "Зернятка за кожну покупку",
+  "Винагороди з варіантів у застосунку",
+  "Ворожка для твоїх гостей",
+  "Доступ для барист",
+  "Скільки гостей повернулося за 30 днів",
+];
+
 const proFeatures = [
   {
     icon: '<path d="M4 10v4l3 .5V9.5L4 10zM7 9.5 19 5v14L7 14.5M9 15.2V19h3v-2.7"/>',
@@ -89,28 +97,53 @@ const screens = [
       </div>
     </div>
 
-    <aside class="pro" aria-labelledby="pro-title">
-      <div class="pro-intro">
-        <span class="pill">PRO</span>
-        <h3 id="pro-title" class="h3-serif pro-title">Додатково — у Pro</h3>
-        <p class="text pro-text">
-          Pro підключаємо за домовленістю. <a class="pro-link" href={CONTACT_MAILTO}>Напиши нам</a> — обговоримо.
-        </p>
+    <section class="plans" aria-labelledby="plans-title">
+      <div class="plans-intro">
+        <h3 id="plans-title" class="h3-serif plans-title">Free і Pro</h3>
+        <p class="text plans-text">Гостям Кавця завжди безкоштовна. Платить лише кав’ярня — і тільки за Pro.</p>
       </div>
-      <ul class="plain-list pro-features">
-        {
-          proFeatures.map(({ icon, title, text }) => (
-            <li class="feature">
-              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" set:html={icon} />
-              <div>
-                <h4 class="item-title feature-title">{title}</h4>
-                <p class="text item-text">{text}</p>
-              </div>
-            </li>
-          ))
-        }
-      </ul>
-    </aside>
+      <div class="plan-cards">
+        <article class="plan" aria-labelledby="plan-free">
+          <h4 id="plan-free" class="plan-name">Free</h4>
+          <p class="price">
+            <span class="amount">₴0</span>
+            <span class="per">безкоштовно</span>
+          </p>
+          <p class="text plan-lead">Уся програма лояльності, без обмежень:</p>
+          <ul class="plain-list plan-list">
+            {freeFeatures.map((text) => <li class="plan-item text">{text}</li>)}
+          </ul>
+        </article>
+        <article class="plan plan-pro" aria-labelledby="plan-pro">
+          <div class="plan-head">
+            <h4 id="plan-pro" class="plan-name">Pro</h4>
+            <span class="pill" aria-hidden="true">PRO</span>
+          </div>
+          <p class="price">
+            <span class="amount">₴390–490</span>
+            <span class="per">на місяць за кав’ярню</span>
+          </p>
+          <p class="text plan-lead">Усе з Free, а ще:</p>
+          <ul class="plain-list pro-features">
+            {
+              proFeatures.map(({ icon, title, text }) => (
+                <li class="feature">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" set:html={icon} />
+                  <div>
+                    <h5 class="item-title feature-title">{title}</h5>
+                    <p class="text item-text">{text}</p>
+                  </div>
+                </li>
+              ))
+            }
+          </ul>
+          <p class="text plan-note">
+            Перші 14 днів — пробний період Pro. Підключення поки що через повідомлення:{" "}
+            <a class="pro-link" href={CONTACT_MAILTO}>напиши нам</a> — домовимося.
+          </p>
+        </article>
+      </div>
+    </section>
   </div>
 </section>
 
@@ -203,21 +236,82 @@ const screens = [
     color: var(--l-text);
   }
 
-  .pro {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.75rem clamp(2rem, 5vw, 4.5rem);
+  .plans {
     margin-top: clamp(3rem, 6vw, 5rem);
+    --l-text: var(--semantic-text-secondary);
+  }
+
+  .plans-text {
+    max-width: 32.5rem;
+    margin-top: var(--space-3);
+  }
+
+  .plan-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: var(--space-6);
+    margin-top: var(--space-6);
+  }
+
+  .plan {
+    min-width: 0;
     padding: clamp(1.5rem, 3.5vw, 2.5rem);
     border: 1px solid var(--l-hairline-band);
     border-radius: var(--radius-xl);
     background: var(--l-panel);
-    --l-text: var(--semantic-text-secondary);
   }
 
-  .pro-intro {
-    flex: 1 1 16.25rem;
-    min-width: 0;
+  .plan-pro {
+    border: 2px solid var(--l-fg);
+  }
+
+  .plan-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .plan-name {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: var(--font-weight-bold);
+    line-height: var(--font-line-height-tight);
+    color: var(--l-fg);
+  }
+
+  .price {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-3);
+    margin: var(--space-3) 0 0;
+    color: var(--l-fg);
+  }
+
+  .amount {
+    font-size: clamp(2rem, 4vw, 2.5rem);
+    font-weight: var(--font-weight-bold);
+    line-height: 1.1;
+  }
+
+  .per {
+    font-size: var(--font-size-sm);
+    color: var(--l-text);
+  }
+
+  .plan-lead {
+    margin-top: var(--space-5);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .plan-list {
+    margin-top: var(--space-2);
+  }
+
+  .plan-item {
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--l-hairline-band);
   }
 
   .pill {
@@ -233,27 +327,10 @@ const screens = [
     letter-spacing: 0.1em;
   }
 
-  .pro-title {
-    margin-top: var(--space-4);
-    font-size: clamp(1.75rem, 3vw, 2.25rem);
-  }
-
-  .pro-text {
-    margin-top: var(--space-3);
-  }
-
-  .pro-link {
-    display: inline-block;
-    padding: var(--space-1) 0;
-    font-weight: var(--font-weight-bold);
-  }
-
   .pro-features {
-    flex: 2 1 26.25rem;
-    min-width: 0;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    gap: var(--space-6) clamp(1.5rem, 3vw, 3rem);
+    gap: var(--space-6);
+    margin-top: var(--space-4);
   }
 
   .feature {
@@ -262,5 +339,13 @@ const screens = [
 
   .feature-title {
     font-size: var(--font-size-lg);
+  }
+
+  .plan-note {
+    margin-top: var(--space-6);
+  }
+
+  .pro-link {
+    font-weight: var(--font-weight-bold);
   }
 </style>
