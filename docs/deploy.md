@@ -123,14 +123,30 @@ build in [`apps/web`](../apps/web), served by the Worker `kavtsya-web` at
 | Account deletion | `https://kavtsya.com/delete-account/` |
 | Support | `https://kavtsya.com/support/` |
 
-Workers Builds deploys from `main` (root directory `apps/web`, production
-branch `main`). It runs `pnpm install --frozen-lockfile && pnpm build`, then
-`npx wrangler deploy`, and installs the whole workspace. A merge is the release
-only while the GitHub integration delivers push events to Workers Builds (see
-#407). After a site change, check that the Worker's
-**Builds** tab lists a run for the merge commit and that
-`curl -s https://kavtsya.com/privacy/` serves the new page. If no run appears,
-start a build by hand from the **Builds** tab.
+In **Workers & Pages → kavtsya-web → Settings → Build → Build watch paths**,
+set **Include paths** to these two repository-relative patterns and leave
+**Exclude paths** empty:
+
+- `apps/web/*`
+- `packages/shared/design-tokens.json`
+
+Cloudflare's [directory wildcard](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/)
+covers nested files. The shared token file is a separate input to the site build.
+
+Workers Builds deploys from `main` with root directory `apps/web`. It runs
+`pnpm install --frozen-lockfile && pnpm build`, then `npx wrangler deploy`,
+and installs the whole workspace. After a site change, open the Cloudflare
+check on the merge commit. In the Worker's **Builds** tab, confirm that the
+same commit deployed successfully from a push, then check the changed page on
+`https://kavtsya.com`.
+
+If the merge has no Cloudflare check or build, open GitHub's
+[Installed GitHub Apps](https://github.com/settings/installations) as the
+repository owner. Select **Configure** beside **Cloudflare Workers & Pages**
+and check that **Repository access** includes `git-sparrow/kavtsya`.
+Restoring access can be tested with the next merge that changes a watched path.
+A dashboard retry can publish the site while investigating, but its build
+source cannot confirm push delivery.
 
 [`apps/web/wrangler.jsonc`](../apps/web/wrangler.jsonc) is the config. Its
 `routes` entry makes `kavtsya.com` a Worker Custom Domain. `wrangler deploy`
