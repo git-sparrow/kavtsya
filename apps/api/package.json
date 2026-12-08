@@ -29,7 +29,7 @@
     "better-call": "catalog:",
     "hono": "^4.13.23",
     "pg": "^8.23.1",
-    "postgres": "^3.4.5",
+    "postgres": "^4.2.0",
     "zod": "catalog:"
   },
   "devDependencies": {
