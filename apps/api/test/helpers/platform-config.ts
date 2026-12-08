@@ -56,7 +56,7 @@ function upsertPlatformConfig(
 export async function resetPlatformConfig(db: Database): Promise<void> {
   const keys = Object.keys(PLATFORM_CONFIG_DEFAULTS);
   await db.begin(async (tx) => {
-    await tx`delete from platform_config where "key" <> all(${tx.array(keys)})`;
+    await tx`delete from platform_config where "key" <> all(${keys}::text[])`;
     for (const key of keys) {
       await upsertPlatformConfig(tx, key, PLATFORM_CONFIG_DEFAULTS[key]);
     }
