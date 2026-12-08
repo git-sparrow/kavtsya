@@ -119,6 +119,21 @@ describe("request: errors", () => {
     );
   });
 
+  it("says there is no connection when the API never answers, on every endpoint (#462)", async () => {
+    // The device's own fetch error, as an offline iPhone raised it.
+    apiFetch.mockRejectedValue(
+      new TypeError(
+        "fetch failed: UnexpectedException: Could not connect to the server.",
+      ),
+    );
+
+    for (const call of [api.fetchMe, api.fetchBalances, api.fetchQrToken]) {
+      await expect(call()).rejects.toThrow(
+        "Немає з'єднання — перевірте інтернет і спробуйте ще раз",
+      );
+    }
+  });
+
   it("never returns unvalidated data on the error path", async () => {
     // An error body that would also fail the schema: the throw must win, so a
     // screen sees the API's message rather than a Zod parse error.
