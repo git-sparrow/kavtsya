@@ -8,7 +8,7 @@ import { RoleHeader } from "@/components/role-header";
 import { Screen } from "@/components/screen";
 import { Heading, Muted } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
-import { CLIENT_FORMS, pluralizeUk } from "@/lib/plural";
+import { CUSTOMER_FORMS, pluralizeUk } from "@/lib/plural";
 import { fontFamily, useTheme } from "@/theme";
 
 /**
@@ -17,6 +17,7 @@ import { fontFamily, useTheme } from "@/theme";
  */
 function ReturningStat({ count }: { count: number }) {
   const t = useTheme();
+  const noun = pluralizeUk(count, CUSTOMER_FORMS);
   return (
     // Same card chrome as the menu groups below — reuse ListGroup rather than
     // re-declaring surface/border/radius/shadow.
@@ -40,7 +41,9 @@ function ReturningStat({ count }: { count: number }) {
             color: t.c["text-secondary"],
           }}
         >
-          {count} {pluralizeUk(count, CLIENT_FORMS)} повернулися за 30 днів
+          {count} {noun}{" "}
+          {noun === CUSTOMER_FORMS.one ? "повернувся" : "повернулися"} за 30
+          днів
         </Text>
       </View>
     </ListGroup>
@@ -55,7 +58,7 @@ function ReturningStat({ count }: { count: number }) {
  */
 function ScanHeroButton({ onPress }: { onPress: () => void }) {
   const t = useTheme();
-  const title = "Сканувати QR клієнта";
+  const title = "Сканувати QR гостя";
   return (
     <Pressable
       testID="owner-home.scan"

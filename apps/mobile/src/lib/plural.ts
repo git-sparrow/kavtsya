@@ -3,7 +3,7 @@
  * count's last digits: the *one* form (1, 21, 31 — but not 11), the *few* form
  * (2–4, 22–24 — but not 12–14), and the *many* form (0, 5–20, 25–30, …). Pass
  * the three forms of a noun and this returns the right one for `n`, so every
- * «N зернят / клієнтів» line reads correctly without re-deriving the rule.
+ * «N зернят / гостей» line reads correctly without re-deriving the rule.
  */
 export function pluralizeUk(
   n: number,
@@ -18,8 +18,8 @@ export function pluralizeUk(
   return forms.many;
 }
 
-/** «клієнт» in its three count forms — the owner's returning/active figures. */
-export const CLIENT_FORMS = { one: "клієнт", few: "клієнти", many: "клієнтів" };
+/** «гість», the Customer in UI copy, in its three count forms. */
+export const CUSTOMER_FORMS = { one: "гість", few: "гості", many: "гостей" };
 
 /** «зернятко» in its three count forms — 1 зернятко / 3 зернятка / 7 зернят. */
 export const BEAN_FORMS = { one: "зернятко", few: "зернятка", many: "зернят" };

@@ -34,7 +34,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Кавця використовує камеру, щоб сканувати QR-код клієнта і нараховувати зернятка.",
+          "cameraPermission": "Кавця використовує камеру, щоб сканувати QR-код гостя і нараховувати зернятка.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }

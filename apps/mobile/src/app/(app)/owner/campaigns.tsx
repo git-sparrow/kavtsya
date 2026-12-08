@@ -12,6 +12,7 @@ import { Muted } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { useMe } from "@/features/account/me-context";
 import { sendCampaign } from "@/lib/api";
+import { CUSTOMER_FORMS, pluralizeUk } from "@/lib/plural";
 import { useTheme } from "@/theme";
 
 export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
@@ -22,11 +23,18 @@ const KAVTSYA_TELEGRAM_URL = "https://t.me/kavtsya";
 /** The API caps the message at 200 — mirror it so the counter is honest. */
 const MESSAGE_LIMIT = 200;
 
+/** «1 гість отримає …» / «37 гостей отримають …»: the verb agrees with the count. */
+function recipientsLine(n: number): string {
+  const noun = pluralizeUk(n, CUSTOMER_FORMS);
+  const verb = noun === CUSTOMER_FORMS.one ? "отримає" : "отримають";
+  return `${n} ${noun} ${verb} повідомлення`;
+}
+
 /** The three promises Pro Розсилка buys — the last cross-sells Аналітика (6a's twin). */
 const CAMPAIGN_CHECKS = [
   "Отримують лише ті, хто був у тебе нещодавно та ввімкнув новини",
   "Кампанія в один дотик — без POS, без IT",
-  "Разом з Аналітикою: пікові години, нові та постійні клієнти",
+  "Разом з Аналітикою: пікові години, нові та постійні гості",
 ];
 
 /**
@@ -97,7 +105,7 @@ export default function OwnerCampaigns() {
               color: t.c["text-secondary"],
             }}
           >
-            Заповнюй тихі години: одне повідомлення — і твої постійні клієнти
+            Заповнюй тихі години: одне повідомлення — і твої постійні гості
             знають про новий напій чи акцію.
           </Muted>
         </OfferCard>
@@ -124,8 +132,8 @@ export default function OwnerCampaigns() {
           title="Надіслано"
           detail={
             sent.recipients > 0
-              ? `Отримають ${sent.recipients} твоїх клієнтів`
-              : "Поки нема кому: розсилку отримують клієнти, які були в тебе за останні 90 днів і ввімкнули новини"
+              ? recipientsLine(sent.recipients)
+              : "Поки нема кому: розсилку отримують гості, які були в тебе за останні 90 днів і ввімкнули новини"
           }
         />
         <Muted style={{ textAlign: "left" }}>
@@ -141,7 +149,7 @@ export default function OwnerCampaigns() {
   return (
     <Screen header={header}>
       <Muted style={{ textAlign: "left" }}>
-        Коротке повідомлення твоїм клієнтам — тим, хто був у тебе за останні 90
+        Коротке повідомлення твоїм гостям — тим, хто був у тебе за останні 90
         днів і хоче новин. Одна розсилка на день.
       </Muted>
       <TextField

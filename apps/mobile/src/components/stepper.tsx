@@ -53,7 +53,7 @@ function StepButton({
  * The whole control is one `adjustable` element for assistive tech (swipe
  * up/down to step), and the −/+ buttons are individually reachable too. The
  * clamping rule lives in the caller (`clampThreshold`); this just reports steps.
- * Always paired with a live BeanRow preview captioned «Так це побачить клієнт».
+ * Always paired with a live BeanRow preview captioned «Так це побачить гість».
  */
 export function Stepper({
   value,

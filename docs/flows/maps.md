@@ -42,7 +42,7 @@ flowchart TD
   owner_analytics["Аналітика<br/>(owner/analytics)"]:::screen
   owner_campaigns["Розсилки<br/>(owner/campaigns)"]:::screen
   owner_roster["Ростер бариста<br/>(owner/roster)"]:::screen
-  owner_scan["Сканувати QR клієнта<br/>(owner/scan)"]:::screen
+  owner_scan["Сканувати QR гостя<br/>(owner/scan)"]:::screen
   owner_shifts["Зміни<br/>(owner/shifts)"]:::screen
   settings["Settings<br/>(Налаштування)"]:::screen
   shift_request["Стати баристою<br/>(shift/request)"]:::screen
@@ -92,7 +92,7 @@ flowchart TD
   owner_analytics["Аналітика<br/>(owner/analytics)"]:::screen
   owner_campaigns["Розсилки<br/>(owner/campaigns)"]:::screen
   owner_roster["Ростер бариста<br/>(owner/roster)"]:::screen
-  owner_scan["Сканувати QR клієнта<br/>(owner/scan)"]:::screen
+  owner_scan["Сканувати QR гостя<br/>(owner/scan)"]:::screen
   owner_shifts["Зміни<br/>(owner/shifts)"]:::screen
   settings["Settings<br/>(Налаштування)"]:::screen
   shift_request["Стати баристою<br/>(shift/request)"]:::screen

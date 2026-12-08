@@ -682,7 +682,7 @@ The maintainer performs these steps:
    кому…» (0 recipients), and nothing arrives on **A**.
 8. On **A**, sign back in as the same Customer, **without opening Settings**,
    wait on the app's home screen for about 15 seconds.
-   **Day N+2:** on **B**, send again. Expect «Отримають 1 твоїх клієнтів», and
+   **Day N+2:** on **B**, send again. Expect «1 гість отримає повідомлення», and
    the notification arrives on **A**.
 
 Record the build ID/status, paid signing team confirmation, TestFlight version

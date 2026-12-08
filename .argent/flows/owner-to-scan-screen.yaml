@@ -46,9 +46,9 @@ steps:
       udid: 4174BA11-C3D4-4A8E-8E72-0F5325BEC9A6
       condition: visible
       selector:
-        text: Сканувати QR клієнта
+        text: Сканувати QR гостя
       timeoutMs: 10000
-  - echo: On owner mode screen — tapping «Сканувати QR клієнта» at 0.5, 0.513
+  - echo: On owner mode screen — tapping «Сканувати QR гостя» at 0.5, 0.513
   - tool: gesture-tap
     delayMs: 800
     args:
@@ -56,14 +56,14 @@ steps:
       x: 0.5
       y: 0.513
   - echo:
-      "Expect the scan screen: viewfinder + manual-entry field «Або введіть код
-      клієнта» (#21)"
+      "Expect the scan screen: viewfinder + manual-entry field «Або введи код
+      гостя» (#21)"
   - tool: await-ui-element
     args:
       udid: 4174BA11-C3D4-4A8E-8E72-0F5325BEC9A6
       condition: visible
       selector:
-        text: Або введіть код клієнта
+        text: Або введи код гостя
       timeoutMs: 10000
   - tool: screenshot
     args:

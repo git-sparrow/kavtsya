@@ -69,7 +69,7 @@ describe("cafeOwnerCopy (7d)", () => {
 
     expect(title).toBe("Закрити «Демо» назавжди?");
     expect(body).toContain(
-      "37 клієнтів втратять свої зернятка тут — і побачать, що кав'ярня закрита",
+      "37 гостей втратять свої зернятка тут — і побачать, що кав'ярня закрита",
     );
     expect(body).toContain("Зміни завершаться, постер перестане працювати");
     expect(body).toContain(
@@ -107,7 +107,7 @@ describe("cafeOwnerCopy (7d)", () => {
     // One Customer can hold Зернятка at both, so a 41 total would count them
     // twice — and «тут» would name a Café the plural title never identified.
     expect(body).toContain(
-      "Клієнти втратять свої зернятка: 37 у «Демо», 4 у «Вечір»",
+      "Гості втратять свої зернятка: 37 у «Демо», 4 у «Вечір»",
     );
     expect(body).not.toContain("41");
     expect(body).not.toContain("тут");
@@ -129,7 +129,7 @@ describe("cafeOwnerCopy (7d)", () => {
       cafes: [{ cafeId: "c1", cafeName: "Тиха", affectedCustomers: 1 }],
     });
 
-    expect(body).toContain("1 клієнт втратить свої зернятка тут — і побачить");
+    expect(body).toContain("1 гість втратить свої зернятка тут — і побачить");
   });
 
   it("uses the plural verb for a few and for many", () => {
@@ -143,14 +143,14 @@ describe("cafeOwnerCopy (7d)", () => {
     });
 
     expect(few.body).toContain(
-      "3 клієнти втратять свої зернятка тут — і побачать",
+      "3 гості втратять свої зернятка тут — і побачать",
     );
     expect(many.body).toContain(
-      "12 клієнтів втратять свої зернятка тут — і побачать",
+      "12 гостей втратять свої зернятка тут — і побачать",
     );
   });
 
-  it("drops the count rather than saying «0 клієнтів»", () => {
+  it("drops the count rather than saying «0 гостей»", () => {
     const { body } = cafeOwnerCopy({
       ...empty,
       cafes: [{ cafeId: "c1", cafeName: "Тиха", affectedCustomers: 0 }],

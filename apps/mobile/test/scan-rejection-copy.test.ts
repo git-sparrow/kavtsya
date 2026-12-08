@@ -25,7 +25,7 @@ test("every scan-rejection code has a non-empty title", () => {
 test("expired token → «Код застарів» with the refresh recovery", () => {
   expect(SCAN_REJECTION_COPY.expired_token).toEqual({
     title: "Код застарів",
-    detail: "Попроси клієнта оновити екран із QR — код живе 90 секунд",
+    detail: "Попроси гостя оновити екран із QR — код живе 90 секунд",
   });
 });
 
@@ -34,13 +34,13 @@ test("already-used token → «Код уже використано», recovered
   // for them to refresh, so the advice is to wait and scan again.
   expect(SCAN_REJECTION_COPY.token_used).toEqual({
     title: "Код уже використано",
-    detail: "Зачекай кілька секунд — QR клієнта оновиться сам",
+    detail: "Зачекай кілька секунд — QR гостя оновиться сам",
   });
 });
 
-test("unknown member code → «Клієнта не знайдено»", () => {
+test("unknown member code → «Гостя не знайдено»", () => {
   expect(SCAN_REJECTION_COPY.unknown_member_code.title).toBe(
-    "Клієнта не знайдено",
+    "Гостя не знайдено",
   );
 });
 

@@ -773,7 +773,7 @@ export type CafeBalancesResponse = z.infer<typeof cafeBalancesResponseSchema>;
 /**
  * A Café the account owns, as the deletion confirm names it (#81, #143 screen
  * 7d): the name that goes in the title, and how many Customers hold Зернятка
- * there — the «37 клієнтів втратять свої зернятка тут» the screen quantifies.
+ * there — the «37 гостей втратять свої зернятка тут» the screen quantifies.
  * The count is the promise's weight; it is never a reason to block the deletion
  * (ADR 0014 — a legally required action is never blocked).
  */

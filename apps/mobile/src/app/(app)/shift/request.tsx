@@ -140,7 +140,7 @@ export default function ScanPosterScreen() {
         kind: "owner_cafe",
         cafeName: result.cafeName,
         message:
-          "Клієнтів скануй зі свого екрана — «Сканувати QR клієнта». Постер — для бариста.",
+          "Гостей скануй зі свого екрана — «Сканувати QR гостя». Постер — для бариста.",
       });
       return;
     }

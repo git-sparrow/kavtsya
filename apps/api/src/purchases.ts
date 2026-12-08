@@ -276,7 +276,7 @@ export async function listBalances(
 
 /**
  * How many Customers still hold Зернятка at a Café — the number the deletion
- * confirm quantifies («37 клієнтів втратять свої зернятка тут», #143 screen 7d).
+ * confirm quantifies («37 гостей втратять свої зернятка тут», #143 screen 7d).
  * "Hold" is a positive derived balance: a Customer who already spent everything
  * they earned here loses nothing by the closure, so counting them would inflate
  * the warning the screen exists to make honest.
