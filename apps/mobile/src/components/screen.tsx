@@ -1,13 +1,8 @@
 import type { ReactNode } from "react";
-import {
-  KeyboardAvoidingView,
-  ScrollView,
-  Text,
-  View,
-  useWindowDimensions,
-} from "react-native";
+import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Text } from "@/components/text";
 import { useKeyboardVisible } from "@/lib/use-keyboard-visible";
 import { fontFamily, useTheme } from "@/theme";
 
@@ -43,17 +38,8 @@ export function Screen({
   const headerIsFixed = hasHeader && fixedHeader;
   const keyboardVisible = useKeyboardVisible();
   const bottomInset = keyboardVisible ? 0 : insets.bottom;
-  // Workaround for https://github.com/facebook/react-native/issues/57512: on
-  // React Native 0.86 iOS, a live system text-size change re-measures text only
-  // until the next React commit restores the old measurements, so every mounted
-  // screen clips its text. Remounting on a new font scale measures it afresh, at
-  // the cost of the content's local state (a half-typed field, scroll position).
-  // Drop it once the Expo SDK ships React Native 0.87+ (fixed upstream in
-  // facebook/react-native#57246).
-  const { fontScale } = useWindowDimensions();
   return (
     <KeyboardAvoidingView
-      key={fontScale}
       behavior="padding"
       style={{
         flex: 1,

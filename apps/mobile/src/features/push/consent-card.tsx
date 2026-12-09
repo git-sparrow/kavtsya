@@ -1,10 +1,11 @@
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
 import { Surface } from "@/components/surface";
+import { Text } from "@/components/text";
 import {
   accountKey,
   setAccountEntry,

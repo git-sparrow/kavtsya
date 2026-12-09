@@ -90,6 +90,27 @@ export default tseslint.config(
     },
   },
 
+  // App text renders through the Text in @/components/text, which works around
+  // stale measurements after a live text-size change (#384).
+  {
+    files: ["apps/mobile/src/**/*.{ts,tsx}"],
+    ignores: ["apps/mobile/src/components/text.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react-native",
+              importNames: ["Text"],
+              message: "Import Text from @/components/text instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Per-account SecureStore writes go through setAccountEntry so sign-out can
   // clear them (#402, #445). Per-device writes (device id, theme) are allowed.
   {

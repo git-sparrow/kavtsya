@@ -1,6 +1,24 @@
-import { Text, type TextProps } from "react-native";
+import {
+  Text as NativeText,
+  type TextProps,
+  useWindowDimensions,
+} from "react-native";
 
 import { fontFamily, useTheme } from "@/theme";
+
+/**
+ * React Native's `Text`; render all app text through it. Workaround for
+ * https://github.com/facebook/react-native/issues/57512: on React Native 0.86
+ * iOS, the next React commit after a live system text-size change restores the
+ * text measurements from before it, so text clips. Any prop change on the
+ * native text node makes it measure again; `nativeID` has no visual or
+ * accessibility effect. Remove it on the Expo SDK with React Native 0.87+
+ * (fixed upstream in facebook/react-native#57246).
+ */
+export function Text(props: TextProps) {
+  const { fontScale } = useWindowDimensions();
+  return <NativeText nativeID={`font-scale-${fontScale}`} {...props} />;
+}
 
 /**
  * A display-serif heading — the Cormorant greeting at the top of a Mode. The

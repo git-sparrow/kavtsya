@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import { AccessibilityInfo, Platform, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, View } from "react-native";
 
 import { Icon, type IconName } from "@/components/icon";
+import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 /** The app's inline outcome/status banner — never a toast (catalog §9). */
