@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -27,6 +34,136 @@ const merged = (headRefName, headRefOid, number = 1) => ({
   headRefOid,
 });
 
+function pruneFixture(t, dockerExit = 99) {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "prune-merged-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const main = path.join(root, "main", "X");
+  const bin = path.join(root, "bin");
+  mkdirSync(main, { recursive: true });
+  mkdirSync(bin);
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !key.startsWith("GIT_") && key !== "COMPOSE_PROJECT_NAME",
+    ),
+  );
+  env.PATH = `${bin}${path.delimiter}${env.PATH}`;
+  env.GIT_CONFIG_GLOBAL = "/dev/null";
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: main, env, encoding: "utf8" }).trim();
+
+  git("init", "-q", "-b", "main");
+  writeFileSync(path.join(main, ".gitignore"), ".env\n");
+  git("add", ".gitignore");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+  const tip = git("rev-parse", "HEAD");
+  writeFileSync(path.join(bin, "docker"), `#!/bin/sh\nexit ${dockerExit}\n`, {
+    mode: 0o755,
+  });
+
+  return {
+    main,
+    git,
+    worktree(branch, dir = branch) {
+      const target = path.join(root, "linked", dir);
+      git("worktree", "add", "-qb", branch, target);
+      return target;
+    },
+    run(branches, ...args) {
+      const prs = branches.map((branch) => merged(branch, tip));
+      writeFileSync(
+        path.join(bin, "gh"),
+        `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(prs)}\nEOF\n`,
+        { mode: 0o755 },
+      );
+      return spawnSync(
+        process.execPath,
+        [path.join(import.meta.dirname, "git-prune-merged.mjs"), ...args],
+        { cwd: main, env, encoding: "utf8" },
+      );
+    },
+  };
+}
+
+describe("prune CLI", () => {
+  it("prints the same Compose clash keep in dry run and apply", (t) => {
+    const repo = pruneFixture(t);
+    repo.worktree("collision", "X");
+    const preview = repo.run(["collision"]);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(
+      preview.stdout,
+      /keep\s+collision \(X\): Compose project "x" is shared with /,
+    );
+    const applied = repo.run(["collision"], "--apply");
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(applied.stdout, preview.stdout);
+    assert.match(
+      repo.git("worktree", "list", "--porcelain"),
+      /branch refs\/heads\/collision\b/,
+    );
+  });
+
+  it("keeps only the worktree that needs an invalid main .env for comparison", (t) => {
+    const repo = pruneFixture(t, 0);
+    const needsEnv = repo.worktree("needs-env");
+    repo.worktree("clean");
+    writeFileSync(path.join(needsEnv, ".env"), withDbPort("", 5440));
+    writeFileSync(path.join(repo.main, ".env"), "");
+    const branches = ["needs-env", "clean"];
+    const validPreview = repo.run(branches);
+    assert.equal(validPreview.status, 0, validPreview.stderr);
+    assert.match(validPreview.stdout, /prune needs-env.*Postgres go too/);
+
+    writeFileSync(
+      path.join(repo.main, ".env"),
+      "DATABASE_URL=invalid-private-value\n",
+    );
+
+    const preview = repo.run(branches);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(
+      preview.stdout,
+      /keep\s+needs-env.*cannot compare \.env.*invalid database URL/,
+    );
+    assert.match(preview.stdout, /prune clean.*Postgres go too/);
+    assert.doesNotMatch(
+      preview.stdout + preview.stderr,
+      /invalid-private-value/,
+    );
+    const applied = repo.run(branches, "--apply");
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.match(applied.stdout, /pruned clean/);
+    assert.equal(repo.git("branch", "--list", "clean"), "");
+    assert.match(
+      repo.git("worktree", "list", "--porcelain"),
+      /branch refs\/heads\/needs-env\b/,
+    );
+  });
+
+  it("continues pruning a merged branch without a worktree when the main .env cannot be read", (t) => {
+    const repo = pruneFixture(t);
+    const needsEnv = repo.worktree("needs-env");
+    repo.worktree("no-env");
+    repo.git("branch", "branch-only");
+    writeFileSync(path.join(needsEnv, ".env"), withDbPort("", 5440));
+    mkdirSync(path.join(repo.main, ".env"));
+
+    const applied = repo.run(["needs-env", "no-env", "branch-only"], "--apply");
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.match(
+      applied.stdout,
+      /keep\s+needs-env.*cannot compare \.env.*cannot read/,
+    );
+    assert.match(
+      applied.stdout,
+      /keep\s+no-env.*cannot determine the Compose project/,
+    );
+    assert.match(applied.stdout, /pruned branch-only/);
+    assert.equal(repo.git("branch", "--list", "branch-only"), "");
+  });
+});
+
 function decide({ branch, tip = "aaa", worktree, prs = [], stake = [] }) {
   const worktrees = worktree ? [MAIN, worktree] : [MAIN];
   const [decision] = planPrune({
@@ -34,6 +171,7 @@ function decide({ branch, tip = "aaa", worktree, prs = [], stake = [] }) {
     branches: [{ name: branch, tip }],
     mergedPrs: prs,
     statusByPath: worktree ? { [worktree.path]: stake } : {},
+    projectName: (dir) => dir,
   });
   return decision;
 }
@@ -134,14 +272,6 @@ describe("workAtStake", () => {
 
   it("returns nothing for a clean worktree", () => {
     assert.deepEqual(workAtStake(""), []);
-  });
-
-  it("drops only the root .env, and only when it is provisioned", () => {
-    const status = "!! .env\n!! apps/api/.env";
-    assert.deepEqual(workAtStake(status), ["!! .env", "!! apps/api/.env"]);
-    assert.deepEqual(workAtStake(status, { provisionedEnv: true }), [
-      "!! apps/api/.env",
-    ]);
   });
 });
 
