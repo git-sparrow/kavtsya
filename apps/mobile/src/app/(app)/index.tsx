@@ -128,6 +128,7 @@ function ModeDispatcher() {
       )}
       {load.failure && (
         <NoticeBanner
+          key={load.failure.id}
           testID="home.load-failed"
           intent="danger"
           title={load.failure.title}

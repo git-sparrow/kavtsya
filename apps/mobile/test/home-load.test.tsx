@@ -82,6 +82,20 @@ async function refreshInBackground(result: Rendered) {
   );
 }
 
+function readyLoad(result: {
+  current: { load: ReturnType<typeof useHomeLoad> };
+}) {
+  const { load } = result.current;
+  if (load.view !== "ready") throw new Error(`Home is ${load.view}, not ready`);
+  return load;
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
 async function retry(result: Rendered) {
   const { load } = result.current;
   if (load.view === "loading") throw new Error("nothing to retry yet");
@@ -107,6 +121,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -247,5 +262,93 @@ describe("useHomeLoad", () => {
       }),
     );
     expect(result.current.balances.balances).toEqual(EARNED);
+  });
+
+  it("names a failure that joins with the same words as a new one, so its banner remounts", async () => {
+    const { result } = renderHome();
+    await waitFor(() =>
+      expect(result.current.balances.balances).toEqual(BALANCES),
+    );
+    fetchBalances.mockRejectedValue(new Error(OFFLINE));
+    await act(() => result.current.balances.reload());
+    const balancesOnly = readyLoad(result).failure;
+
+    fetchMe.mockRejectedValue(new Error(OFFLINE));
+    await act(() => result.current.reload());
+    const withProfile = readyLoad(result).failure;
+
+    expect(withProfile).toMatchObject({
+      title: balancesOnly?.title,
+      detail: balancesOnly?.detail,
+    });
+    expect(withProfile?.id).not.toBe(balancesOnly?.id);
+  });
+
+  it("stops being busy when a Mode switch takes a pending read off Home", async () => {
+    function CustomerSurface() {
+      useHomeBalances();
+      return null;
+    }
+    function ModeSurface() {
+      return useMode().mode === "customer" ? <CustomerSurface /> : null;
+    }
+    const { result } = renderHook(
+      () => ({
+        load: useHomeLoad(),
+        reload: useMe().reload,
+        mode: useMode().mode,
+      }),
+      {
+        wrapper: ({ children }) => (
+          <Providers>
+            <ModeSurface />
+            {children}
+          </Providers>
+        ),
+      },
+    );
+    await waitFor(() => expect(result.current.load.view).toBe("ready"));
+    fetchMe.mockRejectedValue(new Error(OFFLINE));
+    await act(() => result.current.reload());
+
+    fetchBalances.mockReturnValue(new Promise(() => {}));
+    fetchMyShift.mockResolvedValue(SHIFT_A);
+    const { retry } = readyLoad(result);
+    await act(async () => retry());
+
+    await waitFor(() => expect(result.current.mode).toBe("scanner"));
+    expect(result.current.load).toMatchObject({
+      view: "ready",
+      failure: { title: OFFLINE },
+      busy: false,
+    });
+  });
+
+  it("stays busy while a claimable-balance poll replaces the retry's read", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const CLAIMABLE = [{ ...BALANCES[0], balance: 5 }];
+    fetchBalances.mockResolvedValue(CLAIMABLE);
+    const { result } = renderHome();
+    await waitFor(() =>
+      expect(result.current.balances.balances).toEqual(CLAIMABLE),
+    );
+    fetchBalances.mockRejectedValue(new Error(OFFLINE));
+    await act(() => result.current.balances.reload());
+
+    const retried = deferred<CafeBalancesResponse>();
+    const polled = deferred<CafeBalancesResponse>();
+    fetchBalances
+      .mockReturnValueOnce(retried.promise)
+      .mockReturnValueOnce(polled.promise);
+    await retry(result);
+    // The poll's cadence, CLAIMABLE_POLL_MS in use-balances.ts.
+    act(() => vi.advanceTimersByTime(2500));
+    expect(fetchBalances).toHaveBeenCalledTimes(4);
+
+    await act(async () => retried.resolve(CLAIMABLE));
+    expect(result.current.load).toMatchObject({ busy: true });
+
+    await act(async () => polled.resolve(CLAIMABLE));
+    expect(result.current.load).toMatchObject({ busy: false, failure: null });
   });
 });

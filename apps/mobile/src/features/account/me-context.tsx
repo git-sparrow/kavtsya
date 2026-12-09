@@ -11,6 +11,8 @@ type MeContextValue = {
    */
   me: MeResponse | null;
   error: string | null;
+  /** True while a read of /api/me is out. */
+  inFlight: boolean;
   /** Refetch /api/me — call after anything that changes roles or Cafés (e.g. café registration). */
   reload: () => Promise<void>;
 };
@@ -26,13 +28,16 @@ export function MeProvider({ children }: { children: ReactNode }) {
   const {
     data: me,
     error,
+    inFlight,
     reload,
   } = useApiResource(
     useCallback(() => fetchMe(), []),
     "Помилка завантаження",
   );
 
-  return <MeContext value={{ me, error, reload }}>{children}</MeContext>;
+  return (
+    <MeContext value={{ me, error, inFlight, reload }}>{children}</MeContext>
+  );
 }
 
 export function useMe(): MeContextValue {

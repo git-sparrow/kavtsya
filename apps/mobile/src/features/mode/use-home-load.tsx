@@ -6,7 +6,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 
@@ -29,7 +28,7 @@ export const SHIFT_CHECK_FAILED_DETAIL =
   "Якщо ви на зміні, сканер поки недоступний.";
 
 /** What a failed balances refresh costs: the list on screen is the last one that loaded. */
-export const BALANCES_STALE_DETAIL = "Зернятка можуть бути застарілими.";
+export const BALANCES_STALE_DETAIL = "Кількість зерняток могла змінитися.";
 
 /**
  * Every read Home answers for, in the order their failures are named. `profile`
@@ -51,7 +50,11 @@ const DETAIL: Record<ReadKey, string | null> = {
  * costs the user something on screen; a read that shows its own failure
  * reports null and is still retried.
  */
-export type HomeRead = { error: string | null; reload: () => Promise<void> };
+export type HomeRead = {
+  error: string | null;
+  inFlight: boolean;
+  reload: () => Promise<void>;
+};
 
 type SurfaceReads = Partial<Record<SurfaceReadKey, HomeRead>>;
 
@@ -88,15 +91,18 @@ function useHomeReads(): HomeReadsValue {
 /** Joins a surface's read to Home's single error line and its retry while mounted. */
 export function useHomeRead(key: SurfaceReadKey, read: HomeRead): void {
   const { register } = useHomeReads();
-  const { error, reload } = read;
+  const { error, inFlight, reload } = read;
   useEffect(
-    () => register(key, { error, reload }),
-    [register, key, error, reload],
+    () => register(key, { error, inFlight, reload }),
+    [register, key, error, inFlight, reload],
   );
 }
 
-/** The home screen's single error line. */
-export type HomeFailure = { title: string; detail?: string };
+/**
+ * The home screen's single error line. `id` names which reads failed and how:
+ * a new id is a new failure even when the words are the same.
+ */
+export type HomeFailure = { id: string; title: string; detail?: string };
 
 /**
  * What the Mode dispatcher can show, from its reads: `/api/me`, the shift
@@ -120,8 +126,15 @@ export type HomeLoad =
  * line reports.
  */
 export function useHomeLoad(): HomeLoad {
-  const { me, error: profileError, reload } = useMe();
-  const { loading, shift, shiftError, endedNotice, reloadShift } = useMode();
+  const { me, error: profileError, inFlight, reload } = useMe();
+  const {
+    loading,
+    shift,
+    shiftError,
+    shiftInFlight,
+    endedNotice,
+    reloadShift,
+  } = useMode();
   const { reads: surfaceReads } = useHomeReads();
 
   useFocusEffect(
@@ -133,12 +146,16 @@ export function useHomeLoad(): HomeLoad {
 
   const reads: Partial<Record<ReadKey, HomeRead>> = {
     // A failed profile refresh keeps the last profile on screen.
-    profile: { error: profileError, reload },
+    profile: { error: profileError, inFlight, reload },
     // With no answer the Mode was derived as off duty, which is what the line
     // owes the barista. A refresh that fails over a shift already on screen
     // keeps showing real data (the hook holds the last answer), so it costs
     // nothing.
-    shift: { error: shift == null ? shiftError : null, reload: reloadShift },
+    shift: {
+      error: shift == null ? shiftError : null,
+      inFlight: shiftInFlight,
+      reload: reloadShift,
+    },
     ...surfaceReads,
   };
   const failed = READS.flatMap((key) => {
@@ -152,19 +169,14 @@ export function useHomeLoad(): HomeLoad {
   const [dismissed, setDismissed] = useState<string | null>(null);
   if (dismissed !== null && dismissed !== identity) setDismissed(null);
 
-  // A ref, not the `busy` state: presses in one frame all see the state from
-  // before the first, and each would start another round of reads.
-  const inFlight = useRef(false);
-  const [busy, setBusy] = useState(false);
+  // Busy while any read on Home is out, whoever started it: a poll or focus
+  // refresh answers the line as well as a retry does, and a read that leaves
+  // with its surface stops counting.
+  const joined = READS.flatMap((key) => reads[key] ?? []);
+  const busy = joined.some((read) => read.inFlight);
   const retry = () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    const all = READS.flatMap((key) => reads[key] ?? []);
-    void Promise.all(all.map((read) => read.reload())).finally(() => {
-      inFlight.current = false;
-      setBusy(false);
-    });
+    if (busy) return;
+    for (const read of joined) void read.reload();
   };
 
   if (!me && profileError) {
@@ -180,6 +192,7 @@ export function useHomeLoad(): HomeLoad {
     view: "ready",
     failure: showing
       ? {
+          id: identity,
           title: failed[0].error,
           detail: details.length > 0 ? details.join(" ") : undefined,
         }

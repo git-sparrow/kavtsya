@@ -18,6 +18,12 @@ export type ApiResource<T> = {
    */
   loading: boolean;
   /**
+   * True while the read whose answer the screen will take is still out: the
+   * latest one, since a later read supersedes an earlier one. Starts true, as
+   * `loading` does: a resource is read as soon as the screen has it.
+   */
+  inFlight: boolean;
+  /**
    * Read it again. Never rejects — a failure lands in `error`, so callers can
    * fire it and forget. A response is dropped if it is superseded before it
    * lands: by a later `reload`, by a switch to a different resource, or by the
@@ -27,7 +33,10 @@ export type ApiResource<T> = {
   reload: () => Promise<void>;
 };
 
-type State<T> = Pick<ApiResource<T>, "data" | "error" | "loading"> & {
+type State<T> = Pick<
+  ApiResource<T>,
+  "data" | "error" | "loading" | "inFlight"
+> & {
   /**
    * The loader this state is an answer to. Carried in the state rather than
    * alongside it so that "is this still what the screen is asking?" is settled
@@ -43,7 +52,17 @@ type State<T> = Pick<ApiResource<T>, "data" | "error" | "loading"> & {
 };
 
 function nothingKnownYet<T>(answers: () => Promise<T>, churn = 0): State<T> {
-  return { data: null, error: null, loading: true, answers, churn };
+  return {
+    data: null,
+    error: null,
+    loading: true,
+    // True already, so the first read's own "in flight" write changes nothing
+    // and costs no render: with an unstable `load`, that render would start the
+    // refetch loop before any answer lands.
+    inFlight: true,
+    answers,
+    churn,
+  };
 }
 
 /**
@@ -216,21 +235,33 @@ function useResource<T>(
     const ifStillMine = (next: (prev: State<T>) => State<T>) =>
       setState((prev) => (prev.answers === load ? next(prev) : prev));
 
+    ifStillMine((prev) => (prev.inFlight ? prev : { ...prev, inFlight: true }));
     try {
       const data = await load();
       if (stillWanted()) {
-        ifStillMine((prev) => ({ ...prev, data, error: null, loading: false }));
+        ifStillMine((prev) => ({
+          ...prev,
+          data,
+          error: null,
+          loading: false,
+          inFlight: false,
+        }));
       }
     } catch (e) {
       // Keep whatever is already on screen: a failed refresh should cost the
       // reader the update, not the data they were already looking at.
       if (stillWanted()) {
         const error = e instanceof Error ? e.message : fallback;
-        ifStillMine((prev) => ({ ...prev, error, loading: false }));
+        ifStillMine((prev) => ({
+          ...prev,
+          error,
+          loading: false,
+          inFlight: false,
+        }));
       }
     }
   }, [load, fallback]);
 
-  const { data, error, loading } = state;
-  return { data, error, loading, reload };
+  const { data, error, loading, inFlight } = state;
+  return { data, error, loading, inFlight, reload };
 }
