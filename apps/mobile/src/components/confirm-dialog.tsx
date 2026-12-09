@@ -122,6 +122,8 @@ export function ConfirmDialog({
           // it is a pointer affordance only: as an accessibility element it would
           // duplicate the real «Скасувати» button in a full-screen target.
           accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
           onPress={dismiss}
           style={StyleSheet.absoluteFill}
         />
@@ -133,6 +135,8 @@ export function ConfirmDialog({
           testID={testID}
           accessible={false}
           accessibilityViewIsModal
+          // VoiceOver's two-finger scrub dismisses like the scrim and Android Back.
+          onAccessibilityEscape={dismiss}
           style={{
             backgroundColor: t.c.surface,
             borderRadius: t.radius.xl,
