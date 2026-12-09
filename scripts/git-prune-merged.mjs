@@ -2,9 +2,9 @@
 // Prints the plan by default; `--apply` carries it out. Policy:
 // docs/agents/workflow.md, "Working concurrently".
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { parseEnv } from "node:util";
+import { isDeepStrictEqual, parseEnv } from "node:util";
 import { RECORD_DIR, stopRecorded } from "./dev.mjs";
 import { withDbPort } from "./env-worktree.mjs";
 import { parseWorktrees } from "./worktrees.mjs";
@@ -15,40 +15,59 @@ const DISPOSABLE = [
   ".expo/",
   "dist/",
   "web-build/",
-  "ios/",
-  "android/",
   ".astro/",
   ".husky/_/",
   "coverage/",
-  "apps/web/src/styles/tokens.css",
-  "apps/mobile/expo-env.d.ts",
   `${RECORD_DIR}/`,
 ];
 
-/**
- * Whether a worktree's `.env` is exactly what `pnpm env:worktree` would write
- * now from the main checkout's: nothing in it is edited by hand.
- */
-export function isProvisionedEnv(worktreeEnv, mainEnv) {
-  const port = parseEnv(worktreeEnv).DB_PORT;
-  return /^\d+$/.test(port ?? "") && worktreeEnv === withDbPort(mainEnv, port);
-}
+const GENERATED_NATIVE = ["android/", "ios/"];
 
 /**
- * The lines of `git status --porcelain --untracked-files=all --ignored=matching`
- * that hold work, including an ignored root `.env` pending comparison.
+ * Whether a worktree's `.env` has the same lines and values that
+ * `pnpm env:worktree` would write now from the main checkout's.
  */
-export function workAtStake(statusPorcelain) {
-  return statusPorcelain
-    .split("\n")
-    .filter(Boolean)
-    .filter((line) => {
-      if (!line.startsWith("!! ")) return true;
-      const file = line.slice(3);
-      return !DISPOSABLE.some(
-        (dir) => file.startsWith(dir) || file.includes(`/${dir}`),
-      );
-    });
+export function isProvisionedEnv(worktreeEnv, mainEnv) {
+  const values = parseEnv(worktreeEnv);
+  const port = values.DB_PORT;
+  if (!/^\d+$/.test(port ?? "")) return false;
+  const generated = withDbPort(mainEnv, port);
+  const lines = (text) => new Set(text.replace(/\n$/, "").split("\n"));
+  // Reordering duplicate keys or multiline values can change their meaning.
+  return (
+    isDeepStrictEqual(lines(worktreeEnv), lines(generated)) &&
+    isDeepStrictEqual(values, parseEnv(generated))
+  );
+}
+
+function containsOnlyDirectories(dir) {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).every(
+      (entry) =>
+        entry.isDirectory() &&
+        containsOnlyDirectories(path.join(dir, entry.name)),
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isDisposable(file, dir) {
+  return (
+    DISPOSABLE.some(
+      (output) => file.startsWith(output) || file.includes(`/${output}`),
+    ) ||
+    GENERATED_NATIVE.some(
+      (output) =>
+        file.startsWith(output) || file.startsWith(`apps/mobile/${output}`),
+    ) ||
+    file === "apps/mobile/expo-env.d.ts" ||
+    file === "apps/web/src/styles/tokens.css" ||
+    // A replacement character may stand for a filename Git emitted as raw bytes.
+    (file.endsWith("/") &&
+      !file.includes("\uFFFD") &&
+      containsOnlyDirectories(path.join(dir, file)))
+  );
 }
 
 /**
@@ -201,8 +220,21 @@ export async function applyPrune(
   return kept;
 }
 
-function worktreeStake(status, dir, mainEnv) {
-  const stake = workAtStake(status);
+/** The entries from NUL-delimited Git porcelain that hold work. */
+export function workAtStake(status, dir, mainEnv) {
+  const stake = [];
+  const entries = status.split("\0").filter(Boolean);
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index];
+    if (/[RC]/.test(entry.slice(0, 2))) {
+      // Git's NUL format puts the old path in the next field.
+      stake.push(
+        `${entry.slice(0, 3)}${entries[++index]} -> ${entry.slice(3)}`,
+      );
+    } else if (!entry.startsWith("!! ") || !isDisposable(entry.slice(3), dir)) {
+      stake.push(entry);
+    }
+  }
   const envIndex = stake.indexOf("!! .env");
   if (envIndex === -1) return stake;
 
@@ -264,11 +296,12 @@ async function main() {
       .filter((tree) => !tree.main)
       .map((tree) => [
         tree.path,
-        worktreeStake(
+        workAtStake(
           git(
             [
               "status",
               "--porcelain",
+              "-z",
               "--untracked-files=all",
               "--ignored=matching",
             ],
