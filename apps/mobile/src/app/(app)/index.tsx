@@ -12,7 +12,7 @@ import { CustomerMode } from "@/features/mode/customer-mode";
 import { useMode } from "@/features/mode/mode-context";
 import { OwnerMode } from "@/features/mode/owner-mode";
 import { ScannerMode } from "@/features/mode/scanner-mode";
-import { useHomeLoad } from "@/features/mode/use-home-load";
+import { HomeReadsProvider, useHomeLoad } from "@/features/mode/use-home-load";
 import { usePushTokenUpkeep } from "@/features/push/use-push-token-upkeep";
 import { useTheme } from "@/theme";
 
@@ -26,9 +26,11 @@ export { LandingErrorBoundary as ErrorBoundary } from "@/components/render-error
  */
 function ProfileUnavailable({
   error,
+  busy,
   onRetry,
 }: {
   error: string;
+  busy: boolean;
   onRetry: () => void;
 }) {
   const t = useTheme();
@@ -45,6 +47,7 @@ function ProfileUnavailable({
         <Button
           title="Спробувати знову"
           variant="secondary"
+          busy={busy}
           onPress={onRetry}
         />
         <Button
@@ -66,6 +69,14 @@ function ProfileUnavailable({
  * truth.
  */
 export default function Home() {
+  return (
+    <HomeReadsProvider>
+      <ModeDispatcher />
+    </HomeReadsProvider>
+  );
+}
+
+function ModeDispatcher() {
   const t = useTheme();
   const { me } = useMe();
   const { mode, endedNotice, dismissEndedNotice } = useMode();
@@ -74,7 +85,13 @@ export default function Home() {
   usePushTokenUpkeep(me?.pushConsent);
 
   if (load.view === "unavailable") {
-    return <ProfileUnavailable error={load.error} onRetry={load.retry} />;
+    return (
+      <ProfileUnavailable
+        error={load.error}
+        busy={load.busy}
+        onRetry={load.retry}
+      />
+    );
   }
 
   if (load.view === "loading") {

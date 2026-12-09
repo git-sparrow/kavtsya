@@ -15,7 +15,7 @@ import { fontFamily, useTheme } from "@/theme";
 import { CafeCardHeader } from "./cafe-card-header";
 import { RedemptionSheet } from "./redemption-sheet";
 import { rewardLabel } from "./reward";
-import { useBalances } from "./use-balances";
+import { useHomeBalances } from "./use-balances";
 
 /**
  * The Cafés where the Customer holds Зернятка (#20): balance against the Café's
@@ -23,7 +23,7 @@ import { useBalances } from "./use-balances";
  * Each Café is an independent program (ADR 0001), so there is deliberately no
  * combined total. Empty (1e/1o) is the Берегиня first-Зернятко invitation; a
  * first load that fails is a danger strip with retry (pattern 1d). A failed
- * refresh keeps the balances already on screen.
+ * refresh keeps the balances already on screen and goes to Home's error line.
  *
  * `reloadSignal` carries the id of a freshly-arrived Ворожка reveal: a reveal
  * means the CafeOwner just scanned, so a Зернятко landed and this list is stale.
@@ -38,7 +38,7 @@ export function CafeBalances({
   reloadSignal?: string | null;
 }) {
   const t = useTheme();
-  const { balances, error, reload } = useBalances();
+  const { balances, error, reload } = useHomeBalances();
   // The Café whose Redemption sheet is open, if any (1g).
   const [redeeming, setRedeeming] = useState<CafeBalance | null>(null);
 
