@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Kavtsya project verify recipe — the static gate to run before any commit/PR, plus how to bring up the stack and drive the API (curl) and the mobile app (Argent/iOS simulator) to observe a change working end-to-end.
+description: Verify a change in Kavtsya before a commit or PR. Run the static gate, then check the changed behavior through the API or mobile app. Argent is the current method for interactive mobile checks.
 ---
 
 # Verify a change in Kavtsya
@@ -44,29 +44,8 @@ pnpm dev:mobile        # Metro on :8081 (--port 8082 for another; only needed fo
 pnpm dev:stop          # when done: stops the servers this checkout started, and only those
 ```
 
-Demo world — one defined, idempotent roster (source of truth: `apps/api/scripts/seed-world.ts`).
-Every account's password is `demo-password-1`; the email encodes its single purpose.
-`db:seed-demo` is additive (safe mid-demo); `db:seed-demo-fresh` truncates first for a
-clean slate; run either after a `db:reset`.
-
-Core loop (kept pristine):
-
-- CafeOwner `demo.owner@kavtsya.test` — **Free** café «Кавярня «Демо»» (threshold 5,
-  reward = безкоштовний напій). The Plan-gate **pitch** side (analytics/campaigns → `pro_required`).
-- Customer `demo.customer@kavtsya.test`, member code `KAVA-2026`, balance one Зернятко
-  short of the threshold — a single scan demos earn → redeem → Ворожка.
-
-Roles & states:
-
-- CafeOwner `pro.owner@kavtsya.test` — **Pro** café «Кавярня «Про»» with seeded backdated
-  analytics history (busiest hour ~19:00). The **unlocked** side of every Plan gate.
-- Customer `barista@kavtsya.test`, code `BRST-2026` — a `rostered` Barista at «Кавярня «Про»»
-  (Зміна scanner grants and roster).
-- CafeOwner `new.owner@kavtsya.test` — no café (register-café / empty owner state).
-- Customer `new.customer@kavtsya.test`, code `NEWC-2026` — no зернята (empty customer state).
-
-The Pro café's history is carried by login-less synthetic customers (`hist-*`) — ledger
-fk targets only, never signed into.
+Choose an account for the scenario from the [demo fixture guide](../../../docs/argent-howto.md#running-a-session)
+or the [full seed roster](../../../apps/api/scripts/seed-world.ts).
 
 ## 3. API surface (curl on :3000)
 
@@ -82,19 +61,31 @@ curl -si http://localhost:3000/api/auth/sign-in/email \
 
 (`/api/auth/sign-up/email` for a throwaway account — same shape, plus `name`.)
 
-## 4. Mobile surface (Argent, iOS simulator)
+## 4. Mobile verification
+
+1. Confirm that the running build contains the change. Set up the required
+   sign-in state and, when signed in, confirm the account role and starting data.
+2. Exercise the changed behavior and assert the expected UI and data effects where
+   relevant. For example, a Purchase check can assert the Ukrainian confirmation
+   text and the Customer's resulting Зернятко balance.
+3. Capture evidence for each assertion, such as a screenshot for visible output or
+   a state read for a data change. Report the build, device, starting account
+   state, and the flow or check used. State what the evidence covers,
+   its limitations, and which known gaps remain unchecked.
+
+Before running a mobile check, follow the
+[resource ownership rules](../../../docs/agents/workflow.md#working-concurrently)
+and select the demo fixtures from the guide in section 2. For the Maestro gallery
+and regression flows, follow the [standalone dev-build workflow](../../../docs/flows/README.md#layer-2--the-gallery-deterministic-screenshots).
+
+### How to run an interactive check with Argent
 
 Read `.claude/rules/argent.md` (the shared Argent rules), then the relevant
 setup and UI skills. Use Argent MCP tools for discovery, navigation, screenshots
 and permissions. Do not copy simulator IDs or assume another session's app mode.
 
-- Coordinate device and Metro ownership before interacting; see
-  `docs/agents/workflow.md`.
-- Run `pnpm sim:pin-keyboard [UDID]` before the first typed input (why:
-  `docs/flows/README.md`, "`inputText` types through whatever keyboard").
-- Use the standalone dev-build workflow documented in `docs/flows/README.md`
-  for the Maestro gallery/E2E flows; inspect `docs/argent-howto.md` and the flow's
-  prerequisites for other runtime checks.
+- On iOS Simulator, run `pnpm sim:pin-keyboard [UDID]` before the first typed
+  input. See the [keyboard notes](../../../docs/flows/README.md#writing-flows-against-this-app).
 - Prefer an existing recorded flow when it matches the acceptance criteria;
   verify its account, app and device prerequisites before replay.
 - For camera access, use `argent-settings-permissions` as directed by that skill.
@@ -104,14 +95,15 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
   `globalThis.expo.modules.ExpoSecureStore.getValueWithKeyAsync(key, {}).then((v) => (globalThis.__probe = v))`,
   then `globalThis.__probe`. `null` means the entry is absent. This is an
   undocumented Expo internal (worked in the #402 session, 2026-11-24, expo 57.0.29;
-  if it breaks, look up the module under `globalThis.expo.modules`.
-- Capture the actual behavior and report the build, device, account role and
-  flow/check used. Static checks are not UI evidence.
+  if it breaks, look up the module under `globalThis.expo.modules`).
+- If Gboard opens handwriting under Argent taps on the Android emulator, turn it
+  off with `adb shell settings put secure stylus_handwriting_enabled 0`
+  (seen 2026-11-28, unverified on other emulator images).
+- If Argent tools are missing, check the
+  [client setup and tool discovery steps](../../../docs/agents/workflow.md#repository-setup).
 
 ## Gotchas
 
-- If Argent tools are missing, check the client-specific setup in
-  `docs/agents/workflow.md`; do not treat a config file as proof of a connection.
 - `pnpm db:reset` wipes the volume — re-run `db:seed-demo` after.
 - **Metro under `CI=1` doesn't watch files.** It logs "Metro is running in CI
   mode, reloads are disabled" and keeps serving the bundle it built at start
@@ -123,9 +115,6 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
   config removed, because `withPermissions` only adds (#401). Only a clean
   prebuild in a scratch copy shows the real manifest:
   `CI=1 npx expo prebuild --no-install --clean`.
-- **Gboard opens handwriting under Argent taps** on the Android emulator. Turn
-  it off with `adb shell settings put secure stylus_handwriting_enabled 0`
-  (seen 2026-11-28; unverified on other emulator images).
 - **Return on the scanner's member-code field accrues.** `scan.member-code-input`
   submits on Return exactly like «Нарахувати за кодом», so it records a real
   Purchase and Зернятко for that Customer. After such a check, run
