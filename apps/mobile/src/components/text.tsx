@@ -11,13 +11,14 @@ import { fontFamily, useTheme } from "@/theme";
  * https://github.com/facebook/react-native/issues/57512: on React Native 0.86
  * iOS, the next React commit after a live system text-size change restores the
  * text measurements from before it, so text clips. Any prop change on the
- * native text node makes it measure again; `nativeID` has no visual or
- * accessibility effect. Remove it on the Expo SDK with React Native 0.87+
+ * native text node makes it measure again; `nativeID` has no visual effect,
+ * and no app code labels a control by a Text's `nativeID`, so callers may not
+ * set `nativeID` or `id`. Remove it on the Expo SDK with React Native 0.87+
  * (fixed upstream in facebook/react-native#57246).
  */
-export function Text(props: TextProps) {
+export function Text(props: Omit<TextProps, "nativeID" | "id">) {
   const { fontScale } = useWindowDimensions();
-  return <NativeText nativeID={`font-scale-${fontScale}`} {...props} />;
+  return <NativeText {...props} nativeID={`font-scale-${fontScale}`} />;
 }
 
 /**
