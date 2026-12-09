@@ -1,6 +1,7 @@
 import { formatMemberCode } from "@kavtsya/shared";
 import { Text } from "react-native";
 
+import { MemberCode } from "@/components/member-code";
 import { Surface } from "@/components/surface";
 import { fontFamily, useTheme } from "@/theme";
 
@@ -12,20 +13,11 @@ export function MemberCodeCard({ code }: { code: string }) {
   const t = useTheme();
   return (
     <Surface emphasis="promise" style={{ alignItems: "center", gap: 8 }}>
-      <Text
-        selectable
-        numberOfLines={1}
+      <MemberCode
+        code={code}
+        fontSize={t.font.size["2xl"]}
         accessibilityLabel={`Твій код учасника: ${formatMemberCode(code)}`}
-        style={{
-          fontSize: t.font.size["2xl"],
-          fontVariant: ["tabular-nums"],
-          letterSpacing: 3,
-          fontFamily: fontFamily.body.semibold,
-          color: t.c.foreground,
-        }}
-      >
-        {formatMemberCode(code)}
-      </Text>
+      />
       <Text
         style={{
           fontSize: 13.5,
