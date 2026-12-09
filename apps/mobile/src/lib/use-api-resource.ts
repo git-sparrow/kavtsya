@@ -23,8 +23,6 @@ export type ApiResource<T> = {
    * lands: by a later `reload`, by a switch to a different resource, or by the
    * screen unmounting. (Blur is not one of them — a blurred screen is still
    * mounted, and the value it holds is still the one it will show on return.)
-   * A dropped `reload` settles at once, so its caller waits only for an answer
-   * the screen will take.
    */
   reload: () => Promise<void>;
 };
@@ -189,9 +187,6 @@ function useResource<T>(
     current.current = load;
   }, [load]);
 
-  // Settles the `reload` still waiting when a later one or the unmount drops it.
-  const settleDropped = useRef(() => {});
-
   // Leaving invalidates whatever is still in flight. On a plain unmount React
   // would discard the write anyway, but state does NOT always die with the
   // effects: a subtree React only hides (`<Activity>`) is cleaned up and later
@@ -200,7 +195,6 @@ function useResource<T>(
   useEffect(
     () => () => {
       generation.current++;
-      settleDropped.current();
     },
     [],
   );
@@ -214,10 +208,6 @@ function useResource<T>(
     if (current.current !== load) return;
 
     const mine = ++generation.current;
-    settleDropped.current();
-    const dropped = new Promise<void>((resolve) => {
-      settleDropped.current = () => resolve();
-    });
     const stillWanted = () => generation.current === mine;
     // The second half of the same question, asked at the moment of writing: is
     // the state still an answer to MY resource? It closes the window between the
@@ -226,27 +216,19 @@ function useResource<T>(
     const ifStillMine = (next: (prev: State<T>) => State<T>) =>
       setState((prev) => (prev.answers === load ? next(prev) : prev));
 
-    const read = async () => {
-      try {
-        const data = await load();
-        if (stillWanted()) {
-          ifStillMine((prev) => ({
-            ...prev,
-            data,
-            error: null,
-            loading: false,
-          }));
-        }
-      } catch (e) {
-        // Keep whatever is already on screen: a failed refresh should cost the
-        // reader the update, not the data they were already looking at.
-        if (stillWanted()) {
-          const error = e instanceof Error ? e.message : fallback;
-          ifStillMine((prev) => ({ ...prev, error, loading: false }));
-        }
+    try {
+      const data = await load();
+      if (stillWanted()) {
+        ifStillMine((prev) => ({ ...prev, data, error: null, loading: false }));
       }
-    };
-    await Promise.race([read(), dropped]);
+    } catch (e) {
+      // Keep whatever is already on screen: a failed refresh should cost the
+      // reader the update, not the data they were already looking at.
+      if (stillWanted()) {
+        const error = e instanceof Error ? e.message : fallback;
+        ifStillMine((prev) => ({ ...prev, error, loading: false }));
+      }
+    }
   }, [load, fallback]);
 
   const { data, error, loading } = state;

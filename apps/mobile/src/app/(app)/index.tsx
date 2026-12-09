@@ -26,11 +26,9 @@ export { LandingErrorBoundary as ErrorBoundary } from "@/components/render-error
  */
 function ProfileUnavailable({
   error,
-  busy,
   onRetry,
 }: {
   error: string;
-  busy: boolean;
   onRetry: () => void;
 }) {
   const t = useTheme();
@@ -47,7 +45,6 @@ function ProfileUnavailable({
         <Button
           title="Спробувати знову"
           variant="secondary"
-          busy={busy}
           onPress={onRetry}
         />
         <Button
@@ -85,13 +82,7 @@ function ModeDispatcher() {
   usePushTokenUpkeep(me?.pushConsent);
 
   if (load.view === "unavailable") {
-    return (
-      <ProfileUnavailable
-        error={load.error}
-        busy={load.busy}
-        onRetry={load.retry}
-      />
-    );
+    return <ProfileUnavailable error={load.error} onRetry={load.retry} />;
   }
 
   if (load.view === "loading") {
@@ -139,7 +130,6 @@ function ModeDispatcher() {
               title="Спробувати знову"
               variant="secondary"
               testID="home.load-failed.retry"
-              busy={load.busy}
               onPress={load.retry}
             />
           }

@@ -6,7 +6,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 
@@ -108,11 +107,10 @@ export type HomeFailure = { id: string; title: string; detail?: string };
 export type HomeLoad =
   | { view: "loading" }
   /** `/api/me` has never answered, so no Mode can be derived. */
-  | { view: "unavailable"; error: string; busy: boolean; retry: () => void }
+  | { view: "unavailable"; error: string; retry: () => void }
   | {
       view: "ready";
       failure: HomeFailure | null;
-      busy: boolean;
       retry: () => void;
       dismiss: () => void;
     };
@@ -155,25 +153,12 @@ export function useHomeLoad(): HomeLoad {
   const [dismissed, setDismissed] = useState<string | null>(null);
   if (dismissed !== null && dismissed !== identity) setDismissed(null);
 
-  // Busy with the reads this retry started, until each lands or is dropped (by
-  // a later read, or by its surface leaving Home): polls and focus refreshes
-  // never block it. A ref, not the `busy` state: presses in one frame all see
-  // the state from before the first, and each would start another round.
-  const inFlight = useRef(false);
-  const [busy, setBusy] = useState(false);
   const retry = () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setBusy(true);
-    const all = READS.flatMap((key) => reads[key] ?? []);
-    void Promise.all(all.map((read) => read.reload())).finally(() => {
-      inFlight.current = false;
-      setBusy(false);
-    });
+    for (const key of READS) void reads[key]?.reload();
   };
 
   if (!me && profileError) {
-    return { view: "unavailable", error: profileError, busy, retry };
+    return { view: "unavailable", error: profileError, retry };
   }
   if (loading || !me) return { view: "loading" };
 
@@ -190,7 +175,6 @@ export function useHomeLoad(): HomeLoad {
           detail: details.length > 0 ? details.join(" ") : undefined,
         }
       : null,
-    busy,
     retry,
     dismiss: () => setDismissed(identity),
   };
