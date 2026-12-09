@@ -86,7 +86,7 @@ to merge or expands the task the user authorized.
    currently owns edits in the task conversation.
 2. The implementer edits, runs the relevant checks, and stops editing before
    handoff. Commit intentional changes when ready, except in the headless Codex
-   workflow below. Identify any uncommitted work. Never stash, reset or
+   workflow ([Run Codex headless](#run-codex-headless)). Identify any uncommitted work. Never stash, reset or
    overwrite unfamiliar changes.
 3. Give the next tool the handoff below. The reviewer reads the actual diff
    against the base and checks the acceptance criteria and verification evidence.
@@ -105,7 +105,8 @@ to merge or expands the task the user authorized.
    committing and opening the PR. The PR owner opens it ready for review and
    checks CI on the current head. After a clean independent verdict, the reviewer
    or orchestrator records it on the reviewed commit. Set `sha` to that commit's
-   SHA and `verdict` to the reviewer and verdict.
+   SHA and `verdict` to a short line naming the reviewer, the verdict and a link
+   to it (a status description is short; GitHub truncates long ones).
 
    ```sh
    gh api "repos/git-sparrow/kavtsya/statuses/$sha" \
@@ -117,6 +118,10 @@ to merge or expands the task the user authorized.
    review. A new head SHA starts without the previous SHA's `verified` status.
    Check for that status on the current head before an authorized merge. The
    maintainer decides whether to make `verified` a required check.
+
+   The gate is the status, not draft state: a push after `gh pr ready` leaves the
+   PR ready, while a status belongs to one SHA, so only the status follows the
+   patch. PRs therefore open ready for review.
 
    [GitHub's commit status API](https://docs.github.com/en/rest/commits/statuses#create-a-commit-status)
    scopes statuses to a SHA. On 2026-12-09, a read-only GitHub query found
@@ -140,14 +145,16 @@ codex exec -C "$worktree" -s workspace-write \
 Codex edits the worktree, runs the relevant checks, and leaves the changes
 uncommitted. The Claude owner reviews the diff, runs `pnpm verify`, commits,
 pushes, and opens the PR. Follow the independent review and status steps above.
-Use `codex exec -s read-only` for a Codex reviewer.
+Use `codex exec -s read-only` for a Codex reviewer. The command is one line, so
+there is no wrapper script; in that session Claude Code ran it without a
+dedicated permission rule.
 
 The local `codex exec --help` on 2026-12-09 confirmed the flags in CLI 0.174.0.
 The [Codex config reference](https://learn.chatgpt.com/docs/config-file/config-reference)
 documents the network override.
 
-What the sandbox allows (CLI 0.174.0, probe run and eight implementations on
-2026-12-09): `pnpm`, `node`, `gh auth status`, `git push --dry-run` and network
+What the sandbox allows (CLI 0.174.0, a probe run and the implementations
+behind PRs #518 to #526 on 2026-12-09): `pnpm`, `node`, `gh auth status`, `git push --dry-run` and network
 access work. `git commit` fails with `index.lock: Operation not permitted`, even
 with `--add-dir` set to the Git common directory, because the sandbox keeps
 `.git` read-only. Docker Compose works once Docker Desktop is running; if it
@@ -192,7 +199,8 @@ has one edit owner at a time; rebases and fixes go through that owner. Reviewers
 work read-only and may run in parallel. Use a separate branch and worktree for each
 independent implementation. Do not switch branches in another tool's working
 directory. Run `git worktree add` one at a time: parallel runs race on the `.git/config`
-lock and fail (four of six failed on 2026-12-09).
+lock and fail (four of six failed on 2026-12-09, all with
+`could not lock config file .git/config: File exists`).
 
 ```sh
 git fetch origin
