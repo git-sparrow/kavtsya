@@ -88,6 +88,8 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
   input. See the [keyboard notes](../../../docs/flows/README.md#writing-flows-against-this-app).
 - Prefer an existing recorded flow when it matches the acceptance criteria;
   verify its account, app and device prerequisites before replay.
+- For any other runtime check, read [`docs/argent-howto.md`](../../../docs/argent-howto.md)
+  and check the flow's prerequisites first.
 - For camera access, use `argent-settings-permissions` as directed by that skill.
 - **Observe device storage** (SecureStore) from the JS runtime with
   `debugger-evaluate`. The read is async, so park the result in a global with one
