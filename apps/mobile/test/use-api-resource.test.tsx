@@ -383,6 +383,22 @@ describe("useApiResource: cancellation", () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
+  it("settles a reload as soon as a later reload or the unmount drops it", async () => {
+    // A caller waiting on a reload (a retry button's busy state) must not wait
+    // on a response the screen will never take.
+    const { result, unmount } = render(() => new Promise<string>(() => {}));
+    const settled: string[] = [];
+
+    await act(async () => {
+      void result.current.reload().then(() => settled.push("superseded"));
+      void result.current.reload().then(() => settled.push("unmounted"));
+    });
+    expect(settled).toEqual(["superseded"]);
+
+    unmount();
+    await waitFor(() => expect(settled).toEqual(["superseded", "unmounted"]));
+  });
+
   it("never rejects, so a failed read cannot leak from a fire-and-forget call", async () => {
     // Callers trigger reads with `void reload()` — from an effect, a focus, or a
     // retry button. If `reload` rejected, every one of those would be an

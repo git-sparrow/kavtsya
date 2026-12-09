@@ -49,7 +49,6 @@ export function useBalances() {
   const {
     data: balances,
     error,
-    inFlight,
     reload,
   } = useFocusedApiResource<CafeBalancesResponse>(
     useCallback(() => fetchBalances(), []),
@@ -69,7 +68,7 @@ export function useBalances() {
     }, [claimable, reload]),
   );
 
-  return { balances, error, inFlight, reload };
+  return { balances, error, reload };
 }
 
 /**
@@ -81,7 +80,6 @@ export function useHomeBalances() {
   const read = useBalances();
   useHomeRead("balances", {
     error: read.balances ? read.error : null,
-    inFlight: read.inFlight,
     reload: read.reload,
   });
   return read;

@@ -29,8 +29,6 @@ type ModeContextValue = {
    * fact, and the app owes the barista a way to ask again.
    */
   shiftError: string | null;
-  /** True while a shift check is out. */
-  shiftInFlight: boolean;
   /** Enter a non-persisted Mode excursion (owner ⇄ customer); resets on cold launch. */
   switchTo: (mode: Mode) => void;
   /** Drop any excursion and fall back to the derived landing. */
@@ -64,7 +62,6 @@ export function ModeProvider({ children }: { children: ReactNode }) {
     shift,
     error: shiftError,
     loading: checkingShift,
-    inFlight: shiftInFlight,
     reload: reloadShift,
   } = useMyShift();
   const [override, setOverride] = useState<Mode | null>(null);
@@ -109,7 +106,6 @@ export function ModeProvider({ children }: { children: ReactNode }) {
       loading,
       shift,
       shiftError,
-      shiftInFlight,
       switchTo: setOverride,
       clearExcursion,
       reloadShift,
@@ -121,7 +117,6 @@ export function ModeProvider({ children }: { children: ReactNode }) {
       loading,
       shift,
       shiftError,
-      shiftInFlight,
       clearExcursion,
       reloadShift,
       endedNotice,

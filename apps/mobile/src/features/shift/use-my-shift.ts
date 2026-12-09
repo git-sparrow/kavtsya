@@ -16,12 +16,11 @@ export function useMyShift() {
     data: shift,
     error,
     loading,
-    inFlight,
     reload,
   } = useApiResource<MyShiftResponse["shift"]>(
     useCallback(() => fetchMyShift(), []),
     "Не вдалося перевірити зміну",
   );
 
-  return { shift, error, loading, inFlight, reload };
+  return { shift, error, loading, reload };
 }

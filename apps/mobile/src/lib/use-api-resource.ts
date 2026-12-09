@@ -18,25 +18,18 @@ export type ApiResource<T> = {
    */
   loading: boolean;
   /**
-   * True while the read whose answer the screen will take is still out: the
-   * latest one, since a later read supersedes an earlier one. Starts true, as
-   * `loading` does: a resource is read as soon as the screen has it.
-   */
-  inFlight: boolean;
-  /**
    * Read it again. Never rejects — a failure lands in `error`, so callers can
    * fire it and forget. A response is dropped if it is superseded before it
    * lands: by a later `reload`, by a switch to a different resource, or by the
    * screen unmounting. (Blur is not one of them — a blurred screen is still
    * mounted, and the value it holds is still the one it will show on return.)
+   * A dropped `reload` settles at once, so its caller waits only for an answer
+   * the screen will take.
    */
   reload: () => Promise<void>;
 };
 
-type State<T> = Pick<
-  ApiResource<T>,
-  "data" | "error" | "loading" | "inFlight"
-> & {
+type State<T> = Pick<ApiResource<T>, "data" | "error" | "loading"> & {
   /**
    * The loader this state is an answer to. Carried in the state rather than
    * alongside it so that "is this still what the screen is asking?" is settled
@@ -52,17 +45,7 @@ type State<T> = Pick<
 };
 
 function nothingKnownYet<T>(answers: () => Promise<T>, churn = 0): State<T> {
-  return {
-    data: null,
-    error: null,
-    loading: true,
-    // True already, so the first read's own "in flight" write changes nothing
-    // and costs no render: with an unstable `load`, that render would start the
-    // refetch loop before any answer lands.
-    inFlight: true,
-    answers,
-    churn,
-  };
+  return { data: null, error: null, loading: true, answers, churn };
 }
 
 /**
@@ -206,6 +189,9 @@ function useResource<T>(
     current.current = load;
   }, [load]);
 
+  // Settles the `reload` still waiting when a later one or the unmount drops it.
+  const settleDropped = useRef(() => {});
+
   // Leaving invalidates whatever is still in flight. On a plain unmount React
   // would discard the write anyway, but state does NOT always die with the
   // effects: a subtree React only hides (`<Activity>`) is cleaned up and later
@@ -214,6 +200,7 @@ function useResource<T>(
   useEffect(
     () => () => {
       generation.current++;
+      settleDropped.current();
     },
     [],
   );
@@ -227,6 +214,10 @@ function useResource<T>(
     if (current.current !== load) return;
 
     const mine = ++generation.current;
+    settleDropped.current();
+    const dropped = new Promise<void>((resolve) => {
+      settleDropped.current = () => resolve();
+    });
     const stillWanted = () => generation.current === mine;
     // The second half of the same question, asked at the moment of writing: is
     // the state still an answer to MY resource? It closes the window between the
@@ -235,33 +226,29 @@ function useResource<T>(
     const ifStillMine = (next: (prev: State<T>) => State<T>) =>
       setState((prev) => (prev.answers === load ? next(prev) : prev));
 
-    ifStillMine((prev) => (prev.inFlight ? prev : { ...prev, inFlight: true }));
-    try {
-      const data = await load();
-      if (stillWanted()) {
-        ifStillMine((prev) => ({
-          ...prev,
-          data,
-          error: null,
-          loading: false,
-          inFlight: false,
-        }));
+    const read = async () => {
+      try {
+        const data = await load();
+        if (stillWanted()) {
+          ifStillMine((prev) => ({
+            ...prev,
+            data,
+            error: null,
+            loading: false,
+          }));
+        }
+      } catch (e) {
+        // Keep whatever is already on screen: a failed refresh should cost the
+        // reader the update, not the data they were already looking at.
+        if (stillWanted()) {
+          const error = e instanceof Error ? e.message : fallback;
+          ifStillMine((prev) => ({ ...prev, error, loading: false }));
+        }
       }
-    } catch (e) {
-      // Keep whatever is already on screen: a failed refresh should cost the
-      // reader the update, not the data they were already looking at.
-      if (stillWanted()) {
-        const error = e instanceof Error ? e.message : fallback;
-        ifStillMine((prev) => ({
-          ...prev,
-          error,
-          loading: false,
-          inFlight: false,
-        }));
-      }
-    }
+    };
+    await Promise.race([read(), dropped]);
   }, [load, fallback]);
 
-  const { data, error, loading, inFlight } = state;
-  return { data, error, loading, inFlight, reload };
+  const { data, error, loading } = state;
+  return { data, error, loading, reload };
 }

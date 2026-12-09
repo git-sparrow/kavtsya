@@ -90,12 +90,6 @@ function readyLoad(result: {
   return load;
 }
 
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((r) => (resolve = r));
-  return { promise, resolve };
-}
-
 async function retry(result: Rendered) {
   const { load } = result.current;
   if (load.view === "loading") throw new Error("nothing to retry yet");
@@ -210,7 +204,7 @@ describe("useHomeLoad", () => {
     });
   });
 
-  it("ignores retry presses while a retry is still loading", async () => {
+  it("starts one round of reads for presses in one batch, and ignores presses while it loads", async () => {
     fetchMe.mockRejectedValue(new Error(OFFLINE));
     const { result } = renderHome();
     await waitFor(() => expect(result.current.load.view).toBe("unavailable"));
@@ -219,15 +213,37 @@ describe("useHomeLoad", () => {
     fetchMe.mockReturnValue(new Promise(() => {}));
     fetchMyShift.mockReturnValue(new Promise(() => {}));
 
-    for (let press = 0; press < 3; press++) {
-      const { load } = result.current;
-      if (load.view !== "unavailable") throw new Error("left the error screen");
-      act(() => load.retry());
-    }
+    const { load } = result.current;
+    if (load.view !== "unavailable") throw new Error("left the error screen");
+    act(() => {
+      load.retry();
+      load.retry();
+      load.retry();
+    });
+    await retry(result);
 
     expect(fetchMe).toHaveBeenCalledTimes(1);
     expect(fetchMyShift).toHaveBeenCalledTimes(1);
     expect(result.current.load).toMatchObject({ busy: true });
+  });
+
+  it("does not let a pending initial shift check block retry after a cold profile failure", async () => {
+    fetchMe.mockRejectedValue(new Error(OFFLINE));
+    fetchMyShift.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHome();
+    await waitFor(() => expect(result.current.load.view).toBe("unavailable"));
+    expect(result.current.load).toMatchObject({ busy: false });
+
+    fetchMe.mockResolvedValue(CUSTOMER);
+    fetchMyShift.mockResolvedValue(null);
+    await retry(result);
+
+    await waitFor(() =>
+      expect(result.current.load).toMatchObject({
+        view: "ready",
+        failure: null,
+      }),
+    );
   });
 
   it("reports a failed balances refresh on the error line, and one retry re-reads them", async () => {
@@ -324,7 +340,7 @@ describe("useHomeLoad", () => {
     });
   });
 
-  it("stays busy while a claimable-balance poll replaces the retry's read", async () => {
+  it("frees retry once a claimable-balance poll supersedes its read, however fast the polls come", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const CLAIMABLE = [{ ...BALANCES[0], balance: 5 }];
     fetchBalances.mockResolvedValue(CLAIMABLE);
@@ -335,20 +351,16 @@ describe("useHomeLoad", () => {
     fetchBalances.mockRejectedValue(new Error(OFFLINE));
     await act(() => result.current.balances.reload());
 
-    const retried = deferred<CafeBalancesResponse>();
-    const polled = deferred<CafeBalancesResponse>();
-    fetchBalances
-      .mockReturnValueOnce(retried.promise)
-      .mockReturnValueOnce(polled.promise);
+    // Every request outlasts the poll's cadence, so some read is always out.
+    fetchBalances.mockReturnValue(new Promise(() => {}));
     await retry(result);
-    // The poll's cadence, CLAIMABLE_POLL_MS in use-balances.ts.
-    act(() => vi.advanceTimersByTime(2500));
-    expect(fetchBalances).toHaveBeenCalledTimes(4);
-
-    await act(async () => retried.resolve(CLAIMABLE));
     expect(result.current.load).toMatchObject({ busy: true });
+    // The poll's cadence, CLAIMABLE_POLL_MS in use-balances.ts.
+    await act(async () => vi.advanceTimersByTime(2500));
 
-    await act(async () => polled.resolve(CLAIMABLE));
-    expect(result.current.load).toMatchObject({ busy: false, failure: null });
+    expect(result.current.load).toMatchObject({ busy: false });
+    fetchMe.mockClear();
+    await retry(result);
+    expect(fetchMe).toHaveBeenCalledTimes(1);
   });
 });
