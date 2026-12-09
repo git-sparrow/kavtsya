@@ -84,20 +84,76 @@ to merge or expands the task the user authorized.
 1. Start from an issue with acceptance criteria; follow `CONTRIBUTING.md` for
    branch naming and delivery. Record the issue, checkout path, branch and who
    currently owns edits in the task conversation.
-2. The implementer edits and verifies the change. Before handing off, stop
-   editing, commit intentional changes when ready, and identify any uncommitted
-   work explicitly. Never stash, reset or overwrite unfamiliar changes.
+2. The implementer edits, runs the relevant checks, and stops editing before
+   handoff. Commit intentional changes when ready, except in the headless Codex
+   workflow below. Identify any uncommitted work. Never stash, reset or
+   overwrite unfamiliar changes.
 3. Give the next tool the handoff below. The reviewer reads the actual diff
    against the base and checks the acceptance criteria and verification evidence.
-   It starts read-only; transfer edit ownership explicitly before fixes. With
+   Use the other tool or a fresh agent. Start the review read-only and transfer
+   edit ownership explicitly before fixes. With
    `skills:cross-review` (from the `skills@git-sparrow` plugin) the edit owner
    runs the other engine (or both) as read-only reviewers and reads their
    reports from files, so the maintainer relays nothing.
-4. Address valid findings, repeat affected checks, run `pnpm verify`, and inspect
-   the current PR's CI. Merge only when separately authorized.
+   - For static changes to types, copy, docs, lint, or config, use one reviewer on
+     a cheaper model.
+   - For changes to behaviour, privacy, data integrity, auth, or UI behaviour,
+     use an Opus-class reviewer and a live check of the affected behaviour.
+     Include cross-tool review. Claude reviews Codex changes, and Codex reviews
+     Claude changes.
+4. Address valid findings, repeat affected checks, and run `pnpm verify` before
+   committing and opening the PR. The PR owner opens it ready for review and
+   checks CI on the current head. After a clean independent verdict, the reviewer
+   or orchestrator records it on the reviewed commit. Set `sha` to that commit's
+   SHA and `verdict` to the reviewer and verdict.
+
+   ```sh
+   gh api "repos/git-sparrow/kavtsya/statuses/$sha" \
+     -f state=success -f context=verified -f description="$verdict"
+   ```
+
+   Confirm that the pushed SHA contains the reviewed diff before posting. Any
+   edit after review, including the orchestrator's own, needs a fresh independent
+   review. A new head SHA starts without the previous SHA's `verified` status.
+   Check for that status on the current head before an authorized merge. The
+   maintainer decides whether to make `verified` a required check.
+
+   [GitHub's commit status API](https://docs.github.com/en/rest/commits/statuses#create-a-commit-status)
+   scopes statuses to a SHA. On 2026-12-09, a read-only GitHub query found
+   `verified` on the ready [PR #524](https://github.com/git-sparrow/kavtsya/pull/524)
+   head and absent from its two earlier commits. A push after a clean verdict
+   remains unverified end to end.
 
 Record durable decisions in issues, commits, PRs and linked evidence. Chat history
 and personal memory are not the handoff.
+
+### Run Codex headless
+
+The Claude owner prepares the worktree and sets `worktree`, `brief`, and `out`
+to the checkout, task brief, and final report paths.
+
+```sh
+codex exec -C "$worktree" -s workspace-write \
+  -c sandbox_workspace_write.network_access=true -o "$out" - < "$brief"
+```
+
+Codex edits the worktree, runs the relevant checks, and leaves the changes
+uncommitted. The Claude owner reviews the diff, runs `pnpm verify`, commits,
+pushes, and opens the PR. Follow the independent review and status steps above.
+Use `codex exec -s read-only` for a Codex reviewer.
+
+The local `codex exec --help` on 2026-12-09 confirmed the flags in CLI 0.174.0.
+The [Codex config reference](https://learn.chatgpt.com/docs/config-file/config-reference)
+documents the network override.
+
+What the sandbox allows (CLI 0.174.0, probe run and eight implementations on
+2026-12-09): `pnpm`, `node`, `gh auth status`, `git push --dry-run` and network
+access work. `git commit` fails with `index.lock: Operation not permitted`, even
+with `--add-dir` set to the Git common directory, because the sandbox keeps
+`.git` read-only. Docker Compose works once Docker Desktop is running; if it
+cannot connect, check the daemon first. One `pnpm test:scripts` test fails in the
+sandbox with `spawnSync ps EPERM`, so the owner's `pnpm verify` outside the
+sandbox is the gate.
 
 ### Handoff template
 
@@ -115,14 +171,14 @@ Changes and decisions (links):
 Pending human decisions (policy, merge, risk acceptance, production access):
 Issues discovered and not fixed:
 Uncommitted or unrelated work to preserve:
-Checks: exact command, commit tested, exit code; checks not run:
+Checks: exact command, tested SHA or uncommitted diff, exit code; checks not run:
 Runtime resources owned: database name, server ports, device ID, app/build:
 Remaining work / known failures / next action:
 ```
 
 Write the contract before implementation, in the issue or spec, and link it. The
-receiver confirms the head SHA it read before acting on a handoff; a later head
-makes the handoff, and any pass recorded in it, stale. Findings carry their
+receiver confirms the head SHA and any uncommitted diff before acting. A change
+to either makes the handoff and its checks stale. Findings carry their
 evidence: reproduced on the head (and on the base, for a claimed regression), or
 marked unverified. Only the maintainer accepts a remaining gap or risk.
 
@@ -135,7 +191,8 @@ customer data. Record resource identifiers and environment-variable names instea
 has one edit owner at a time; rebases and fixes go through that owner. Reviewers
 work read-only and may run in parallel. Use a separate branch and worktree for each
 independent implementation. Do not switch branches in another tool's working
-directory. Git's worktree documentation is linked below; a typical setup is:
+directory. Run `git worktree add` one at a time: parallel runs race on the `.git/config`
+lock and fail (four of six failed on 2026-12-09).
 
 ```sh
 git fetch origin
