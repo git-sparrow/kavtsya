@@ -1,7 +1,12 @@
 import type { ShiftGrant, ShiftsResponse } from "@kavtsya/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
@@ -28,6 +33,13 @@ import { useFocusedApiResource } from "@/lib/use-api-resource";
 import { useScreenAction } from "@/lib/use-screen-action";
 import { fontFamily, useTheme } from "@/theme";
 
+/**
+ * Past this text scale an active-shift row can't fit the name beside the
+ * «Завершити» button (at AX XL the name got ~5% of the row), so the button drops
+ * below the name at full width instead.
+ */
+const STACK_BUTTON_FROM_FONT_SCALE = 1.3;
+
 export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
 
 /**
@@ -44,6 +56,8 @@ export default function OwnerShifts() {
   const t = useTheme();
   const { cafeId } = useLocalSearchParams<{ cafeId: string }>();
   const { me } = useMe();
+  const { fontScale } = useWindowDimensions();
+  const stackEnd = fontScale >= STACK_BUTTON_FROM_FONT_SCALE;
   const cafeName = me?.cafes.find((cafe) => cafe.id === cafeId)?.name ?? "";
 
   // Self-refreshing on focus — no manual refresh button — and again after every
@@ -64,6 +78,16 @@ export default function OwnerShifts() {
     }, "Не вдалося завершити зміну");
     setEnding(null);
   }
+
+  const endButton = (shift: ShiftGrant) => (
+    <Button
+      title="Завершити"
+      variant="secondary"
+      testID={`shifts.active.${shift.id}.end`}
+      disabled={busy}
+      onPress={() => setEnding(shift)}
+    />
+  );
 
   const header = (
     <RoleHeader
@@ -157,14 +181,9 @@ export default function OwnerShifts() {
                     {scansLabel(shift.scanCount)}
                   </Text>
                 </View>
-                <Button
-                  title="Завершити"
-                  variant="secondary"
-                  testID={`shifts.active.${shift.id}.end`}
-                  disabled={busy}
-                  onPress={() => setEnding(shift)}
-                />
+                {stackEnd ? null : endButton(shift)}
               </View>
+              {stackEnd ? endButton(shift) : null}
             </Surface>
           ))
         )}
