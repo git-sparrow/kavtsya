@@ -5,5 +5,6 @@
  * carries identity for assistive tech either way).
  */
 export function initial(name: string): string {
-  return name.trim().charAt(0).toUpperCase();
+  // Some letters uppercase to several («ß» → «SS»); keep the circle to one.
+  return Array.from(name.trim().charAt(0).toUpperCase())[0] ?? "";
 }
