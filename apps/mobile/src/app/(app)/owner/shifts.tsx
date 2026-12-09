@@ -36,9 +36,10 @@ import { fontFamily, useTheme } from "@/theme";
 /**
  * Past this text scale an active-shift row can't fit the name beside the
  * «Завершити» button (at AX XL the name got ~5% of the row), so the button drops
- * below the name at full width instead.
+ * below the name at full width instead. Below Android's 1.3 step on purpose: React
+ * Native reports it as 1.2999999523162842.
  */
-const STACK_BUTTON_FROM_FONT_SCALE = 1.3;
+const STACK_BUTTON_FROM_FONT_SCALE = 1.25;
 
 export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
 
