@@ -16,9 +16,13 @@ import { fontFamily, useTheme } from "@/theme";
  * set `nativeID` or `id`. Remove it on the Expo SDK with React Native 0.87+
  * (fixed upstream in facebook/react-native#57246).
  */
-export function Text(props: Omit<TextProps, "nativeID" | "id">) {
+export type AppTextProps = Omit<TextProps, "nativeID" | "id">;
+
+export function Text(props: AppTextProps) {
   const { fontScale } = useWindowDimensions();
-  return <NativeText {...props} nativeID={`font-scale-${fontScale}`} />;
+  // Strip both at runtime too: React Native resolves `id ?? nativeID`.
+  const { id: _id, nativeID: _nativeID, ...rest } = props as TextProps;
+  return <NativeText {...rest} nativeID={`font-scale-${fontScale}`} />;
 }
 
 /**
@@ -30,7 +34,7 @@ export function Heading({
   size,
   style,
   ...rest
-}: TextProps & { size?: number }) {
+}: AppTextProps & { size?: number }) {
   const t = useTheme();
   return (
     <Text
@@ -48,7 +52,7 @@ export function Heading({
 }
 
 /** A quiet, left-aligned uppercase section heading, e.g. «МОЇ КАВ'ЯРНІ». */
-export function SectionLabel({ style, ...rest }: TextProps) {
+export function SectionLabel({ style, ...rest }: AppTextProps) {
   const t = useTheme();
   return (
     <Text
@@ -68,7 +72,7 @@ export function SectionLabel({ style, ...rest }: TextProps) {
 }
 
 /** Primary body line — a person's name, a Café name. */
-export function Title({ style, ...rest }: TextProps) {
+export function Title({ style, ...rest }: AppTextProps) {
   const t = useTheme();
   return (
     <Text
@@ -87,7 +91,7 @@ export function Title({ style, ...rest }: TextProps) {
 }
 
 /** De-emphasised helper text. */
-export function Muted({ style, ...rest }: TextProps) {
+export function Muted({ style, ...rest }: AppTextProps) {
   const t = useTheme();
   return (
     <Text
@@ -106,7 +110,7 @@ export function Muted({ style, ...rest }: TextProps) {
 }
 
 /** An error message; selectable so the user can copy it. */
-export function ErrorText({ style, ...rest }: TextProps) {
+export function ErrorText({ style, ...rest }: AppTextProps) {
   const t = useTheme();
   return (
     <Text
@@ -126,7 +130,7 @@ export function ErrorText({ style, ...rest }: TextProps) {
 }
 
 /** The uppercase "Режим Кавовара" mode label. */
-export function OwnerBadge({ style, ...rest }: TextProps) {
+export function OwnerBadge({ style, ...rest }: AppTextProps) {
   const t = useTheme();
   return (
     <Text
