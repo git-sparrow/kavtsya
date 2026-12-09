@@ -100,7 +100,8 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
   off with `adb shell settings put secure stylus_handwriting_enabled 0`
   (seen 2026-11-28, unverified on other emulator images).
 - If Argent tools are missing, check the
-  [client setup and tool discovery steps](../../../docs/agents/workflow.md#repository-setup).
+  [client setup and tool discovery steps](../../../docs/agents/workflow.md#repository-setup);
+  do not treat a config file as proof of a connection.
 
 ## Gotchas
 
