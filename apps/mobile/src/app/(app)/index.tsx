@@ -19,9 +19,9 @@ import { useTheme } from "@/theme";
 export { LandingErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
 
 /**
- * `/api/me` failed, so no Mode can be derived. The member code needs only the
- * device session, so a code Customer Mode already cached stays on screen:
- * dictating it still earns a Зернятко with no signal (ADR 0006). The read is
+ * `/api/me` has never answered, so no Mode can be derived. The member code
+ * needs only the device session, so a code Customer Mode already cached stays
+ * on screen: dictating it still earns a Зернятко with no signal (ADR 0006). The read is
  * cache-only because the account's role is unknown here.
  */
 function ProfileUnavailable({

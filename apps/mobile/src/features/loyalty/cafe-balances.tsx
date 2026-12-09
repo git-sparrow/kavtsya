@@ -22,7 +22,8 @@ import { useBalances } from "./use-balances";
  * threshold plus its Reward, each its own card with the progress shown as beans.
  * Each Café is an independent program (ADR 0001), so there is deliberately no
  * combined total. Empty (1e/1o) is the Берегиня first-Зернятко invitation; a
- * fetch error is a danger strip with retry (pattern 1d).
+ * first load that fails is a danger strip with retry (pattern 1d). A failed
+ * refresh keeps the balances already on screen.
  *
  * `reloadSignal` carries the id of a freshly-arrived Ворожка reveal: a reveal
  * means the CafeOwner just scanned, so a Зернятко landed and this list is stale.
@@ -45,7 +46,7 @@ export function CafeBalances({
     if (reloadSignal) void reload();
   }, [reloadSignal, reload]);
 
-  if (error) {
+  if (error && !balances) {
     return (
       <View style={{ alignSelf: "stretch", gap: t.space[3] }}>
         <StatusStrip

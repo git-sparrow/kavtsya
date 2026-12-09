@@ -29,7 +29,7 @@ export type HomeFailure = { title: string; detail?: string };
  */
 export type HomeLoad =
   | { view: "loading" }
-  /** `/api/me` failed, so no Mode can be derived. */
+  /** `/api/me` has never answered, so no Mode can be derived. */
   | { view: "unavailable"; error: string; retry: () => void }
   | {
       view: "ready";
@@ -39,32 +39,36 @@ export type HomeLoad =
       dismiss: () => void;
     };
 
-/** Re-reads both on every focus, so the visible Mode never lags server truth. */
+/**
+ * Re-reads both on every focus, so the visible Mode never lags server truth.
+ * One retry re-reads both too: it answers everything the line reports.
+ */
 export function useHomeLoad(): HomeLoad {
   const { me, error: profileError, reload } = useMe();
   const { loading, shift, shiftError, endedNotice, reloadShift } = useMode();
 
+  const refresh = useCallback(async () => {
+    await Promise.all([reload(), reloadShift()]);
+  }, [reload, reloadShift]);
+
   useFocusEffect(
     useCallback(() => {
-      void reload();
-      void reloadShift();
-    }, [reload, reloadShift]),
+      void refresh();
+    }, [refresh]),
   );
 
   // With no answer the Mode was derived as off duty, which is what the banner
   // owes the barista. A refresh that fails over a shift already on screen keeps
   // showing real data (the hook holds the last answer), so it costs nothing.
   const shiftUnknown = shift == null ? shiftError : null;
-  // Dismissible per message, so waving it away once doesn't hide the next
-  // failure, and the focus refetch can't re-raise the one just dismissed.
-  const action = useScreenAction({ error: shiftUnknown });
+  // One line for both reads, dismissible per message, so waving it away once
+  // doesn't hide the next failure, and the focus refetch can't re-raise the one
+  // just dismissed. A failed profile refresh keeps the last profile on screen.
+  const action = useScreenAction({ error: profileError ?? shiftUnknown });
+  const retry = () => void action.run(refresh, "Не вдалося завантажити дані");
 
-  if (profileError) {
-    return {
-      view: "unavailable",
-      error: profileError,
-      retry: () => void reload(),
-    };
+  if (!me && profileError) {
+    return { view: "unavailable", error: profileError, retry };
   }
   if (loading || !me) return { view: "loading" };
 
@@ -73,9 +77,11 @@ export function useHomeLoad(): HomeLoad {
   const title = endedNotice ? null : action.error;
   return {
     view: "ready",
-    failure: title ? { title, detail: SHIFT_CHECK_FAILED_DETAIL } : null,
+    failure: title
+      ? { title, detail: shiftUnknown ? SHIFT_CHECK_FAILED_DETAIL : undefined }
+      : null,
     busy: action.busy,
-    retry: () => void action.run(reloadShift, "Не вдалося перевірити зміну"),
+    retry,
     dismiss: action.clear,
   };
 }
