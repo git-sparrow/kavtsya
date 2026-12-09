@@ -27,11 +27,11 @@ export { LandingErrorBoundary as ErrorBoundary } from "@/components/render-error
  * Phrased as a condition because the app cannot scope the banner to the people
  * it is for: roster membership is not a role, so `/api/me` says «customer» for a
  * barista and a customer alike, and the failed read is exactly the answer that
- * would have told them apart. «Якщо ви на зміні» is how a Customer reads past a
+ * would have told them apart. «Якщо ти на зміні» is how a Customer reads past a
  * Mode's vocabulary that was never theirs (ADR 0015), while the barista who
  * needs it still gets told what is missing.
  */
-const SHIFT_CHECK_FAILED_DETAIL = "Якщо ви на зміні, сканер поки недоступний.";
+const SHIFT_CHECK_FAILED_DETAIL = "Якщо ти на зміні, сканер поки недоступний.";
 
 /**
  * `/api/me` failed, so no Mode can be derived. The member code needs only the

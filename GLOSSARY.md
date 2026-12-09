@@ -4,6 +4,8 @@ A multi-café loyalty platform for the Ukrainian market. Each Café runs its own
 
 ## Language
 
+Use informal singular «ти» when addressing the reader in Ukrainian product copy, including errors, push notifications, and the website.
+
 ### Participants
 
 **Customer** («гість», pl. «гості» in the UI and on the website):

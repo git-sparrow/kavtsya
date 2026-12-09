@@ -84,7 +84,7 @@ export default function SignIn() {
             }}
           >
             {form.isSignup
-              ? "Вже маєте акаунт? Увійти"
+              ? "Вже маєш акаунт? Увійти"
               : "Немає акаунта? Зареєструватися"}
           </Text>
         </Pressable>
