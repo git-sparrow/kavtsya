@@ -105,12 +105,12 @@ to merge or expands the task the user authorized.
    committing and opening the PR. The PR owner opens it ready for review and
    checks CI on the current head. After a clean independent verdict, the reviewer
    or orchestrator records it on the reviewed commit. Set `sha` to that commit's
-   SHA and `verdict` to a short line naming the reviewer, the verdict and a link
-   to it (a status description is short; GitHub truncates long ones).
+   SHA and `verdict` to the reviewer and verdict in at most 140 characters (GitHub
+   rejects longer descriptions), and `url` to the review report.
 
    ```sh
    gh api "repos/git-sparrow/kavtsya/statuses/$sha" \
-     -f state=success -f context=verified -f description="$verdict"
+     -f state=success -f context=verified -f description="$verdict" -f target_url="$url"
    ```
 
    Confirm that the pushed SHA contains the reviewed diff before posting. Any
@@ -144,17 +144,17 @@ codex exec -C "$worktree" -s workspace-write \
 
 Codex edits the worktree, runs the relevant checks, and leaves the changes
 uncommitted. The Claude owner reviews the diff, runs `pnpm verify`, commits,
-pushes, and opens the PR. Follow the independent review and status steps above.
-Use `codex exec -s read-only` for a Codex reviewer. The command is one line, so
-there is no wrapper script; in that session Claude Code ran it without a
-dedicated permission rule.
+pushes, and opens the PR. The implementation command is one line, so there is no
+wrapper script; Claude Code ran it on 2026-12-09 without a dedicated permission
+rule. Follow the independent review and status steps above.
+Use `codex exec -s read-only` for a Codex reviewer.
 
 The local `codex exec --help` on 2026-12-09 confirmed the flags in CLI 0.174.0.
 The [Codex config reference](https://learn.chatgpt.com/docs/config-file/config-reference)
 documents the network override.
 
-What the sandbox allows (CLI 0.174.0, a probe run and the implementations
-behind PRs #518 to #526 on 2026-12-09): `pnpm`, `node`, `gh auth status`, `git push --dry-run` and network
+What the sandbox allows (CLI 0.174.0, a probe run and eight Codex implementations,
+PRs #519 to #526, on 2026-12-09): `pnpm`, `node`, `gh auth status`, `git push --dry-run` and network
 access work. `git commit` fails with `index.lock: Operation not permitted`, even
 with `--add-dir` set to the Git common directory, because the sandbox keeps
 `.git` read-only. Docker Compose works once Docker Desktop is running; if it
