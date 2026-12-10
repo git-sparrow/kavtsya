@@ -2,7 +2,7 @@
 // Prints the plan by default; `--apply` carries it out. Policy:
 // docs/agents/workflow.md, "Working concurrently".
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
 import { RECORD_DIR, stopRecorded } from "./dev.mjs";
@@ -36,16 +36,15 @@ export function isProvisionedEnv(worktreeEnv, mainEnv) {
 
 /**
  * The lines of `git status --porcelain --untracked-files=all --ignored=matching`
- * that hold work. `provisionedEnv` marks the root `.env` as regenerable.
+ * that hold work, including an ignored root `.env` pending comparison.
  */
-export function workAtStake(statusPorcelain, { provisionedEnv = false } = {}) {
+export function workAtStake(statusPorcelain) {
   return statusPorcelain
     .split("\n")
     .filter(Boolean)
     .filter((line) => {
       if (!line.startsWith("!! ")) return true;
       const file = line.slice(3);
-      if (provisionedEnv && file === ".env") return false;
       return !DISPOSABLE.some(
         (dir) => file.startsWith(dir) || file.includes(`/${dir}`),
       );
@@ -57,7 +56,13 @@ export function workAtStake(statusPorcelain, { provisionedEnv = false } = {}) {
  * [{ number, headRefName, headRefOid }], `statusByPath` maps a worktree path to
  * its `workAtStake` lines.
  */
-export function planPrune({ worktrees, branches, mergedPrs, statusByPath }) {
+export function planPrune({
+  worktrees,
+  branches,
+  mergedPrs,
+  statusByPath,
+  projectName = composeProjectName,
+}) {
   const mainBranch = worktrees.find((tree) => tree.main)?.branch;
   return branches.map(({ name, tip }) => {
     const worktree = worktrees.find((tree) => tree.branch === name) ?? null;
@@ -80,6 +85,10 @@ export function planPrune({ worktrees, branches, mergedPrs, statusByPath }) {
     if (stake.length > 0) {
       return keep(`worktree ${worktree.path} holds work: ${stake.join(", ")}`);
     }
+    if (worktree) {
+      const reason = composeBlocker(worktree, worktrees, projectName);
+      if (reason) return keep(reason);
+    }
     return {
       branch: name,
       worktree,
@@ -89,24 +98,48 @@ export function planPrune({ worktrees, branches, mergedPrs, statusByPath }) {
   });
 }
 
+/** Returns undefined for a missing .env and null when it cannot be read. */
+function readEnv(dir) {
+  try {
+    return readFileSync(path.join(dir, ".env"), "utf8");
+  } catch (error) {
+    return error.code === "ENOENT" ? undefined : null;
+  }
+}
+
 /**
  * The Compose project name `docker compose` would use in `dir`:
  * COMPOSE_PROJECT_NAME from the environment, else from the directory's `.env`,
  * else its base name lowercased with every character outside [a-z0-9_-] and
- * any leading dash or underscore dropped.
+ * any leading dash or underscore dropped. Null means the name is unknown.
  */
 export function composeProjectName(dir, env = process.env) {
-  const file = path.join(dir, ".env");
-  const fromFile = existsSync(file)
-    ? parseEnv(readFileSync(file, "utf8")).COMPOSE_PROJECT_NAME
-    : undefined;
-  const explicit = env.COMPOSE_PROJECT_NAME || fromFile;
-  if (explicit) return explicit;
+  if (env.COMPOSE_PROJECT_NAME) return env.COMPOSE_PROJECT_NAME;
+  const text = readEnv(dir);
+  if (text === null) return null;
+  const fromFile = parseEnv(text ?? "").COMPOSE_PROJECT_NAME;
+  if (fromFile) return fromFile;
   return path
     .basename(dir)
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, "")
     .replace(/^[-_]+/, "");
+}
+
+function composeBlocker(worktree, worktrees, projectName) {
+  const unreadable = (dir) =>
+    `cannot determine the Compose project for ${dir}: cannot read its .env`;
+  const name = projectName(worktree.path);
+  if (name === null) return unreadable(worktree.path);
+  for (const other of worktrees) {
+    if (other.path === worktree.path) continue;
+    const otherName = projectName(other.path);
+    if (otherName === null) return unreadable(other.path);
+    if (otherName === name) {
+      return `Compose project "${name}" is shared with ${other.path}; docker compose down -v would delete its Postgres too`;
+    }
+  }
+  return null;
 }
 
 function git(args, cwd) {
@@ -134,17 +167,13 @@ export async function applyPrune(
   },
 ) {
   const kept = [];
+  const remaining = new Map(worktrees.map((tree) => [tree.path, tree]));
   for (const { branch, worktree } of decisions) {
     if (worktree) {
-      const name = projectName(worktree.path);
-      const clash = worktrees.find(
-        (other) =>
-          other.path !== worktree.path && projectName(other.path) === name,
-      );
-      if (clash) {
-        const reason = `Compose project "${name}" is shared with ${clash.path}; docker compose down -v would delete its Postgres too`;
-        kept.push({ branch, reason });
-        log(`kept   ${branch}: ${reason}`);
+      const blocker = composeBlocker(worktree, remaining.values(), projectName);
+      if (blocker) {
+        kept.push({ branch, reason: blocker });
+        log(`kept   ${branch}: ${blocker}`);
         continue;
       }
       try {
@@ -164,6 +193,7 @@ export async function applyPrune(
         continue;
       }
       removeWorktree(worktree.path);
+      remaining.delete(worktree.path);
     }
     deleteBranch(branch);
     log(`pruned ${branch}`);
@@ -171,10 +201,32 @@ export async function applyPrune(
   return kept;
 }
 
-const mainEnvOf = (worktrees) => {
-  const file = path.join(worktrees.find((tree) => tree.main).path, ".env");
-  return existsSync(file) ? readFileSync(file, "utf8") : null;
-};
+function worktreeStake(status, dir, mainEnv) {
+  const stake = workAtStake(status);
+  const envIndex = stake.indexOf("!! .env");
+  if (envIndex === -1) return stake;
+
+  let reason;
+  if (mainEnv === null) {
+    reason = "cannot read the main checkout's .env";
+  } else if (mainEnv === undefined) {
+    reason = "the main checkout has no .env";
+  } else {
+    const worktreeEnv = readEnv(dir);
+    if (worktreeEnv === null || worktreeEnv === undefined) {
+      reason = "cannot read the worktree's .env";
+    } else {
+      try {
+        if (isProvisionedEnv(worktreeEnv, mainEnv)) stake.splice(envIndex, 1);
+      } catch (error) {
+        if (error.code !== "ERR_INVALID_URL") throw error;
+        reason = "the main checkout's .env has an invalid database URL";
+      }
+    }
+  }
+  if (reason) stake[envIndex] += ` (cannot compare .env: ${reason})`;
+  return stake;
+}
 
 async function main() {
   const apply = process.argv.includes("--apply");
@@ -206,21 +258,13 @@ async function main() {
       { encoding: "utf8" },
     ),
   );
-  const mainEnv = mainEnvOf(worktrees);
-  const provisioned = (tree) => {
-    const file = path.join(tree.path, ".env");
-    return (
-      mainEnv !== null &&
-      existsSync(file) &&
-      isProvisionedEnv(readFileSync(file, "utf8"), mainEnv)
-    );
-  };
+  const mainEnv = readEnv(worktrees.find((tree) => tree.main).path);
   const statusByPath = Object.fromEntries(
     worktrees
       .filter((tree) => !tree.main)
       .map((tree) => [
         tree.path,
-        workAtStake(
+        worktreeStake(
           git(
             [
               "status",
@@ -230,7 +274,8 @@ async function main() {
             ],
             tree.path,
           ),
-          { provisionedEnv: provisioned(tree) },
+          tree.path,
+          mainEnv,
         ),
       ]),
   );
