@@ -1,6 +1,6 @@
 import type { CafeBalance } from "@kavtsya/shared";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { BeanRow } from "@/components/bean-row";
 import { Berehynia } from "@/components/berehynia";
@@ -8,7 +8,7 @@ import { BottomSheet } from "@/components/bottom-sheet";
 import { Button } from "@/components/button";
 import { QRPlate } from "@/components/qr-plate";
 import { StatusStrip } from "@/components/status-strip";
-import { Heading } from "@/components/text";
+import { Heading, Text } from "@/components/text";
 import { useMemberCode } from "@/features/loyalty/use-member-code";
 import { useQrToken } from "@/features/loyalty/use-qr-token";
 import { fetchBalances } from "@/lib/api";

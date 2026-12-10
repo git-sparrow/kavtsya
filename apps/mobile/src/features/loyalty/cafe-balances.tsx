@@ -1,14 +1,14 @@
 import type { CafeBalance } from "@kavtsya/shared";
 import { isRedemptionReady } from "@kavtsya/shared";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { BeanRow } from "@/components/bean-row";
 import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
 import { RewardBadge, StatusStrip } from "@/components/status-strip";
 import { Surface } from "@/components/surface";
-import { Heading } from "@/components/text";
+import { Heading, Text } from "@/components/text";
 import { BEAN_FORMS, pluralizeUk } from "@/lib/plural";
 import { fontFamily, useTheme } from "@/theme";
 

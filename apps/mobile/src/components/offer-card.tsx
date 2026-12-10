@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Icon } from "@/components/icon";
 import { Surface } from "@/components/surface";
-import { Heading } from "@/components/text";
+import { Heading, Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 /**

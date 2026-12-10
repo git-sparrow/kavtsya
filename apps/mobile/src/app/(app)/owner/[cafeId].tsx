@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 
 import { BeanRow } from "@/components/bean-row";
 import { Button } from "@/components/button";
@@ -9,7 +9,7 @@ import { Screen } from "@/components/screen";
 import { StatusStrip } from "@/components/status-strip";
 import { Stepper } from "@/components/stepper";
 import { Surface } from "@/components/surface";
-import { Muted, Title } from "@/components/text";
+import { Muted, Text, Title } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { useMe } from "@/features/account/me-context";
 import { clampThreshold } from "@/features/loyalty/program";

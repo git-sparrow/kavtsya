@@ -1,9 +1,10 @@
 import { Children, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { Badge } from "@/components/badge";
 import { Icon, type IconName } from "@/components/icon";
 import { RadioDot } from "@/components/radio-card";
+import { Text } from "@/components/text";
 import { Toggle } from "@/components/toggle";
 import { fontFamily, toShadowStyle, useTheme } from "@/theme";
 

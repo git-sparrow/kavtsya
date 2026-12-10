@@ -1,7 +1,7 @@
 import type { CafeBalance, PendingFortune } from "@kavtsya/shared";
 import { isRedemptionReady } from "@kavtsya/shared";
 import { useState } from "react";
-import { Modal, ScrollView, Text, View } from "react-native";
+import { Modal, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BeanRow } from "@/components/bean-row";
@@ -9,7 +9,7 @@ import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
 import { EdgeFade } from "@/components/edge-fade";
 import { Circle, Defs, RadialGradient, Stop, Svg } from "@/components/svg";
-import { Heading } from "@/components/text";
+import { Heading, Text } from "@/components/text";
 import { VorozhkaCup } from "@/components/vorozhka-cup";
 import { ThemeProvider, fontFamily, useTheme } from "@/theme";
 

@@ -1,6 +1,7 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { Icon } from "@/components/icon";
+import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 /** One 44pt round stepper button: − as a `border-strong` outline, + solid `primary`. */

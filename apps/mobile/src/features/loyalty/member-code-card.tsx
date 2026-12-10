@@ -1,7 +1,7 @@
 import { formatMemberCode } from "@kavtsya/shared";
-import { Text } from "react-native";
 
 import { Surface } from "@/components/surface";
+import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 /**

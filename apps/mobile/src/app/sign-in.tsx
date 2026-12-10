@@ -1,10 +1,10 @@
 import { useRef } from "react";
-import { Pressable, Text, type TextInput } from "react-native";
+import { Pressable, type TextInput } from "react-native";
 
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { Screen } from "@/components/screen";
-import { ErrorText } from "@/components/text";
+import { ErrorText, Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { useSignInForm } from "@/features/account/use-sign-in-form";
 import { fontFamily, useTheme } from "@/theme";

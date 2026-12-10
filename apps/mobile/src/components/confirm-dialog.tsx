@@ -4,14 +4,13 @@ import {
   findNodeHandle,
   Modal,
   Pressable,
-  Text,
   View,
 } from "react-native";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
 import { Icon, type IconName } from "@/components/icon";
-import { Heading } from "@/components/text";
+import { Heading, Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 /**
