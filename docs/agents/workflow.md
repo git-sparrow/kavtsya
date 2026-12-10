@@ -102,7 +102,10 @@ to merge or expands the task the user authorized.
      Include cross-tool review. Claude reviews Codex changes, and Codex reviews
      Claude changes.
 4. Address valid findings, repeat affected checks, and run `pnpm verify` before
-   committing and opening the PR. The PR owner opens it ready for review and
+   committing and opening the PR. A finding is valid when it names a failure a
+   user, an operator or the data can reach. A race that only repeats an
+   idempotent read is not one. In #527, three guards against one
+   added a defect each. The PR owner opens it ready for review and
    checks CI on the current head. After a clean independent verdict, the reviewer
    or orchestrator records it on the reviewed commit. Set `sha` to that commit's
    SHA and `verdict` to the reviewer and verdict in at most 140 characters (GitHub
