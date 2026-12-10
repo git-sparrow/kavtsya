@@ -38,21 +38,52 @@ simulators, emulators and Metro it started, and cleans up only those
   that records it: `pnpm dev:mobile --port 8082`. Stop it with `pnpm dev:stop`.
   Do not use Argent's `stop-metro`: it signals whatever listens on the port,
   which can be another agent's Metro.
-- **Point the app at your Metro explicitly.** In Expo Go, `open-url`
-  `exp://127.0.0.1:<port>`. For a dev build, install it with
-  `npx expo run:ios --device <udid> --port <port> --no-bundler`
-  (unverified: that `--port` alone points a `--no-bundler` build at that port;
-  confirm Metro logs the device's bundle request). The app pairs Metro's host
-  with API port 3000, so when your API runs elsewhere, start Metro with
-  `EXPO_PUBLIC_API_URL=http://localhost:<api-port>`.
+- **Point Expo Go at your Metro.** On iOS, use `open-url` with
+  `exp://127.0.0.1:<port>`.
+- **Build and install on your own Metro port.** Start `pnpm dev:mobile --port 8082`
+  from the checkout root first. Use the same port in the build command. Replace
+  `YOUR_SIMULATOR_UDID` or `YOUR_AVD_NAME` with your device's value. Expo CLI
+  resolves Android `--device` by name, so use an AVD with a unique name.
+
+  ```sh
+  # iOS simulator
+  (
+    cd apps/mobile || exit
+    port=8082
+    config=$(mktemp) || exit
+    trap 'rm -f "$config"' EXIT
+    printf 'RCT_METRO_PORT = %s\n' "$port" > "$config"
+    XCODE_XCCONFIG_FILE="$config" npx expo run:ios --device YOUR_SIMULATOR_UDID --port "$port"
+  )
+
+  # Android emulator
+  (cd apps/mobile && npx expo run:android --device YOUR_AVD_NAME --port 8082)
+  ```
+
+  Expo reuses the listener when its working directory matches `apps/mobile`.
+  `--no-bundler` skips Metro startup and gives the CLI port 8081. Combining it
+  with `--port` raises an error. Kavtsya has no `expo-dev-client` dependency, so
+  the `expo-development-client/?url=…` link does not select Metro for this build.
+  On iOS, Expo reads `RCTMetroPort` from the built Info.plist. The temporary
+  Xcode config sets the build setting that populates that key. Without a port
+  override, React Native's iOS bundle URL provider defaults to 8081. On Android,
+  Gradle writes the resolved port into `react_native_dev_server_port`, which
+  React Native uses by default. Confirm your Metro logs the device's bundle
+  request. Checked 2026-12-10: the iOS command built, installed and loaded the
+  bundle from Metro on 8082 (iPhone 17 Pro simulator). Whether the Xcode config
+  is needed on top of the URL Expo opens is not isolated; Android is unverified.
+
+  Receipts (2026-12-10): Expo CLI 57.0.30 `build/src/run/resolveBundlerProps.js`
+  (flag conflict, port reuse), `run/ios/XcodeBuild.js` and React Native's
+  `RCTBundleURLProvider.mm` (iOS port), `@react-native/gradle-plugin` (Android port).
+
+  The app pairs Metro's host with API port 3000. When your API runs elsewhere,
+  set `EXPO_PUBLIC_API_URL` to its device-reachable URL when starting Metro.
+
 - **Session end.** Call `stop-all-simulator-servers` with `devices` naming only
   your UDIDs or serials, run `pnpm dev:stop`, and `xcrun simctl delete` the
   simulators you created.
 - **Stale dev build or real crash.** A dev build older than the app's native
   dependencies can crash natively on current JS: it dies at launch with no JS
-  error screen. Before you debug, rebuild it on your own device and against
-  your own Metro, then retry:
-  `npx expo run:ios --device <udid> --port <port> --no-bundler`, or
-  `npx expo run:android --device <serial> --port <port> --no-bundler`
-  (`docs/flows/README.md`, "One-time setup"). A crash that survives the
-  rebuild is real.
+  error screen. Before you debug, repeat the build and install steps above on
+  your own device with your own Metro, then retry.
