@@ -98,7 +98,7 @@ export function useProgramEditor(cafeId: string) {
     try {
       reward = buildReward(form.rewardType, form.param);
     } catch {
-      action.refuse("Заповніть деталі винагороди");
+      action.refuse("Заповни деталі винагороди");
       return;
     }
 

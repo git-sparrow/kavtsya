@@ -1,9 +1,10 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "@/components/button";
 import { QRPlate } from "@/components/qr-plate";
 import { StatusStrip } from "@/components/status-strip";
 import { Surface } from "@/components/surface";
+import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 import { MemberCodeCard } from "./member-code-card";

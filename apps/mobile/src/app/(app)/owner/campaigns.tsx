@@ -73,7 +73,7 @@ export default function OwnerCampaigns() {
 
   async function send() {
     if (!message.trim()) {
-      setError("Напишіть повідомлення");
+      setError("Напиши повідомлення");
       return;
     }
     setSending(true);

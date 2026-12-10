@@ -1,8 +1,9 @@
 import { type ComponentType, useEffect, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Text, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, View } from "react-native";
 import QRCodeBase, { type QRCodeProps } from "react-native-qrcode-svg";
 
 import { MemberCode } from "@/components/member-code";
+import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 // React 19 strict-JSX coercion for the qrcode-svg class export (see customer-qr.tsx).

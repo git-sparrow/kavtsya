@@ -230,7 +230,7 @@ describe("request: named rejections", () => {
     apiFetch.mockResolvedValueOnce(fail({ error: "unknown_poster" }));
 
     await expect(api.scanPoster("ABC123")).rejects.toThrow(
-      "Такого коду немає — перевірте код на постері кав'ярні",
+      "Такого коду немає — перевір код на постері кав'ярні",
     );
   });
 
@@ -256,6 +256,6 @@ describe("request: named rejections", () => {
 it("shows a shared validation message for invalid_request", async () => {
   apiFetch.mockResolvedValueOnce(fail({ error: "invalid_request" }));
   await expect(api.registerCafe("Кавця")).rejects.toThrow(
-    "Перевірте введені дані та спробуйте ще раз",
+    "Перевір введені дані та спробуй ще раз",
   );
 });

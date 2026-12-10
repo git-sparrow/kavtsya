@@ -1,10 +1,10 @@
 import type { Shift } from "@kavtsya/shared";
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
-import { ErrorText, SectionLabel } from "@/components/text";
+import { ErrorText, SectionLabel, Text } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
 import { ScanWorkstation } from "@/features/scan/scan-workstation";
 import { endMyShift } from "@/lib/api";

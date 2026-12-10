@@ -35,6 +35,8 @@ export default tseslint.config(
   // A path param is client input, and a malformed one must read as "not found",
   // not reach Postgres and 500 (#51, #252). Read each through a schema from
   // routes/params.ts.
+  // Use c.req.param(...): this selector misses destructured req.param(...)
+  // and bracket access such as c.req["param"](...).
   {
     files: ["apps/api/src/routes/**/*.ts"],
     ignores: ["apps/api/src/routes/params.ts"],
@@ -90,15 +92,36 @@ export default tseslint.config(
     },
   },
 
+  // App text renders through the Text in @/components/text, which works around
+  // stale measurements after a live text-size change (#384).
+  {
+    files: ["apps/mobile/src/**/*.{ts,tsx}"],
+    ignores: ["apps/mobile/src/components/text.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react-native",
+              importNames: ["Text"],
+              message: "Import Text from @/components/text instead.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Per-account SecureStore writes go through setAccountEntry so sign-out can
   // clear them (#402, #445). Per-device writes (device id, theme) are allowed.
+  // The rule does not catch setItemAsync destructured from the namespace import.
   {
     files: ["apps/mobile/**/*.{ts,tsx}"],
     ignores: [
       "apps/mobile/src/features/account/account-storage.ts",
       "apps/mobile/src/features/push/push-registration.ts",
       "apps/mobile/src/theme/preference-context.tsx",
-      "apps/mobile/test/**",
     ],
     rules: {
       "no-restricted-syntax": [
