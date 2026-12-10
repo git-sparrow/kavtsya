@@ -3,12 +3,8 @@ import { Keyboard, Platform } from "react-native";
 
 // Android emits only the `did` events; iOS's `will` events land in the same
 // frame as KeyboardAvoidingView's padding change. One app-wide subscription
-// means a Screen mounting mid-animation reads the last event already seen;
-// `Keyboard.isVisible()` would answer from the `did` events instead.
-const keyboardShow =
-  Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-const keyboardHide =
-  Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+// lets a Screen mounting mid-animation read the last event already seen.
+// The `did` events also correct the seed if the store missed a `will` event.
 
 let visible = Keyboard.isVisible();
 const subscribers = new Set<() => void>();
@@ -18,8 +14,14 @@ function setVisible(next: boolean) {
   for (const notify of subscribers) notify();
 }
 
-Keyboard.addListener(keyboardShow, () => setVisible(true));
-Keyboard.addListener(keyboardHide, () => setVisible(false));
+// These listeners live for the app's lifetime. In development, Fast Refresh
+// can re-evaluate this module and leave the old listeners until a full reload.
+if (Platform.OS === "ios") {
+  Keyboard.addListener("keyboardWillShow", () => setVisible(true));
+  Keyboard.addListener("keyboardWillHide", () => setVisible(false));
+}
+Keyboard.addListener("keyboardDidShow", () => setVisible(true));
+Keyboard.addListener("keyboardDidHide", () => setVisible(false));
 
 function subscribe(notify: () => void) {
   subscribers.add(notify);

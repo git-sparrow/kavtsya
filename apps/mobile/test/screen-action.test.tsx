@@ -64,7 +64,7 @@ describe("useScreenAction: the one error line", () => {
 
   it("clears the previous refusal when the next action starts", async () => {
     const { result } = renderHook(() => useScreenAction(read(null)));
-    act(() => result.current.refuse("Заповніть деталі винагороди"));
+    act(() => result.current.refuse("Заповни деталі винагороди"));
 
     await act(() => result.current.run(() => Promise.resolve(), "fallback"));
 

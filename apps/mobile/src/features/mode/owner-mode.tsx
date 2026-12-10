@@ -1,12 +1,12 @@
 import type { OwnerCafe } from "@kavtsya/shared";
 import { router } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { Icon } from "@/components/icon";
 import { ListGroup, ListRow } from "@/components/list-row";
 import { RoleHeader } from "@/components/role-header";
 import { Screen } from "@/components/screen";
-import { Heading, Muted } from "@/components/text";
+import { Heading, Muted, Text } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
 import { CUSTOMER_FORMS, pluralizeUk } from "@/lib/plural";
 import { fontFamily, useTheme } from "@/theme";

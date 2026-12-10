@@ -3,7 +3,6 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
-  Text,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -21,7 +20,7 @@ import {
 } from "@/components/staff-list";
 import { StatusStrip } from "@/components/status-strip";
 import { Surface } from "@/components/surface";
-import { Muted, SectionLabel } from "@/components/text";
+import { Muted, SectionLabel, Text } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
 import {
   endShiftConfirm,

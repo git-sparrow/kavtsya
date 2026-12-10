@@ -1,5 +1,6 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
+import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 export type SegmentOption<T extends string> = {

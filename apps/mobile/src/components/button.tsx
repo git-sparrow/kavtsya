@@ -1,6 +1,7 @@
 import type { Ref } from "react";
-import { ActivityIndicator, Pressable, Text, type View } from "react-native";
+import { ActivityIndicator, Pressable, type View } from "react-native";
 
+import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 /** Button variants (shared-component catalog §1). */
