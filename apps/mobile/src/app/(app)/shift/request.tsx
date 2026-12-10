@@ -8,14 +8,14 @@ import {
 import { router } from "expo-router";
 import type { ComponentType } from "react";
 import { useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import { BackHeader } from "@/components/back-header";
 import { Button } from "@/components/button";
 import { Screen } from "@/components/screen";
 import { StatusStrip } from "@/components/status-strip";
 import { Surface } from "@/components/surface";
-import { Muted } from "@/components/text";
+import { Muted, Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { WaitingState } from "@/components/waiting-state";
 import { useMode } from "@/features/mode/mode-context";

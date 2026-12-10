@@ -11,20 +11,20 @@ import {
 } from "expo-camera";
 import type { ComponentType, ReactNode } from "react";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Platform,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 
 import { BeanRow } from "@/components/bean-row";
 import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
 import { Screen } from "@/components/screen";
 import { StatusStrip } from "@/components/status-strip";
-import { ErrorText, Heading, Muted, SectionLabel } from "@/components/text";
+import {
+  ErrorText,
+  Heading,
+  Muted,
+  SectionLabel,
+  Text,
+} from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { rewardLabel } from "@/features/loyalty/reward";
 import { rejectionCopy } from "@/features/scan/scan-copy";

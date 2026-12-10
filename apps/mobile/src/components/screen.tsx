@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, ScrollView, Text, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Text } from "@/components/text";
 import { useKeyboardVisible } from "@/lib/use-keyboard-visible";
 import { fontFamily, useTheme } from "@/theme";
 

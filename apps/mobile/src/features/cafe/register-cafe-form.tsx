@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 
 import { Button } from "@/components/button";
 import { StatusStrip } from "@/components/status-strip";
 import { Surface } from "@/components/surface";
-import { Muted, SectionLabel } from "@/components/text";
+import { Muted, SectionLabel, Text } from "@/components/text";
 import { registerCafe } from "@/lib/api";
 import { fontFamily, useTheme } from "@/theme";
 

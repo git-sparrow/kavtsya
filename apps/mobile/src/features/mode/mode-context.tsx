@@ -85,13 +85,16 @@ export function ModeProvider({ children }: { children: ReactNode }) {
   // auto-expire cap — leaves a brief notice as the app re-derives to its default
   // Mode (#99). Only a real active→null transition triggers it, which is why
   // nothing is judged until the first check settles: before that, null is "we
-  // haven't asked yet", not "the shift ended".
+  // haven't asked yet", not "the shift ended". A new shift drops the notice: the
+  // kiosk never shows it, so it would otherwise outlive the shift it was about.
   const [endedNotice, setEndedNotice] = useState<string | null>(null);
   const prevShift = useRef<MyShiftResponse["shift"]>(null);
   useEffect(() => {
     if (checkingShift) return;
     if (prevShift.current && shift === null) {
       setEndedNotice(prevShift.current.cafeName);
+    } else if (shift) {
+      setEndedNotice(null);
     }
     prevShift.current = shift;
   }, [checkingShift, shift]);
