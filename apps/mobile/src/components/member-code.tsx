@@ -1,6 +1,7 @@
 import { formatMemberCode } from "@kavtsya/shared";
-import { type TextStyle, Text, View } from "react-native";
+import { type TextStyle, View } from "react-native";
 
+import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
 /**
