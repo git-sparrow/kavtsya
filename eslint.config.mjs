@@ -35,6 +35,8 @@ export default tseslint.config(
   // A path param is client input, and a malformed one must read as "not found",
   // not reach Postgres and 500 (#51, #252). Read each through a schema from
   // routes/params.ts.
+  // Use c.req.param(...): this selector misses destructured req.param(...)
+  // and bracket access such as c.req["param"](...).
   {
     files: ["apps/api/src/routes/**/*.ts"],
     ignores: ["apps/api/src/routes/params.ts"],
