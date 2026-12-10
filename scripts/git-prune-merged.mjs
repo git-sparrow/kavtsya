@@ -12,6 +12,7 @@ import { parseWorktrees } from "./worktrees.mjs";
 /** Ignored paths a fresh install or build recreates; anything else ignored may exist nowhere else. */
 const DISPOSABLE = [
   "node_modules/",
+  ".pnpm-store/",
   ".expo/",
   "dist/",
   "web-build/",

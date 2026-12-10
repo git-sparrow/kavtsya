@@ -307,6 +307,7 @@ describe("workAtStake", () => {
       "src/old.ts",
       "?? scratch.txt",
       "!! node_modules/x/index.js",
+      "!! .pnpm-store/",
       "!! .husky/_/pre-commit",
       "!! apps/web/src/styles/tokens.css",
       "!! apps/api/.env",
