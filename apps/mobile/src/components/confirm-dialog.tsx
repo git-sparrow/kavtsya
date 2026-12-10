@@ -4,8 +4,12 @@ import {
   findNodeHandle,
   Modal,
   Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
@@ -76,6 +80,10 @@ export function ConfirmDialog({
   testID?: string;
 }) {
   const t = useTheme();
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  // The scrim's padding on every side, so the card never outgrows the screen.
+  const maxCardHeight = height - insets.top - insets.bottom - 2 * t.space[6];
   const confirmRef = useRef<View>(null);
   const cancelRef = useRef<View>(null);
 
@@ -99,13 +107,7 @@ export function ConfirmDialog({
       onShow={onShow}
       onRequestClose={dismiss}
     >
-      <Pressable
-        testID={testID ? `${testID}.scrim` : undefined}
-        // Tapping the scrim cancels (unless the dialog is non-dismissible), but
-        // it is a pointer affordance only: as an accessibility element it would
-        // duplicate the real «Скасувати» button in a full-screen target.
-        accessible={false}
-        onPress={dismiss}
+      <View
         style={{
           flex: 1,
           backgroundColor: t.c.scrim,
@@ -113,71 +115,89 @@ export function ConfirmDialog({
           padding: t.space[6],
         }}
       >
-        {/* Swallow taps inside the card so they don't reach the scrim. The card
-            itself is not an accessibility element — as one it would swallow the
-            chip, text, and buttons into a single aggregated announcement. */}
         <Pressable
+          testID={testID ? `${testID}.scrim` : undefined}
+          // Tapping the scrim cancels (unless the dialog is non-dismissible), but
+          // it is a pointer affordance only: as an accessibility element it would
+          // duplicate the real «Скасувати» button in a full-screen target.
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+          onPress={dismiss}
+          style={StyleSheet.absoluteFill}
+        />
+        {/* A sibling of the scrim, not its child: a card nested in the scrim's
+            Pressable never lets its ScrollView take the drag. The card itself is
+            not an accessibility element — as one it would swallow the chip, text,
+            and buttons into a single aggregated announcement. */}
+        <View
           testID={testID}
           accessible={false}
           accessibilityViewIsModal
-          onPress={() => {}}
+          // VoiceOver's two-finger scrub dismisses like the scrim and Android Back.
+          onAccessibilityEscape={dismiss}
           style={{
             backgroundColor: t.c.surface,
             borderRadius: t.radius.xl,
             borderWidth: 1,
             borderColor: t.c.border,
-            padding: t.space[5],
-            gap: t.space[4],
+            overflow: "hidden",
           }}
         >
-          {chip ? <ContextChip chip={chip} tone={tone} /> : null}
-
-          {/* Title + consequences read as one element; the buttons stay
-              separately reachable because the group wraps only the text. */}
-          <View
-            accessible
-            accessibilityRole="alert"
-            accessibilityLiveRegion="assertive"
-            accessibilityLabel={`${title}. ${body}`}
-            style={{ gap: t.space[2] }}
+          {/* Scrolls when enlarged text makes the dialog taller than the screen. */}
+          <ScrollView
+            style={{ maxHeight: maxCardHeight }}
+            contentContainerStyle={{ padding: t.space[5], gap: t.space[4] }}
           >
-            <Heading size={23} accessibilityRole="header">
-              {title}
-            </Heading>
-            <Text
-              style={{
-                fontSize: t.font.size.base,
-                lineHeight: t.font.size.base * t.font.lineHeight.snug,
-                fontFamily: fontFamily.body.regular,
-                color: t.c["text-secondary"],
-              }}
-            >
-              {body}
-            </Text>
-          </View>
+            {chip ? <ContextChip chip={chip} tone={tone} /> : null}
 
-          {/* Confirm on top, the safe action below it — `secondary` carries its
+            {/* Title + consequences read as one element; the buttons stay
+              separately reachable because the group wraps only the text. */}
+            <View
+              accessible
+              accessibilityRole="alert"
+              accessibilityLiveRegion="assertive"
+              accessibilityLabel={`${title}. ${body}`}
+              style={{ gap: t.space[2] }}
+            >
+              <Heading size={23} accessibilityRole="header">
+                {title}
+              </Heading>
+              <Text
+                style={{
+                  fontSize: t.font.size.base,
+                  lineHeight: t.font.size.base * t.font.lineHeight.snug,
+                  fontFamily: fontFamily.body.regular,
+                  color: t.c["text-secondary"],
+                }}
+              >
+                {body}
+              </Text>
+            </View>
+
+            {/* Confirm on top, the safe action below it — `secondary` carries its
               own `space-2` top margin, which completes the gap. */}
-          <View style={{ gap: t.space[1] }}>
-            <Button
-              ref={confirmRef}
-              title={confirmLabel}
-              variant={tone === "danger" ? "danger" : "primary"}
-              busy={busy}
-              testID={testID ? `${testID}.confirm` : undefined}
-              onPress={onConfirm}
-            />
-            <Button
-              ref={cancelRef}
-              title={cancelLabel}
-              variant="secondary"
-              disabled={busy}
-              testID={testID ? `${testID}.cancel` : undefined}
-              onPress={onCancel}
-            />
-          </View>
-        </Pressable>
-      </Pressable>
+            <View style={{ gap: t.space[1] }}>
+              <Button
+                ref={confirmRef}
+                title={confirmLabel}
+                variant={tone === "danger" ? "danger" : "primary"}
+                busy={busy}
+                testID={testID ? `${testID}.confirm` : undefined}
+                onPress={onConfirm}
+              />
+              <Button
+                ref={cancelRef}
+                title={cancelLabel}
+                variant="secondary"
+                disabled={busy}
+                testID={testID ? `${testID}.cancel` : undefined}
+                onPress={onCancel}
+              />
+            </View>
+          </ScrollView>
+        </View>
+      </View>
     </Modal>
   );
 }
@@ -199,6 +219,7 @@ function ContextChip({ chip, tone }: { chip: ConfirmChip; tone: ConfirmTone }) {
         <Avatar name={chip.avatar} size={32} />
         <Text
           style={{
+            flexShrink: 1,
             fontSize: t.font.size.base,
             fontFamily: fontFamily.body.bold,
             color: t.c.foreground,
