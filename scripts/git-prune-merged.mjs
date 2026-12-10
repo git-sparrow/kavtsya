@@ -296,7 +296,7 @@ async function main() {
       .filter((tree) => !tree.main)
       .map((tree) => [
         tree.path,
-        worktreeStake(
+        workAtStake(
           git(
             [
               "status",
