@@ -1,11 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  AccessibilityInfo,
-  Animated,
-  Pressable,
-  Text,
-  View,
-} from "react-native";
+import { AccessibilityInfo, Animated, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -13,6 +7,7 @@ import {
   statusBackground,
   type StatusIntent,
 } from "@/components/status-strip";
+import { Text } from "@/components/text";
 import { useNoticeLifetime } from "@/lib/use-notice-lifetime";
 import { useTheme } from "@/theme";
 

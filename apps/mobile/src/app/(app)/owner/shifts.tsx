@@ -1,7 +1,7 @@
 import type { ShiftGrant, ShiftsResponse } from "@kavtsya/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, View } from "react-native";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
@@ -16,7 +16,7 @@ import {
 } from "@/components/staff-list";
 import { StatusStrip } from "@/components/status-strip";
 import { Surface } from "@/components/surface";
-import { Muted, SectionLabel } from "@/components/text";
+import { Muted, SectionLabel, Text } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
 import {
   endShiftConfirm,

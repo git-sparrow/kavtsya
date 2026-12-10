@@ -5,7 +5,10 @@ import { fetchMe } from "@/lib/api";
 import { useApiResource } from "@/lib/use-api-resource";
 
 type MeContextValue = {
-  /** The signed-in account, or null while the first load is in flight or after an error. */
+  /**
+   * The signed-in account, or null until the first load succeeds.
+   * A failed refresh keeps it.
+   */
   me: MeResponse | null;
   error: string | null;
   /** Refetch /api/me — call after anything that changes roles or Cafés (e.g. café registration). */

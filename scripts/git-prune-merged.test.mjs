@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
@@ -27,6 +36,184 @@ const merged = (headRefName, headRefOid, number = 1) => ({
   headRefOid,
 });
 
+const MAIN_ENV = "SECRET=abc\nDATABASE_URL=postgres://u:p@localhost:5432/d\n";
+const reorderedEnv = () =>
+  withDbPort(MAIN_ENV, 5440).trimEnd().split("\n").reverse().join("\n") + "\n";
+
+const EXPO_OUTPUT = [
+  "apps/mobile/expo-env.d.ts",
+  "apps/mobile/android/app/build.gradle",
+  "apps/mobile/ios/Podfile",
+  "apps/mobile/.expo/types/router.d.ts",
+];
+
+function pruneFixture(t, dockerExit = 99) {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "prune-merged-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const main = path.join(root, "main", "X");
+  const bin = path.join(root, "bin");
+  mkdirSync(main, { recursive: true });
+  mkdirSync(bin);
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([key]) => !key.startsWith("GIT_") && key !== "COMPOSE_PROJECT_NAME",
+    ),
+  );
+  env.PATH = `${bin}${path.delimiter}${env.PATH}`;
+  env.GIT_CONFIG_GLOBAL = "/dev/null";
+  env.GIT_CONFIG_NOSYSTEM = "1";
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: main, env, encoding: "utf8" }).trim();
+
+  git("init", "-q", "-b", "main");
+  writeFileSync(path.join(main, ".gitignore"), ".env\n.claude/worktrees/\n");
+  mkdirSync(path.join(main, "apps/mobile"), { recursive: true });
+  writeFileSync(
+    path.join(main, "apps/mobile/.gitignore"),
+    readFileSync(new URL("../apps/mobile/.gitignore", import.meta.url)),
+  );
+  git("add", ".gitignore", "apps/mobile/.gitignore");
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+  const tip = git("rev-parse", "HEAD");
+  writeFileSync(path.join(bin, "docker"), `#!/bin/sh\nexit ${dockerExit}\n`, {
+    mode: 0o755,
+  });
+
+  return {
+    main,
+    git,
+    worktree(branch, dir = branch) {
+      const target = path.join(root, "linked", dir);
+      git("worktree", "add", "-qb", branch, target);
+      return target;
+    },
+    run(branches, ...args) {
+      const prs = branches.map((branch) => merged(branch, tip));
+      writeFileSync(
+        path.join(bin, "gh"),
+        `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(prs)}\nEOF\n`,
+        { mode: 0o755 },
+      );
+      return spawnSync(
+        process.execPath,
+        [path.join(import.meta.dirname, "git-prune-merged.mjs"), ...args],
+        { cwd: main, env, encoding: "utf8" },
+      );
+    },
+  };
+}
+
+describe("prune CLI", () => {
+  it("prunes worktrees holding only empty directories, Expo output, or a reordered .env", (t) => {
+    const repo = pruneFixture(t, 0);
+    const empty = repo.worktree("empty");
+    mkdirSync(path.join(empty, ".claude/worktrees/nested"), {
+      recursive: true,
+    });
+    const expo = repo.worktree("expo");
+    for (const file of EXPO_OUTPUT) {
+      const target = path.join(expo, file);
+      mkdirSync(path.dirname(target), { recursive: true });
+      writeFileSync(target, "generated\n");
+    }
+    const reordered = repo.worktree("reordered");
+    writeFileSync(path.join(repo.main, ".env"), MAIN_ENV);
+    writeFileSync(path.join(reordered, ".env"), reorderedEnv());
+    const edited = repo.worktree("edited");
+    writeFileSync(path.join(edited, ".env"), reorderedEnv() + "EXTRA=keep\n");
+
+    const applied = repo.run(
+      ["empty", "expo", "reordered", "edited"],
+      "--apply",
+    );
+    assert.equal(applied.status, 0, applied.stderr);
+    for (const branch of ["empty", "expo", "reordered"]) {
+      assert.ok(applied.stdout.includes(`pruned ${branch}\n`), applied.stdout);
+      assert.equal(repo.git("branch", "--list", branch), "");
+    }
+    for (const dir of [empty, expo, reordered])
+      assert.equal(existsSync(dir), false);
+    assert.equal(existsSync(edited), true);
+  });
+
+  it("prints the same Compose clash keep in dry run and apply", (t) => {
+    const repo = pruneFixture(t);
+    repo.worktree("collision", "X");
+    const preview = repo.run(["collision"]);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(
+      preview.stdout,
+      /keep\s+collision \(X\): Compose project "x" is shared with /,
+    );
+    const applied = repo.run(["collision"], "--apply");
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.equal(applied.stdout, preview.stdout);
+    assert.match(
+      repo.git("worktree", "list", "--porcelain"),
+      /branch refs\/heads\/collision\b/,
+    );
+  });
+
+  it("keeps only the worktree that needs an invalid main .env for comparison", (t) => {
+    const repo = pruneFixture(t, 0);
+    const needsEnv = repo.worktree("needs-env");
+    repo.worktree("clean");
+    writeFileSync(path.join(needsEnv, ".env"), withDbPort("", 5440));
+    writeFileSync(path.join(repo.main, ".env"), "");
+    const branches = ["needs-env", "clean"];
+    const validPreview = repo.run(branches);
+    assert.equal(validPreview.status, 0, validPreview.stderr);
+    assert.match(validPreview.stdout, /prune needs-env.*Postgres go too/);
+
+    writeFileSync(
+      path.join(repo.main, ".env"),
+      "DATABASE_URL=invalid-private-value\n",
+    );
+
+    const preview = repo.run(branches);
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(
+      preview.stdout,
+      /keep\s+needs-env.*cannot compare \.env.*invalid database URL/,
+    );
+    assert.match(preview.stdout, /prune clean.*Postgres go too/);
+    assert.doesNotMatch(
+      preview.stdout + preview.stderr,
+      /invalid-private-value/,
+    );
+    const applied = repo.run(branches, "--apply");
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.match(applied.stdout, /pruned clean/);
+    assert.equal(repo.git("branch", "--list", "clean"), "");
+    assert.match(
+      repo.git("worktree", "list", "--porcelain"),
+      /branch refs\/heads\/needs-env\b/,
+    );
+  });
+
+  it("continues pruning a merged branch without a worktree when the main .env cannot be read", (t) => {
+    const repo = pruneFixture(t);
+    const needsEnv = repo.worktree("needs-env");
+    repo.worktree("no-env");
+    repo.git("branch", "branch-only");
+    writeFileSync(path.join(needsEnv, ".env"), withDbPort("", 5440));
+    mkdirSync(path.join(repo.main, ".env"));
+
+    const applied = repo.run(["needs-env", "no-env", "branch-only"], "--apply");
+    assert.equal(applied.status, 0, applied.stderr);
+    assert.match(
+      applied.stdout,
+      /keep\s+needs-env.*cannot compare \.env.*cannot read/,
+    );
+    assert.match(
+      applied.stdout,
+      /keep\s+no-env.*cannot determine the Compose project/,
+    );
+    assert.match(applied.stdout, /pruned branch-only/);
+    assert.equal(repo.git("branch", "--list", "branch-only"), "");
+  });
+});
+
 function decide({ branch, tip = "aaa", worktree, prs = [], stake = [] }) {
   const worktrees = worktree ? [MAIN, worktree] : [MAIN];
   const [decision] = planPrune({
@@ -34,6 +221,7 @@ function decide({ branch, tip = "aaa", worktree, prs = [], stake = [] }) {
     branches: [{ name: branch, tip }],
     mergedPrs: prs,
     statusByPath: worktree ? { [worktree.path]: stake } : {},
+    projectName: (dir) => dir,
   });
   return decision;
 }
@@ -115,39 +303,66 @@ describe("workAtStake", () => {
   it("drops disposable build output and keeps everything else", () => {
     const status = [
       " M src/a.ts",
+      "R  src/new.ts",
+      "src/old.ts",
       "?? scratch.txt",
       "!! node_modules/x/index.js",
-      "!! apps/mobile/ios/Podfile.lock",
       "!! .husky/_/pre-commit",
       "!! apps/web/src/styles/tokens.css",
-      "!! apps/mobile/expo-env.d.ts",
       "!! apps/api/.env",
       "!! .claude/settings.local.json",
-    ].join("\n");
+    ].join("\0");
     assert.deepEqual(workAtStake(status), [
       " M src/a.ts",
+      "R  src/old.ts -> src/new.ts",
       "?? scratch.txt",
       "!! apps/api/.env",
       "!! .claude/settings.local.json",
     ]);
+  });
+
+  it("drops only an ignored directory that contains no files", (t) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "prune-stake-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const ignored = ".claude/worktrees/empty\tbranch/";
+    const status = `!! ${ignored}\0`;
+    const nested = path.join(dir, ignored, "nested");
+    mkdirSync(nested, { recursive: true });
+
+    assert.deepEqual(workAtStake(status, dir), []);
+    writeFileSync(path.join(nested, ".env"), "keep\n");
+    assert.deepEqual(workAtStake(status, dir), [`!! ${ignored}`]);
+  });
+
+  it("drops the mobile app's ignored Expo output", () => {
+    const status = EXPO_OUTPUT.map((file) => `!! ${file}`).join("\0");
+    assert.deepEqual(workAtStake(status), []);
+  });
+
+  it("drops a reordered .env but keeps changed or extra values", (t) => {
+    const dir = mkdtempSync(path.join(tmpdir(), "prune-env-stake-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const envFile = path.join(dir, ".env");
+    const status = "!! .env";
+    const reordered = reorderedEnv();
+    writeFileSync(envFile, reordered);
+    assert.deepEqual(workAtStake(status, dir, MAIN_ENV), []);
+
+    for (const edited of [
+      reordered.replace("SECRET=abc", "SECRET=changed"),
+      reordered + "EXTRA=keep\n",
+    ]) {
+      writeFileSync(envFile, edited);
+      assert.deepEqual(workAtStake(status, dir, MAIN_ENV), [status]);
+    }
   });
 
   it("returns nothing for a clean worktree", () => {
     assert.deepEqual(workAtStake(""), []);
   });
-
-  it("drops only the root .env, and only when it is provisioned", () => {
-    const status = "!! .env\n!! apps/api/.env";
-    assert.deepEqual(workAtStake(status), ["!! .env", "!! apps/api/.env"]);
-    assert.deepEqual(workAtStake(status, { provisionedEnv: true }), [
-      "!! apps/api/.env",
-    ]);
-  });
 });
 
 describe("isProvisionedEnv", () => {
-  const MAIN_ENV = "SECRET=abc\nDATABASE_URL=postgres://u:p@localhost:5432/d\n";
-
   it("accepts exactly what env:worktree would write", () => {
     assert.ok(isProvisionedEnv(withDbPort(MAIN_ENV, 5440), MAIN_ENV));
   });
@@ -155,6 +370,15 @@ describe("isProvisionedEnv", () => {
   it("rejects an .env edited by hand", () => {
     const edited = `${withDbPort(MAIN_ENV, 5440)}MY_TOKEN=keep-me\n`;
     assert.equal(isProvisionedEnv(edited, MAIN_ENV), false);
+  });
+
+  it("rejects a different effective value when duplicate keys are reordered", () => {
+    const mainEnv = "SECRET=first\nSECRET=last\n";
+    const reordered = withDbPort(mainEnv, 5440).replace(
+      "SECRET=first\nSECRET=last\n",
+      "SECRET=last\nSECRET=first\n",
+    );
+    assert.equal(isProvisionedEnv(reordered, mainEnv), false);
   });
 
   it("rejects an .env that sets no DB_PORT", () => {

@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Linking, Text, View } from "react-native";
+import { ActivityIndicator, Linking, View } from "react-native";
 
 import { Avatar } from "@/components/avatar";
 import { BackHeader } from "@/components/back-header";
@@ -14,7 +14,7 @@ import {
 } from "@/components/list-row";
 import { Screen } from "@/components/screen";
 import { Surface } from "@/components/surface";
-import { ErrorText, Muted, SectionLabel } from "@/components/text";
+import { ErrorText, Muted, SectionLabel, Text } from "@/components/text";
 import {
   DeleteAccountDialog,
   useDeleteAccount,
