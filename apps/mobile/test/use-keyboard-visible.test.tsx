@@ -77,6 +77,18 @@ describe("useKeyboardVisible on iOS", () => {
     expect(result.current).toBe(false);
   });
 
+  it("becomes hidden when the store loads after keyboardWillHide", async () => {
+    emit("keyboardDidShow");
+    emit("keyboardWillHide");
+
+    const useKeyboardVisible = await load("ios");
+    const { result } = renderHook(useKeyboardVisible);
+    expect(result.current).toBe(true);
+
+    emit("keyboardDidHide");
+    expect(result.current).toBe(false);
+  });
+
   it("starts visible when it mounts while the keyboard is animating in", async () => {
     const useKeyboardVisible = await load("ios");
     emit("keyboardWillShow");

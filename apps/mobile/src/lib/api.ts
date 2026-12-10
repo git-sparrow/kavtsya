@@ -125,7 +125,7 @@ function toError(
 ): Error {
   const code = (error as { error?: string }).error;
   if (code === "invalid_request") {
-    return new Error("Перевірте введені дані та спробуйте ще раз");
+    return new Error("Перевір введені дані та спробуй ще раз");
   }
   const named = code ? rejections?.(code) : undefined;
   return named ?? new Error(error.message ?? fallback);
@@ -207,14 +207,14 @@ export class ScanRejectionError extends Error {
  */
 const SCAN_REJECTIONS: Record<ScanRejection, string> = {
   token_used:
-    "Цей код уже використано — зачекайте кілька секунд, QR гостя оновиться сам",
-  expired_token: "Код протермінувався — попросіть гостя показати новий",
+    "Цей код уже використано — зачекай кілька секунд, QR гостя оновиться сам",
+  expired_token: "Код протермінувався — попроси гостя показати новий",
   invalid_token: "Це не QR-код Кавці",
   self_scan: "Власний код сканувати не можна",
   own_cafe: "У власній кав'ярні зернятка не нараховуються",
   not_found: "Кав'ярню не знайдено",
   unknown_member_code:
-    "Такого коду немає — попросіть гостя перевірити код у застосунку",
+    "Такого коду немає — попроси гостя перевірити код у застосунку",
   manual_limit_reached:
     "Денний ліміт ручних нарахувань для цього гостя вичерпано",
 };
@@ -279,9 +279,9 @@ export async function fetchMemberCode(): Promise<string> {
  * distinguishes (#22) — same compile-checked pattern as the scan copy above.
  */
 const REDEMPTION_REJECTIONS: Record<RedemptionRejection, string> = {
-  idempotency_conflict: "Підтвердження вже використано. Спробуйте ще раз",
+  idempotency_conflict: "Підтвердження вже використано. Спробуй ще раз",
   insufficient_balance: "Недостатньо зернят для винагороди",
-  no_reward: "Спершу оберіть винагороду в налаштуваннях програми",
+  no_reward: "Спершу обери винагороду в налаштуваннях програми",
   own_cafe: "У власній кав'ярні винагороди не видаються",
   self_scan: "Власну винагороду підтвердити не можна",
   not_found: "Кав'ярню не знайдено",
@@ -504,7 +504,7 @@ export async function scanPoster(
     fallback: "Не вдалося обробити скан",
     rejections: (code) =>
       code === "unknown_poster"
-        ? new Error("Такого коду немає — перевірте код на постері кав'ярні")
+        ? new Error("Такого коду немає — перевір код на постері кав'ярні")
         : undefined,
   });
 }
