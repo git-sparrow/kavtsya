@@ -103,9 +103,9 @@ to merge or expands the task the user authorized.
      Claude changes.
 4. Address valid findings, repeat affected checks, and run `pnpm verify` before
    committing and opening the PR. A finding is valid when it shows how a concrete
-   failure can occur or names a violated project requirement. Security, privacy
-   and data-integrity failures count even with no visible symptom. A repeated
-   read whose only cost is the repeat is not a failure. The PR owner opens it ready for review and
+   failure can occur, or cites a project requirement and shows how the change
+   violates it. Security, privacy and data-integrity failures count even with no
+   visible symptom. The PR owner opens it ready for review and
    checks CI on the current head. After a clean independent verdict, the reviewer
    or orchestrator records it on the reviewed commit. Set `sha` to that commit's
    SHA and `verdict` to the reviewer and verdict in at most 140 characters (GitHub
