@@ -92,13 +92,13 @@ export default tseslint.config(
 
   // Per-account SecureStore writes go through setAccountEntry so sign-out can
   // clear them (#402, #445). Per-device writes (device id, theme) are allowed.
+  // The rule does not catch setItemAsync destructured from the namespace import.
   {
     files: ["apps/mobile/**/*.{ts,tsx}"],
     ignores: [
       "apps/mobile/src/features/account/account-storage.ts",
       "apps/mobile/src/features/push/push-registration.ts",
       "apps/mobile/src/theme/preference-context.tsx",
-      "apps/mobile/test/**",
     ],
     rules: {
       "no-restricted-syntax": [
