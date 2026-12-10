@@ -12,6 +12,11 @@ describe("initial", () => {
     expect(initial("  Богдан")).toBe("Б");
   });
 
+  it("stays one letter when uppercasing expands it", () => {
+    expect(initial("ﬄora")).toBe("F");
+    expect(initial("ßen")).toBe("S");
+  });
+
   it("is empty for an empty or blank name", () => {
     expect(initial("")).toBe("");
     expect(initial("   ")).toBe("");

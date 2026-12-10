@@ -1,8 +1,8 @@
-import { formatMemberCode } from "@kavtsya/shared";
 import { type ComponentType, useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, View } from "react-native";
 import QRCodeBase, { type QRCodeProps } from "react-native-qrcode-svg";
 
+import { MemberCode } from "@/components/member-code";
 import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
@@ -151,20 +151,11 @@ export function QRPlate({
 
       {memberCode ? (
         <>
-          <Text
-            selectable
+          <MemberCode
+            code={memberCode}
+            fontSize={t.font.size["2xl"] - 4}
             testID="qr-plate.member-code"
-            style={{
-              fontSize: t.font.size["2xl"] - 4,
-              fontVariant: ["tabular-nums"],
-              letterSpacing: 3,
-              fontFamily: fontFamily.body.semibold,
-              color: t.c.foreground,
-              textAlign: "center",
-            }}
-          >
-            {formatMemberCode(memberCode)}
-          </Text>
+          />
           <Text
             style={{
               fontSize: 13,
