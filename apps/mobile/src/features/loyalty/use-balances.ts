@@ -3,6 +3,7 @@ import { isRedemptionReady } from "@kavtsya/shared";
 import { useFocusEffect } from "expo-router";
 import { useCallback } from "react";
 
+import { useHomeRead } from "@/features/mode/use-home-load";
 import { fetchBalances } from "@/lib/api";
 import { useFocusedApiResource } from "@/lib/use-api-resource";
 
@@ -68,4 +69,18 @@ export function useBalances() {
   );
 
   return { balances, error, reload };
+}
+
+/**
+ * The balances Home lists. A first load that fails is the list's own strip and
+ * retry (pattern 1d); a failed refresh keeps the list and is reported on Home's
+ * single error line instead, whose one retry re-reads the balances too.
+ */
+export function useHomeBalances() {
+  const read = useBalances();
+  useHomeRead("balances", {
+    error: read.balances ? read.error : null,
+    reload: read.reload,
+  });
+  return read;
 }

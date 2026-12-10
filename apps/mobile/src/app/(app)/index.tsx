@@ -1,5 +1,3 @@
-import { useFocusEffect } from "expo-router";
-import { useCallback } from "react";
 import { ActivityIndicator, View } from "react-native";
 
 import { Button } from "@/components/button";
@@ -14,29 +12,16 @@ import { CustomerMode } from "@/features/mode/customer-mode";
 import { useMode } from "@/features/mode/mode-context";
 import { OwnerMode } from "@/features/mode/owner-mode";
 import { ScannerMode } from "@/features/mode/scanner-mode";
+import { HomeReadsProvider, useHomeLoad } from "@/features/mode/use-home-load";
 import { usePushTokenUpkeep } from "@/features/push/use-push-token-upkeep";
-import { useScreenAction } from "@/lib/use-screen-action";
 import { useTheme } from "@/theme";
 
 export { LandingErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
 
 /**
- * What a failed shift check actually costs, in the second line of its banner
- * (#187).
- *
- * Phrased as a condition because the app cannot scope the banner to the people
- * it is for: roster membership is not a role, so `/api/me` says «customer» for a
- * barista and a customer alike, and the failed read is exactly the answer that
- * would have told them apart. «Якщо ти на зміні» is how a Customer reads past a
- * Mode's vocabulary that was never theirs (ADR 0015), while the barista who
- * needs it still gets told what is missing.
- */
-const SHIFT_CHECK_FAILED_DETAIL = "Якщо ти на зміні, сканер поки недоступний.";
-
-/**
- * `/api/me` failed, so no Mode can be derived. The member code needs only the
- * device session, so a code Customer Mode already cached stays on screen:
- * dictating it still earns a Зернятко with no signal (ADR 0006). The read is
+ * `/api/me` has never answered, so no Mode can be derived. The member code
+ * needs only the device session, so a code Customer Mode already cached stays
+ * on screen: dictating it still earns a Зернятко with no signal (ADR 0006). The read is
  * cache-only because the account's role is unknown here.
  */
 function ProfileUnavailable({
@@ -81,37 +66,26 @@ function ProfileUnavailable({
  * truth.
  */
 export default function Home() {
+  return (
+    <HomeReadsProvider>
+      <ModeDispatcher />
+    </HomeReadsProvider>
+  );
+}
+
+function ModeDispatcher() {
   const t = useTheme();
-  const { me, error, reload } = useMe();
-  const {
-    mode,
-    loading,
-    shift,
-    shiftError,
-    reloadShift,
-    endedNotice,
-    dismissEndedNotice,
-  } = useMode();
-  // The shift check gets the same treatment every other read in the app gets:
-  // one line, dismissible per message, so waving it away once doesn't hide the
-  // next failure — and the focus refetch below can't re-raise the one they just
-  // dismissed either.
-  const shiftCheck = useScreenAction({ error: shiftError });
+  const { me } = useMe();
+  const { mode, endedNotice, dismissEndedNotice } = useMode();
+  const load = useHomeLoad();
 
   usePushTokenUpkeep(me?.pushConsent);
 
-  useFocusEffect(
-    useCallback(() => {
-      void reload();
-      void reloadShift();
-    }, [reload, reloadShift]),
-  );
-
-  if (error) {
-    return <ProfileUnavailable error={error} onRetry={() => void reload()} />;
+  if (load.view === "unavailable") {
+    return <ProfileUnavailable error={load.error} onRetry={load.retry} />;
   }
 
-  if (loading || !me) {
+  if (load.view === "loading") {
     return (
       <Screen>
         <ActivityIndicator size="large" color={t.c.foreground} />
@@ -143,31 +117,20 @@ export default function Home() {
           onDismiss={dismissEndedNotice}
         />
       )}
-      {/* What a failed shift check costs, said out loud (#187): with no answer
-          the app derives the default Mode rather than spinning forever, so "no
-          answer" and "off duty" look identical — this is the difference made
-          visible. Only when the failure actually cost something: a refresh that
-          fails over a shift already on screen keeps showing real data (the hook
-          holds the last answer), so there is nothing to warn about. Both
-          notices want the same slot, and the ended notice is the more specific
-          news; it clears itself in a few seconds, after which this one takes
-          the space if it is still true. */}
-      {shiftCheck.error && shift == null && !endedNotice && (
+      {load.failure && (
         <NoticeBanner
-          testID="home.shift-check-failed"
+          key={load.failure.id}
+          testID="home.load-failed"
           intent="danger"
-          title={shiftCheck.error}
-          detail={SHIFT_CHECK_FAILED_DETAIL}
-          onDismiss={shiftCheck.clear}
+          title={load.failure.title}
+          detail={load.failure.detail}
+          onDismiss={load.dismiss}
           action={
             <Button
               title="Спробувати знову"
               variant="secondary"
-              testID="home.shift-check-failed.retry"
-              busy={shiftCheck.busy}
-              onPress={() =>
-                void shiftCheck.run(reloadShift, "Не вдалося перевірити зміну")
-              }
+              testID="home.load-failed.retry"
+              onPress={load.retry}
             />
           }
         />
