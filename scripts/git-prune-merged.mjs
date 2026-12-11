@@ -115,7 +115,6 @@ export function planPrune({
     }
     return {
       branch: name,
-      tip,
       worktree,
       action: "prune",
       reason: `merged as #${pr.number}`,
@@ -132,21 +131,38 @@ function readEnv(dir) {
   }
 }
 
-/** Whether `pr`'s merged head has `tip` in its history, fetching the head if absent. */
+/** Whether `pr`'s merged head has `tip` in its history. Local only: see `fetchMissingHeads`. */
 function prHeadContains(pr, tip) {
-  const isAncestor = () =>
+  return (
     spawnSync("git", ["merge-base", "--is-ancestor", tip, pr.headRefOid])
-      .status;
-  let status = isAncestor();
-  // 128: the head commit is not local; GitHub keeps it under refs/pull.
-  if (status === 128) {
-    spawnSync("git", ["fetch", "-q", "origin", `pull/${pr.number}/head`], {
-      timeout: 30_000,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-    });
-    status = isAncestor();
-  }
-  return status === 0;
+      .status === 0
+  );
+}
+
+/**
+ * Fetches the merged heads of local branches that are not in this clone, as
+ * after GitHub's "Update branch". Runs before any tip or status is read, so no
+ * network wait sits between the safety checks and the deletion.
+ */
+function fetchMissingHeads(mergedPrs) {
+  const local = new Set(
+    git(["for-each-ref", "--format=%(refname:short)", "refs/heads"])
+      .trim()
+      .split("\n"),
+  );
+  const missing = mergedPrs.filter(
+    (pr) =>
+      local.has(pr.headRefName) &&
+      spawnSync("git", ["cat-file", "-e", `${pr.headRefOid}^{commit}`])
+        .status !== 0,
+  );
+  if (missing.length === 0) return;
+  // GitHub keeps every PR head under refs/pull; a failed fetch keeps those branches.
+  spawnSync(
+    "git",
+    ["fetch", "-q", "origin", ...missing.map((pr) => `pull/${pr.number}/head`)],
+    { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+  );
 }
 
 /**
@@ -210,7 +226,7 @@ export async function applyPrune(
 ) {
   const kept = [];
   const remaining = new Map(worktrees.map((tree) => [tree.path, tree]));
-  for (const { branch, tip, worktree } of decisions) {
+  for (const { branch, worktree } of decisions) {
     if (worktree) {
       const blocker = composeBlocker(worktree, remaining.values(), projectName);
       if (blocker) {
@@ -237,14 +253,7 @@ export async function applyPrune(
       removeWorktree(worktree.path);
       remaining.delete(worktree.path);
     }
-    try {
-      deleteBranch(branch, tip);
-    } catch {
-      const reason = `${branch} moved past ${tip} during the run; branch kept`;
-      kept.push({ branch, reason });
-      log(`kept   ${branch}: ${reason}`);
-      continue;
-    }
+    deleteBranch(branch);
     log(`pruned ${branch}`);
   }
   return kept;
@@ -292,18 +301,6 @@ export function workAtStake(status, dir, mainEnv) {
 
 async function main() {
   const apply = process.argv.includes("--apply");
-  const worktrees = parseWorktrees(git(["worktree", "list", "--porcelain"]));
-  const branches = git([
-    "for-each-ref",
-    "--format=%(refname:short) %(objectname)",
-    "refs/heads",
-  ])
-    .trim()
-    .split("\n")
-    .map((line) => {
-      const [name, tip] = line.split(" ");
-      return { name, tip };
-    });
   const mergedPrs = JSON.parse(
     execFileSync(
       "gh",
@@ -320,6 +317,19 @@ async function main() {
       { encoding: "utf8" },
     ),
   );
+  fetchMissingHeads(mergedPrs);
+  const worktrees = parseWorktrees(git(["worktree", "list", "--porcelain"]));
+  const branches = git([
+    "for-each-ref",
+    "--format=%(refname:short) %(objectname)",
+    "refs/heads",
+  ])
+    .trim()
+    .split("\n")
+    .map((line) => {
+      const [name, tip] = line.split(" ");
+      return { name, tip };
+    });
   const mainEnv = readEnv(worktrees.find((tree) => tree.main).path);
   const statusByPath = Object.fromEntries(
     worktrees
@@ -378,9 +388,7 @@ async function main() {
       }),
     // --force: workAtStake has cleared every file but disposable build output.
     removeWorktree: (dir) => git(["worktree", "remove", "--force", dir]),
-    // Deletes only the tip the plan checked; a commit made since keeps the branch.
-    deleteBranch: (name, tip) =>
-      git(["update-ref", "-d", `refs/heads/${name}`, tip]),
+    deleteBranch: (name) => git(["branch", "-D", name]),
     log: console.log,
   });
   git(["worktree", "prune"]);
