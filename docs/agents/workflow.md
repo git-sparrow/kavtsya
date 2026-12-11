@@ -108,8 +108,9 @@ to merge or expands the task the user authorized.
    criterion and shows how the change violates it. Security, privacy and
    data-integrity failures count even with no visible symptom. A pre-existing
    failure outside the PR's purpose that the change does not worsen goes to an
-   issue, except a security or privacy flaw: this repo is public, so report that
-   to the maintainer privately. The PR owner opens it ready for review and
+   issue. This repo is public: report any security or privacy finding to the
+   maintainer privately, and keep its details out of issues, PR comments and
+   linked review reports. The PR owner opens it ready for review and
    checks CI on the current head. After a clean independent verdict, the reviewer
    or orchestrator records it on the reviewed commit. Set `sha` to that commit's
    SHA and `verdict` to the reviewer and verdict in at most 140 characters (GitHub
