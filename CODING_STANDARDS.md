@@ -2,6 +2,8 @@
 
 Reviewers, human or agent, apply these during code review. This file holds only **judgement calls**. Anything a tool can check belongs in ESLint, TypeScript, a test or CI, and the reviewer skips findings those tools already report.
 
+Report a finding only when it meets the validity test in [`docs/agents/workflow.md`](docs/agents/workflow.md#taking-turns-implementation-and-review), step 4.
+
 ## Also apply
 
 - `AGENTS.md`, **Product principles**: a breach of the **non-negotiable floor** is a hard violation.

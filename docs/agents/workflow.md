@@ -102,10 +102,16 @@ to merge or expands the task the user authorized.
      Include cross-tool review. Claude reviews Codex changes, and Codex reviews
      Claude changes.
 4. Address valid findings, repeat affected checks, and run `pnpm verify` before
-   committing and opening the PR. A finding is valid when it shows how a concrete
-   failure can occur, or cites a project requirement and shows how the change
-   violates it. Security, privacy and data-integrity failures count even with no
-   visible symptom. The PR owner opens it ready for review and
+   committing and opening the PR. A finding is valid when it shows a concrete path
+   to failure under conditions this repo can reach (marked unverified when a
+   precondition is unchecked), or cites a project requirement or acceptance
+   criterion and shows how the change violates it. Security, privacy and
+   data-integrity failures count even with no visible symptom. A pre-existing
+   failure outside the PR's purpose that the change does not worsen goes to an
+   issue, unless it concerns security or privacy. This repo is public: report
+   every security or privacy finding, pre-existing or new, only to the
+   maintainer in private, and keep it out of issues, PR comments and linked
+   review reports. The PR owner opens it ready for review and
    checks CI on the current head. After a clean independent verdict, the reviewer
    or orchestrator records it on the reviewed commit. Set `sha` to that commit's
    SHA and `verdict` to the reviewer and verdict in at most 140 characters (GitHub
