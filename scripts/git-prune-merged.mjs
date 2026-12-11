@@ -115,6 +115,7 @@ export function planPrune({
     }
     return {
       branch: name,
+      tip,
       worktree,
       action: "prune",
       reason: `merged as #${pr.number}`,
@@ -139,7 +140,10 @@ function prHeadContains(pr, tip) {
   let status = isAncestor();
   // 128: the head commit is not local; GitHub keeps it under refs/pull.
   if (status === 128) {
-    spawnSync("git", ["fetch", "-q", "origin", `pull/${pr.number}/head`]);
+    spawnSync("git", ["fetch", "-q", "origin", `pull/${pr.number}/head`], {
+      timeout: 30_000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    });
     status = isAncestor();
   }
   return status === 0;
@@ -206,7 +210,7 @@ export async function applyPrune(
 ) {
   const kept = [];
   const remaining = new Map(worktrees.map((tree) => [tree.path, tree]));
-  for (const { branch, worktree } of decisions) {
+  for (const { branch, tip, worktree } of decisions) {
     if (worktree) {
       const blocker = composeBlocker(worktree, remaining.values(), projectName);
       if (blocker) {
@@ -233,7 +237,14 @@ export async function applyPrune(
       removeWorktree(worktree.path);
       remaining.delete(worktree.path);
     }
-    deleteBranch(branch);
+    try {
+      deleteBranch(branch, tip);
+    } catch {
+      const reason = `${branch} moved past ${tip} during the run; branch kept`;
+      kept.push({ branch, reason });
+      log(`kept   ${branch}: ${reason}`);
+      continue;
+    }
     log(`pruned ${branch}`);
   }
   return kept;
@@ -367,7 +378,9 @@ async function main() {
       }),
     // --force: workAtStake has cleared every file but disposable build output.
     removeWorktree: (dir) => git(["worktree", "remove", "--force", dir]),
-    deleteBranch: (name) => git(["branch", "-D", name]),
+    // Deletes only the tip the plan checked; a commit made since keeps the branch.
+    deleteBranch: (name, tip) =>
+      git(["update-ref", "-d", `refs/heads/${name}`, tip]),
     log: console.log,
   });
   git(["worktree", "prune"]);

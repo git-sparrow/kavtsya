@@ -495,6 +495,30 @@ describe("applyPrune", () => {
     ]);
   });
 
+  it("keeps a branch that moved past the checked tip during the run", async () => {
+    const lines = [];
+    const kept = await applyPrune([{ branch: "fix/a", tip: "aaa" }], {
+      worktrees: [],
+      projectName: (dir) => dir,
+      stopServers: async () => {},
+      composeDown: () => {},
+      removeWorktree: () => {},
+      deleteBranch: () => {
+        throw new Error("cannot lock ref: is at bbb but expected aaa");
+      },
+      log: (line) => lines.push(line),
+    });
+    assert.deepEqual(kept, [
+      {
+        branch: "fix/a",
+        reason: "fix/a moved past aaa during the run; branch kept",
+      },
+    ]);
+    assert.deepEqual(lines, [
+      "kept   fix/a: fix/a moved past aaa during the run; branch kept",
+    ]);
+  });
+
   it("keeps the worktree and branch, with the reason, when compose fails", async () => {
     const worktree = tree("fix/a");
     const { kept, calls } = await run([{ branch: "fix/a", worktree }], () => {
