@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { Pool } from "pg";
 import { createAuth, type Auth } from "../../src/auth";
 import { createDb, type Database } from "../../src/db";
@@ -6,10 +7,36 @@ import { runMigrations } from "../../src/migrate";
 
 loadDotEnv();
 
+/**
+ * The test database for a checkout. The default port belongs to the main
+ * checkout, so a linked worktree must name its own database.
+ */
+export function resolveTestDatabaseUrl(
+  configured: string | undefined,
+  linkedWorktree: boolean,
+): string {
+  if (configured) return configured;
+  if (linkedWorktree) {
+    throw new Error(
+      "This worktree has no TEST_DATABASE_URL, so its tests would use the main checkout's database. Run `pnpm env:worktree`, then `pnpm db:up`.",
+    );
+  }
+  return "postgres://kavtsya:kavtsya@localhost:5432/kavtsya_test";
+}
+
+function isLinkedWorktree(): boolean {
+  const git = (flag: string) =>
+    execFileSync("git", ["rev-parse", "--path-format=absolute", flag], {
+      encoding: "utf8",
+    }).trim();
+  return git("--git-dir") !== git("--git-common-dir");
+}
+
 /** The one test database every suite and the global setup files connect to. */
-export const TEST_DATABASE_URL =
-  process.env.TEST_DATABASE_URL ??
-  "postgres://kavtsya:kavtsya@localhost:5432/kavtsya_test";
+export const TEST_DATABASE_URL = resolveTestDatabaseUrl(
+  process.env.TEST_DATABASE_URL,
+  !process.env.TEST_DATABASE_URL && isLinkedWorktree(),
+);
 
 /**
  * Connect to the REAL test Postgres and ensure the schema is migrated.

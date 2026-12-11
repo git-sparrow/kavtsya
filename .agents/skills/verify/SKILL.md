@@ -14,7 +14,7 @@ commit; runtime verification drives the actual surface the diff touches.
 pnpm verify
 ```
 
-One root script = `agents:check && deps:check && typecheck && lint && format:check && web build && test`
+One root script = `agents:check && encoding:check && deps:check && typecheck && lint && format:check && web build && test`
 (`typecheck`/`test` fan out with `pnpm -r`; `lint` is one repo-wide eslint) —
 also run in `.github/workflows/ci.yml`. CI additionally runs Expo Doctor, and on a
 web-only PR (`scripts/ci/changed-scope.mjs`) skips Expo Doctor and `pnpm test`, and runs only `pnpm --filter @kavtsya/web test`. Green
