@@ -1,7 +1,7 @@
 // Removes local branches, and their worktrees, whose pull request has merged.
 // Prints the plan by default; `--apply` carries it out. Policy:
 // docs/agents/workflow.md, "Working concurrently".
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual, parseEnv } from "node:util";
@@ -74,7 +74,8 @@ function isDisposable(file, dir) {
 /**
  * One decision per local branch. `branches` is [{ name, tip }], `mergedPrs` is
  * [{ number, headRefName, headRefOid }], `statusByPath` maps a worktree path to
- * its `workAtStake` lines.
+ * its `workAtStake` lines. `contains(pr, tip)` says whether the pull request's
+ * merged head includes `tip`, as when "Update branch" moved it past the local one.
  */
 export function planPrune({
   worktrees,
@@ -82,6 +83,7 @@ export function planPrune({
   mergedPrs,
   statusByPath,
   projectName = composeProjectName,
+  contains = () => false,
 }) {
   const mainBranch = worktrees.find((tree) => tree.main)?.branch;
   return branches.map(({ name, tip }) => {
@@ -98,7 +100,9 @@ export function planPrune({
     }
     const prs = mergedPrs.filter((pr) => pr.headRefName === name);
     if (prs.length === 0) return keep("no merged pull request");
-    const pr = prs.find((candidate) => candidate.headRefOid === tip);
+    const pr =
+      prs.find((candidate) => candidate.headRefOid === tip) ??
+      prs.find((candidate) => contains(candidate, tip));
     if (!pr) return keep("has commits its merged pull request lacks");
     if (worktree?.locked) return keep(`worktree ${worktree.path} is locked`);
     const stake = worktree ? (statusByPath[worktree.path] ?? []) : [];
@@ -111,6 +115,7 @@ export function planPrune({
     }
     return {
       branch: name,
+      tip,
       worktree,
       action: "prune",
       reason: `merged as #${pr.number}`,
@@ -125,6 +130,46 @@ function readEnv(dir) {
   } catch (error) {
     return error.code === "ENOENT" ? undefined : null;
   }
+}
+
+/** Whether `pr`'s merged head has `tip` in its history. Local only: see `fetchMissingHeads`. */
+function prHeadContains(pr, tip) {
+  return (
+    spawnSync("git", ["merge-base", "--is-ancestor", tip, pr.headRefOid])
+      .status === 0
+  );
+}
+
+/**
+ * Fetches the merged heads of local branches that are not in this clone, as
+ * after GitHub's "Update branch". Runs before any tip or status is read, so no
+ * network wait sits between the safety checks and the deletion.
+ */
+function fetchMissingHeads(mergedPrs) {
+  const local = new Set(
+    git(["for-each-ref", "--format=%(refname:short)", "refs/heads"])
+      .trim()
+      .split("\n"),
+  );
+  const missing = mergedPrs.filter(
+    (pr) =>
+      local.has(pr.headRefName) &&
+      spawnSync("git", ["cat-file", "-e", `${pr.headRefOid}^{commit}`])
+        .status !== 0,
+  );
+  if (missing.length === 0) return;
+  // GitHub keeps every PR head under refs/pull; a failed fetch keeps those branches.
+  spawnSync(
+    "git",
+    [
+      "fetch",
+      "-q",
+      "--no-write-fetch-head",
+      "origin",
+      ...missing.map((pr) => `pull/${pr.number}/head`),
+    ],
+    { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+  );
 }
 
 /**
@@ -184,12 +229,28 @@ export async function applyPrune(
     removeWorktree,
     deleteBranch,
     log,
+    stakeAt = () => [],
+    tipOf = () => undefined,
   },
 ) {
   const kept = [];
   const remaining = new Map(worktrees.map((tree) => [tree.path, tree]));
-  for (const { branch, worktree } of decisions) {
+  for (const { branch, tip, worktree } of decisions) {
+    // Earlier teardowns take seconds; work saved or committed meanwhile keeps it.
+    const changed = ({ files = true } = {}) => {
+      const now = tipOf(branch);
+      const stake = worktree && files ? stakeAt(worktree.path) : [];
+      if (now === tip && stake.length === 0) return false;
+      const reason =
+        now === tip
+          ? `worktree ${worktree.path} holds work saved during the run: ${stake.join(", ")}`
+          : `${branch} moved during the run`;
+      kept.push({ branch, reason });
+      log(`kept   ${branch}: ${reason}`);
+      return true;
+    };
     if (worktree) {
+      if (changed()) continue;
       const blocker = composeBlocker(worktree, remaining.values(), projectName);
       if (blocker) {
         kept.push({ branch, reason: blocker });
@@ -212,9 +273,12 @@ export async function applyPrune(
         log(`kept   ${branch}: ${reason}`);
         continue;
       }
+      if (changed()) continue;
       removeWorktree(worktree.path);
       remaining.delete(worktree.path);
     }
+    // Any worktree is gone by now; only the branch can still have moved.
+    if (changed({ files: false })) continue;
     deleteBranch(branch);
     log(`pruned ${branch}`);
   }
@@ -263,18 +327,6 @@ export function workAtStake(status, dir, mainEnv) {
 
 async function main() {
   const apply = process.argv.includes("--apply");
-  const worktrees = parseWorktrees(git(["worktree", "list", "--porcelain"]));
-  const branches = git([
-    "for-each-ref",
-    "--format=%(refname:short) %(objectname)",
-    "refs/heads",
-  ])
-    .trim()
-    .split("\n")
-    .map((line) => {
-      const [name, tip] = line.split(" ");
-      return { name, tip };
-    });
   const mergedPrs = JSON.parse(
     execFileSync(
       "gh",
@@ -291,30 +343,48 @@ async function main() {
       { encoding: "utf8" },
     ),
   );
+  fetchMissingHeads(mergedPrs);
+  const worktrees = parseWorktrees(git(["worktree", "list", "--porcelain"]));
+  const branches = git([
+    "for-each-ref",
+    "--format=%(refname:short) %(objectname)",
+    "refs/heads",
+  ])
+    .trim()
+    .split("\n")
+    .map((line) => {
+      const [name, tip] = line.split(" ");
+      return { name, tip };
+    });
   const mainEnv = readEnv(worktrees.find((tree) => tree.main).path);
+  const stakeAt = (dir) =>
+    workAtStake(
+      git(
+        [
+          "status",
+          "--porcelain",
+          "-z",
+          "--untracked-files=all",
+          "--ignored=matching",
+        ],
+        dir,
+      ),
+      dir,
+      mainEnv,
+    );
   const statusByPath = Object.fromEntries(
     worktrees
       .filter((tree) => !tree.main)
-      .map((tree) => [
-        tree.path,
-        workAtStake(
-          git(
-            [
-              "status",
-              "--porcelain",
-              "-z",
-              "--untracked-files=all",
-              "--ignored=matching",
-            ],
-            tree.path,
-          ),
-          tree.path,
-          mainEnv,
-        ),
-      ]),
+      .map((tree) => [tree.path, stakeAt(tree.path)]),
   );
 
-  const plan = planPrune({ worktrees, branches, mergedPrs, statusByPath });
+  const plan = planPrune({
+    worktrees,
+    branches,
+    mergedPrs,
+    statusByPath,
+    contains: prHeadContains,
+  });
   for (const { branch, worktree, action, reason } of plan) {
     const where =
       worktree && !worktree.main ? ` (${path.basename(worktree.path)})` : "";
@@ -343,6 +413,8 @@ async function main() {
       }),
     // --force: workAtStake has cleared every file but disposable build output.
     removeWorktree: (dir) => git(["worktree", "remove", "--force", dir]),
+    stakeAt,
+    tipOf: (name) => git(["rev-parse", `refs/heads/${name}`]).trim(),
     deleteBranch: (name) => git(["branch", "-D", name]),
     log: console.log,
   });

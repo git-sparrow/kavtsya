@@ -214,7 +214,14 @@ describe("prune CLI", () => {
   });
 });
 
-function decide({ branch, tip = "aaa", worktree, prs = [], stake = [] }) {
+function decide({
+  branch,
+  tip = "aaa",
+  worktree,
+  prs = [],
+  stake = [],
+  contains,
+}) {
   const worktrees = worktree ? [MAIN, worktree] : [MAIN];
   const [decision] = planPrune({
     worktrees,
@@ -222,6 +229,7 @@ function decide({ branch, tip = "aaa", worktree, prs = [], stake = [] }) {
     mergedPrs: prs,
     statusByPath: worktree ? { [worktree.path]: stake } : {},
     projectName: (dir) => dir,
+    contains,
   });
   return decision;
 }
@@ -249,6 +257,17 @@ describe("planPrune", () => {
 
   it("keeps a branch with no merged pull request", () => {
     assert.equal(decide({ branch: "feat/b" }).reason, "no merged pull request");
+  });
+
+  it("prunes a branch its merged pull request's head moved past", () => {
+    const decision = decide({
+      branch: "fix/a",
+      tip: "aaa",
+      prs: [merged("fix/a", "ccc", 7)],
+      contains: (pr, tip) => pr.headRefOid === "ccc" && tip === "aaa",
+    });
+    assert.equal(decision.action, "prune");
+    assert.equal(decision.reason, "merged as #7");
   });
 
   it("keeps a branch with commits after its pull request merged", () => {
@@ -474,6 +493,45 @@ describe("applyPrune", () => {
       "branch fix/a",
       "log pruned fix/a",
     ]);
+  });
+
+  it("keeps a worktree whose work was saved after the plan", async () => {
+    const worktree = tree("fix/a");
+    const calls = [];
+    let saved = false;
+    const kept = await applyPrune([{ branch: "fix/a", worktree }], {
+      worktrees: [worktree],
+      projectName: (dir) => dir,
+      stopServers: async () => {
+        saved = true; // a file lands while the dev servers stop
+      },
+      composeDown: (dir) => calls.push(`down ${dir}`),
+      removeWorktree: (dir) => calls.push(`remove ${dir}`),
+      deleteBranch: (name) => calls.push(`branch ${name}`),
+      log: () => {},
+      stakeAt: () => (saved ? ["?? draft.txt"] : []),
+    });
+    assert.equal(kept.length, 1);
+    assert.match(kept[0].reason, /draft\.txt/);
+    assert.deepEqual(calls, [`down ${worktree.path}`]);
+  });
+
+  it("keeps a branch committed to after the plan", async () => {
+    const calls = [];
+    const kept = await applyPrune([{ branch: "fix/a", tip: "aaa" }], {
+      worktrees: [],
+      projectName: (dir) => dir,
+      stopServers: async () => {},
+      composeDown: () => {},
+      removeWorktree: () => {},
+      deleteBranch: (name) => calls.push(`branch ${name}`),
+      log: () => {},
+      tipOf: () => "bbb",
+    });
+    assert.deepEqual(kept, [
+      { branch: "fix/a", reason: "fix/a moved during the run" },
+    ]);
+    assert.deepEqual(calls, []);
   });
 
   it("keeps the worktree and branch, with the reason, when compose fails", async () => {
