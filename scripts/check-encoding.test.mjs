@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 import { findMisdecoded } from "./check-encoding.mjs";
 
@@ -22,5 +26,24 @@ describe("findMisdecoded", () => {
       "double.ts:2",
       "broken.md:1",
     ]);
+  });
+});
+
+describe("check-encoding CLI", () => {
+  it("fails on a corrupted file that is not yet tracked", (t) => {
+    const repo = mkdtempSync(path.join(tmpdir(), "check-encoding-"));
+    t.after(() => rmSync(repo, { recursive: true, force: true }));
+    spawnSync("git", ["init", "-q"], { cwd: repo });
+    writeFileSync(
+      path.join(repo, "new.ts"),
+      `ok\n${Buffer.from(UKRAINIAN, "utf8").toString("latin1")}\n`,
+    );
+    const run = spawnSync(
+      process.execPath,
+      [path.join(import.meta.dirname, "check-encoding.mjs")],
+      { cwd: repo, encoding: "utf8" },
+    );
+    assert.equal(run.status, 1);
+    assert.match(run.stderr, /^new\.ts:2$/m);
   });
 });

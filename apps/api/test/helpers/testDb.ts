@@ -7,21 +7,30 @@ import { runMigrations } from "../../src/migrate";
 
 loadDotEnv();
 
+const MAIN_TEST_DATABASE_URL =
+  "postgres://kavtsya:kavtsya@localhost:5432/kavtsya_test";
+
 /**
- * The test database for a checkout. The default port belongs to the main
- * checkout, so a linked worktree must name its own database.
+ * The test database for a checkout. Port 5432 on this machine belongs to the
+ * main checkout, so a linked worktree must point at its own port.
  */
 export function resolveTestDatabaseUrl(
   configured: string | undefined,
   linkedWorktree: boolean,
 ): string {
-  if (configured) return configured;
+  const url = configured || MAIN_TEST_DATABASE_URL;
   if (linkedWorktree) {
-    throw new Error(
-      "This worktree has no TEST_DATABASE_URL, so its tests would use the main checkout's database. Run `pnpm env:worktree`, then `pnpm db:up`; if its .env already exists, add TEST_DATABASE_URL on its DB_PORT.",
+    const parsed = URL.parse(url);
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(
+      parsed?.hostname ?? "",
     );
+    if (local && (parsed?.port || "5432") === "5432") {
+      throw new Error(
+        "This worktree's tests would use the main checkout's database on port 5432. Run `pnpm env:worktree`, then `pnpm db:up`; if its .env already exists, point TEST_DATABASE_URL at its DB_PORT.",
+      );
+    }
   }
-  return "postgres://kavtsya:kavtsya@localhost:5432/kavtsya_test";
+  return url;
 }
 
 /** False when git can't answer (no git, or outside a checkout): only a worktree needs the guard. */
@@ -41,7 +50,7 @@ function isLinkedWorktree(): boolean {
 /** The one test database every suite and the global setup files connect to. */
 export const TEST_DATABASE_URL = resolveTestDatabaseUrl(
   process.env.TEST_DATABASE_URL,
-  !process.env.TEST_DATABASE_URL && isLinkedWorktree(),
+  isLinkedWorktree(),
 );
 
 /**
