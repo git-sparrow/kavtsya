@@ -516,6 +516,24 @@ describe("applyPrune", () => {
     assert.deepEqual(calls, [`down ${worktree.path}`]);
   });
 
+  it("keeps a branch committed to after the plan", async () => {
+    const calls = [];
+    const kept = await applyPrune([{ branch: "fix/a", tip: "aaa" }], {
+      worktrees: [],
+      projectName: (dir) => dir,
+      stopServers: async () => {},
+      composeDown: () => {},
+      removeWorktree: () => {},
+      deleteBranch: (name) => calls.push(`branch ${name}`),
+      log: () => {},
+      tipOf: () => "bbb",
+    });
+    assert.deepEqual(kept, [
+      { branch: "fix/a", reason: "fix/a moved during the run" },
+    ]);
+    assert.deepEqual(calls, []);
+  });
+
   it("keeps the worktree and branch, with the reason, when compose fails", async () => {
     const worktree = tree("fix/a");
     const { kept, calls } = await run([{ branch: "fix/a", worktree }], () => {

@@ -115,6 +115,7 @@ export function planPrune({
     }
     return {
       branch: name,
+      tip,
       worktree,
       action: "prune",
       reason: `merged as #${pr.number}`,
@@ -160,7 +161,13 @@ function fetchMissingHeads(mergedPrs) {
   // GitHub keeps every PR head under refs/pull; a failed fetch keeps those branches.
   spawnSync(
     "git",
-    ["fetch", "-q", "origin", ...missing.map((pr) => `pull/${pr.number}/head`)],
+    [
+      "fetch",
+      "-q",
+      "--no-write-fetch-head",
+      "origin",
+      ...missing.map((pr) => `pull/${pr.number}/head`),
+    ],
     { timeout: 30_000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
   );
 }
@@ -223,16 +230,21 @@ export async function applyPrune(
     deleteBranch,
     log,
     stakeAt = () => [],
+    tipOf = () => undefined,
   },
 ) {
   const kept = [];
   const remaining = new Map(worktrees.map((tree) => [tree.path, tree]));
-  for (const { branch, worktree } of decisions) {
-    // Earlier teardowns take seconds; work saved meanwhile keeps the worktree.
-    const changed = () => {
-      const stake = stakeAt(worktree.path);
-      if (stake.length === 0) return false;
-      const reason = `worktree ${worktree.path} holds work saved during the run: ${stake.join(", ")}`;
+  for (const { branch, tip, worktree } of decisions) {
+    // Earlier teardowns take seconds; work saved or committed meanwhile keeps it.
+    const changed = ({ files = true } = {}) => {
+      const now = tipOf(branch);
+      const stake = worktree && files ? stakeAt(worktree.path) : [];
+      if (now === tip && stake.length === 0) return false;
+      const reason =
+        now === tip
+          ? `worktree ${worktree.path} holds work saved during the run: ${stake.join(", ")}`
+          : `${branch} moved during the run`;
       kept.push({ branch, reason });
       log(`kept   ${branch}: ${reason}`);
       return true;
@@ -265,6 +277,8 @@ export async function applyPrune(
       removeWorktree(worktree.path);
       remaining.delete(worktree.path);
     }
+    // Any worktree is gone by now; only the branch can still have moved.
+    if (changed({ files: false })) continue;
     deleteBranch(branch);
     log(`pruned ${branch}`);
   }
@@ -400,6 +414,7 @@ async function main() {
     // --force: workAtStake has cleared every file but disposable build output.
     removeWorktree: (dir) => git(["worktree", "remove", "--force", dir]),
     stakeAt,
+    tipOf: (name) => git(["rev-parse", `refs/heads/${name}`]).trim(),
     deleteBranch: (name) => git(["branch", "-D", name]),
     log: console.log,
   });
