@@ -77,6 +77,9 @@ jobs:
       - name: Check agent setup
         run: pnpm agents:check
 
+      - name: Check text encoding
+        run: pnpm encoding:check
+
       - name: Check dependency graph
         run: pnpm deps:check
 

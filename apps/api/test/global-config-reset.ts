@@ -27,6 +27,14 @@ export async function setup(): Promise<void> {
     // freshly created database this is what creates it. Idempotent.
     await runMigrations(db);
     await resetPlatformConfig(db);
+  } catch (error) {
+    if ((error as { code?: string }).code === "ECONNREFUSED") {
+      throw new Error(
+        `No Postgres answers at ${URL.parse(TEST_DATABASE_URL)?.host ?? "TEST_DATABASE_URL"}. Start this checkout's database with \`pnpm db:up\`.`,
+        { cause: error },
+      );
+    }
+    throw error;
   } finally {
     await db.end();
   }

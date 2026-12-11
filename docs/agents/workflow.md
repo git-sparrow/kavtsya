@@ -141,14 +141,19 @@ The Claude owner prepares the worktree and sets `worktree`, `brief`, and `out`
 to the checkout, task brief, and final report paths.
 
 ```sh
+rm -f "$out"
 codex exec -C "$worktree" -s workspace-write \
-  -c sandbox_workspace_write.network_access=true -o "$out" - < "$brief"
+  -c sandbox_workspace_write.network_access=true -o "$out" - < "$brief" \
+  > "$out.log" 2>&1
+test -s "$out" || { tail -n 20 "$out.log"; false; }
 ```
+
+An empty or missing report means the run failed, as it did on an exhausted usage
+quota on 2026-12-09. The log says why; read it before retrying.
 
 Codex edits the worktree, runs the relevant checks, and leaves the changes
 uncommitted. The Claude owner reviews the diff, runs `pnpm verify`, commits,
-pushes, and opens the PR. The implementation command is one line, so there is no
-wrapper script; Claude Code ran it on 2026-12-09 without a dedicated permission
+pushes, and opens the PR. The recipe is short enough to need no wrapper script; Claude Code ran it on 2026-12-09 without a dedicated permission
 rule. Follow the independent review and status steps above.
 Use `codex exec -s read-only` for a Codex reviewer.
 
