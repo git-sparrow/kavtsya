@@ -1,7 +1,7 @@
 // Removes local branches, and their worktrees, whose pull request has merged.
 // Prints the plan by default; `--apply` carries it out. Policy:
 // docs/agents/workflow.md, "Working concurrently".
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { isDeepStrictEqual, parseEnv } from "node:util";
@@ -74,7 +74,8 @@ function isDisposable(file, dir) {
 /**
  * One decision per local branch. `branches` is [{ name, tip }], `mergedPrs` is
  * [{ number, headRefName, headRefOid }], `statusByPath` maps a worktree path to
- * its `workAtStake` lines.
+ * its `workAtStake` lines. `contains(pr, tip)` says whether the pull request's
+ * merged head includes `tip`, as when "Update branch" moved it past the local one.
  */
 export function planPrune({
   worktrees,
@@ -82,6 +83,7 @@ export function planPrune({
   mergedPrs,
   statusByPath,
   projectName = composeProjectName,
+  contains = () => false,
 }) {
   const mainBranch = worktrees.find((tree) => tree.main)?.branch;
   return branches.map(({ name, tip }) => {
@@ -98,7 +100,9 @@ export function planPrune({
     }
     const prs = mergedPrs.filter((pr) => pr.headRefName === name);
     if (prs.length === 0) return keep("no merged pull request");
-    const pr = prs.find((candidate) => candidate.headRefOid === tip);
+    const pr =
+      prs.find((candidate) => candidate.headRefOid === tip) ??
+      prs.find((candidate) => contains(candidate, tip));
     if (!pr) return keep("has commits its merged pull request lacks");
     if (worktree?.locked) return keep(`worktree ${worktree.path} is locked`);
     const stake = worktree ? (statusByPath[worktree.path] ?? []) : [];
@@ -125,6 +129,20 @@ function readEnv(dir) {
   } catch (error) {
     return error.code === "ENOENT" ? undefined : null;
   }
+}
+
+/** Whether `pr`'s merged head has `tip` in its history, fetching the head if absent. */
+function prHeadContains(pr, tip) {
+  const isAncestor = () =>
+    spawnSync("git", ["merge-base", "--is-ancestor", tip, pr.headRefOid])
+      .status;
+  let status = isAncestor();
+  // 128: the head commit is not local; GitHub keeps it under refs/pull.
+  if (status === 128) {
+    spawnSync("git", ["fetch", "-q", "origin", `pull/${pr.number}/head`]);
+    status = isAncestor();
+  }
+  return status === 0;
 }
 
 /**
@@ -314,7 +332,13 @@ async function main() {
       ]),
   );
 
-  const plan = planPrune({ worktrees, branches, mergedPrs, statusByPath });
+  const plan = planPrune({
+    worktrees,
+    branches,
+    mergedPrs,
+    statusByPath,
+    contains: prHeadContains,
+  });
   for (const { branch, worktree, action, reason } of plan) {
     const where =
       worktree && !worktree.main ? ` (${path.basename(worktree.path)})` : "";

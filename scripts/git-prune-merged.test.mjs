@@ -214,7 +214,14 @@ describe("prune CLI", () => {
   });
 });
 
-function decide({ branch, tip = "aaa", worktree, prs = [], stake = [] }) {
+function decide({
+  branch,
+  tip = "aaa",
+  worktree,
+  prs = [],
+  stake = [],
+  contains,
+}) {
   const worktrees = worktree ? [MAIN, worktree] : [MAIN];
   const [decision] = planPrune({
     worktrees,
@@ -222,6 +229,7 @@ function decide({ branch, tip = "aaa", worktree, prs = [], stake = [] }) {
     mergedPrs: prs,
     statusByPath: worktree ? { [worktree.path]: stake } : {},
     projectName: (dir) => dir,
+    contains,
   });
   return decision;
 }
@@ -249,6 +257,17 @@ describe("planPrune", () => {
 
   it("keeps a branch with no merged pull request", () => {
     assert.equal(decide({ branch: "feat/b" }).reason, "no merged pull request");
+  });
+
+  it("prunes a branch its merged pull request's head moved past", () => {
+    const decision = decide({
+      branch: "fix/a",
+      tip: "aaa",
+      prs: [merged("fix/a", "ccc", 7)],
+      contains: (pr, tip) => pr.headRefOid === "ccc" && tip === "aaa",
+    });
+    assert.equal(decision.action, "prune");
+    assert.equal(decision.reason, "merged as #7");
   });
 
   it("keeps a branch with commits after its pull request merged", () => {
