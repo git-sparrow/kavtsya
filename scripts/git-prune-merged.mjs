@@ -222,12 +222,23 @@ export async function applyPrune(
     removeWorktree,
     deleteBranch,
     log,
+    stakeAt = () => [],
   },
 ) {
   const kept = [];
   const remaining = new Map(worktrees.map((tree) => [tree.path, tree]));
   for (const { branch, worktree } of decisions) {
+    // Earlier teardowns take seconds; work saved meanwhile keeps the worktree.
+    const changed = () => {
+      const stake = stakeAt(worktree.path);
+      if (stake.length === 0) return false;
+      const reason = `worktree ${worktree.path} holds work saved during the run: ${stake.join(", ")}`;
+      kept.push({ branch, reason });
+      log(`kept   ${branch}: ${reason}`);
+      return true;
+    };
     if (worktree) {
+      if (changed()) continue;
       const blocker = composeBlocker(worktree, remaining.values(), projectName);
       if (blocker) {
         kept.push({ branch, reason: blocker });
@@ -250,6 +261,7 @@ export async function applyPrune(
         log(`kept   ${branch}: ${reason}`);
         continue;
       }
+      if (changed()) continue;
       removeWorktree(worktree.path);
       remaining.delete(worktree.path);
     }
@@ -331,26 +343,25 @@ async function main() {
       return { name, tip };
     });
   const mainEnv = readEnv(worktrees.find((tree) => tree.main).path);
+  const stakeAt = (dir) =>
+    workAtStake(
+      git(
+        [
+          "status",
+          "--porcelain",
+          "-z",
+          "--untracked-files=all",
+          "--ignored=matching",
+        ],
+        dir,
+      ),
+      dir,
+      mainEnv,
+    );
   const statusByPath = Object.fromEntries(
     worktrees
       .filter((tree) => !tree.main)
-      .map((tree) => [
-        tree.path,
-        workAtStake(
-          git(
-            [
-              "status",
-              "--porcelain",
-              "-z",
-              "--untracked-files=all",
-              "--ignored=matching",
-            ],
-            tree.path,
-          ),
-          tree.path,
-          mainEnv,
-        ),
-      ]),
+      .map((tree) => [tree.path, stakeAt(tree.path)]),
   );
 
   const plan = planPrune({
@@ -388,6 +399,7 @@ async function main() {
       }),
     // --force: workAtStake has cleared every file but disposable build output.
     removeWorktree: (dir) => git(["worktree", "remove", "--force", dir]),
+    stakeAt,
     deleteBranch: (name) => git(["branch", "-D", name]),
     log: console.log,
   });

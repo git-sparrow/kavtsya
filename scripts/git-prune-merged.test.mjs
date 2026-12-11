@@ -495,6 +495,27 @@ describe("applyPrune", () => {
     ]);
   });
 
+  it("keeps a worktree whose work was saved after the plan", async () => {
+    const worktree = tree("fix/a");
+    const calls = [];
+    let saved = false;
+    const kept = await applyPrune([{ branch: "fix/a", worktree }], {
+      worktrees: [worktree],
+      projectName: (dir) => dir,
+      stopServers: async () => {
+        saved = true; // a file lands while the dev servers stop
+      },
+      composeDown: (dir) => calls.push(`down ${dir}`),
+      removeWorktree: (dir) => calls.push(`remove ${dir}`),
+      deleteBranch: (name) => calls.push(`branch ${name}`),
+      log: () => {},
+      stakeAt: () => (saved ? ["?? draft.txt"] : []),
+    });
+    assert.equal(kept.length, 1);
+    assert.match(kept[0].reason, /draft\.txt/);
+    assert.deepEqual(calls, [`down ${worktree.path}`]);
+  });
+
   it("keeps the worktree and branch, with the reason, when compose fails", async () => {
     const worktree = tree("fix/a");
     const { kept, calls } = await run([{ branch: "fix/a", worktree }], () => {
