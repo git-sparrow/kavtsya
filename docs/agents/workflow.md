@@ -141,10 +141,11 @@ The Claude owner prepares the worktree and sets `worktree`, `brief`, and `out`
 to the checkout, task brief, and final report paths.
 
 ```sh
+rm -f "$out"
 codex exec -C "$worktree" -s workspace-write \
   -c sandbox_workspace_write.network_access=true -o "$out" - < "$brief" \
   > "$out.log" 2>&1
-test -s "$out" || tail -n 20 "$out.log"
+test -s "$out" || { tail -n 20 "$out.log"; false; }
 ```
 
 An empty or missing report means the run failed, as it did on an exhausted usage

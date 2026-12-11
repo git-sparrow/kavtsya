@@ -18,18 +18,24 @@ export function resolveTestDatabaseUrl(
   if (configured) return configured;
   if (linkedWorktree) {
     throw new Error(
-      "This worktree has no TEST_DATABASE_URL, so its tests would use the main checkout's database. Run `pnpm env:worktree`, then `pnpm db:up`.",
+      "This worktree has no TEST_DATABASE_URL, so its tests would use the main checkout's database. Run `pnpm env:worktree`, then `pnpm db:up`; if its .env already exists, add TEST_DATABASE_URL on its DB_PORT.",
     );
   }
   return "postgres://kavtsya:kavtsya@localhost:5432/kavtsya_test";
 }
 
+/** False when git can't answer (no git, or outside a checkout): only a worktree needs the guard. */
 function isLinkedWorktree(): boolean {
   const git = (flag: string) =>
     execFileSync("git", ["rev-parse", "--path-format=absolute", flag], {
       encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
     }).trim();
-  return git("--git-dir") !== git("--git-common-dir");
+  try {
+    return git("--git-dir") !== git("--git-common-dir");
+  } catch {
+    return false;
+  }
 }
 
 /** The one test database every suite and the global setup files connect to. */

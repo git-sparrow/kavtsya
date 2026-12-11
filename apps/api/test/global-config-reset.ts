@@ -30,7 +30,7 @@ export async function setup(): Promise<void> {
   } catch (error) {
     if ((error as { code?: string }).code === "ECONNREFUSED") {
       throw new Error(
-        `No Postgres answers at ${new URL(TEST_DATABASE_URL).host}. Start this checkout's database with \`pnpm db:up\`.`,
+        `No Postgres answers at ${URL.parse(TEST_DATABASE_URL)?.host ?? "TEST_DATABASE_URL"}. Start this checkout's database with \`pnpm db:up\`.`,
         { cause: error },
       );
     }
