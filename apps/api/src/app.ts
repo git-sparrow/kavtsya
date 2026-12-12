@@ -153,11 +153,20 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
   );
   app.use("*", rejectNul());
 
-  // The public surface, named in PUBLIC_PATHS above. Better Auth owns
-  // signup/login/logout/session under /api/auth/*; sign-out is wrapped first
-  // so it also releases the device's push token (#330).
+  // Sign-out also releases the device’s push token (#330).
   registerSignOutRelease(app, deps);
-  app.on(["POST", "GET"], "/api/auth/*", (c) => deps.auth.handler(c.req.raw));
+  // Both core and email-otp register password routes, including reset callbacks.
+  app.on(
+    ["POST", "GET"],
+    [
+      "/api/auth/ok",
+      "/api/auth/get-session",
+      "/api/auth/update-user",
+      "/api/auth/email-otp/send-verification-otp",
+      "/api/auth/sign-in/email-otp",
+    ],
+    (c) => deps.auth.handler(c.req.raw),
+  );
   registerHealthRoute(app, deps);
 
   registerMeRoutes(authed, deps);

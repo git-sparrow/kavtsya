@@ -89,6 +89,21 @@ prompt behaviour seen on 2026-11-28.)
 Rotating `BETTER_AUTH_SECRET` signs everyone out; rotating `QR_TOKEN_SECRET`
 invalidates QR codes for at most one TTL.
 
+### Email sign-in
+
+Set `NODE_ENV=production` on the API. Production startup is blocked until a
+real mail sender is wired into `apps/api/src/index.ts` (ADR 0021). Outside
+production the API prints sign-in codes to its console.
+
+For App Review, set both `REVIEW_SIGN_IN_EMAIL` and `REVIEW_SIGN_IN_CODE`
+or leave both unset. Use a dedicated account and keep its six-digit code
+secret. No mail goes to this address. Remove the pair when review ends.
+
+For local Maestro runs, export the same six-digit `DEV_SIGN_IN_CODE` in the
+shells running the API and `apps/mobile/.maestro/capture.sh`. It overrides
+every code, including the review code. Never set it in production. The API
+refuses to start there if it is present.
+
 ## DNS
 
 `api.kavtsya.com` is a CNAME in Cloudflare to the target Railway shows for the

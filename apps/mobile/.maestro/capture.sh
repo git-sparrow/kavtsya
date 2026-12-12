@@ -38,7 +38,7 @@ if [[ "$MAESTRO_ACTUAL" != "$MAESTRO_EXPECTED" ]]; then
 fi
 
 APP_ID="${APP_ID:-com.kavtsya.app}"                        # standalone dev build (app.json bundleIdentifier)
-DEMO_PASSWORD="${DEMO_PASSWORD:-demo-password-1}"          # seed-world.ts universal password
+DEV_SIGN_IN_CODE="${DEV_SIGN_IN_CODE:?Set the same six-digit DEV_SIGN_IN_CODE as the local API}"
 SHOTS="${SHOTS:-$REPO/docs/flows/shots}"
 SIGNUP_EMAIL="${SIGNUP_EMAIL:-signup+$(date +%s)@kavtsya.test}"  # unique per run → re-runnable
 
@@ -51,7 +51,7 @@ ARTIFACTS="${ARTIFACTS:-$(mktemp -d "${TMPDIR:-/tmp}/kavtsya-maestro.XXXXXX")}"
 # an absolute path (verified 2.7.0, #246). So the flows get a relative marker
 # ("gallery") as ${SHOTS}, and run() copies what lands under it into the real
 # gallery directory afterwards.
-COMMON_ENV=(--env "APP_ID=$APP_ID" --env "DEMO_PASSWORD=$DEMO_PASSWORD"
+COMMON_ENV=(--env "APP_ID=$APP_ID" --env "DEV_SIGN_IN_CODE=$DEV_SIGN_IN_CODE"
             --env "SHOTS=gallery" --env "SIGNUP_EMAIL=$SIGNUP_EMAIL")
 
 mkdir -p "$SHOTS"/customer "$SHOTS"/owner "$SHOTS"/scanner

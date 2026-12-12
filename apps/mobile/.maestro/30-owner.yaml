@@ -17,7 +17,6 @@ tags:
     file: subflows/sign-in.yaml
     env:
       EMAIL: "demo.owner@kavtsya.test"
-- runFlow: subflows/dismiss-save-password.yaml
 # A CafeOwner with no active Зміна must land in CafeOwner Mode, not Customer
 # Mode — `owner-home.settings` is the gear only that Mode renders, so this
 # asserts the dispatch (ADR 0015) rather than merely that something painted.

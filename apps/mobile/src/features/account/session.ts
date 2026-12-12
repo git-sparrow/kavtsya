@@ -18,7 +18,7 @@ import {
  */
 export type SessionState =
   | { kind: "pending" }
-  | { kind: "signedIn"; userId: string }
+  | { kind: "signedIn"; userId: string; needsName: boolean }
   | { kind: "ended" }
   | { kind: "unknown" };
 
@@ -39,7 +39,9 @@ function toSessionState({
 }: SessionQuery): SessionState {
   if (data != null) {
     const userId = sessionUserId(data);
-    return userId ? { kind: "signedIn", userId } : { kind: "unknown" };
+    return userId
+      ? { kind: "signedIn", userId, needsName: !data.user.name?.trim() }
+      : { kind: "unknown" };
   }
   if (isPending) return { kind: "pending" };
   return error && error.status !== 401

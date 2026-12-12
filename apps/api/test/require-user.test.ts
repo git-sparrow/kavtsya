@@ -120,17 +120,5 @@ test("health needs no session", async () => {
 });
 
 test("Better Auth's own routes need no session", async () => {
-  // Signing up is the bootstrap: if the guard covered /api/auth/*, no account
-  // could ever be created.
-  const res = await app().request("/api/auth/sign-up/email", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      email: "public-surface@example.com",
-      password: "hunter2-very-secret",
-      name: "Test",
-    }),
-  });
-
-  expect(res.status).toBe(200);
+  expect(await signUp(app(), "public-surface@example.com")).toBeTruthy();
 });

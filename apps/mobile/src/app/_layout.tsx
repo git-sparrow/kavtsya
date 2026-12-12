@@ -74,6 +74,7 @@ function RootShell() {
 
   if (!ready) return null; // splash stays up until the app is ready to paint
   const signedIn = session.kind === "signedIn";
+  const readyForHome = signedIn && !session.needsName;
 
   return (
     <SafeAreaProvider>
@@ -83,10 +84,10 @@ function RootShell() {
           false the router redirects to the first available screen, so signing
           in/out reactively swaps the auth screen for the app and back. */}
         <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Protected guard={signedIn}>
+          <Stack.Protected guard={readyForHome}>
             <Stack.Screen name="(app)" />
           </Stack.Protected>
-          <Stack.Protected guard={!signedIn}>
+          <Stack.Protected guard={!readyForHome}>
             <Stack.Screen name="sign-in" />
           </Stack.Protected>
         </Stack>

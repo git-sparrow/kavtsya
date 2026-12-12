@@ -68,7 +68,7 @@ const fetchMock = vi.fn(
       if (!signOutReachesServer) throw new TypeError("Network request failed");
       return json({ success: true });
     }
-    if (pathname.endsWith("/sign-in/email"))
+    if (pathname.endsWith("/sign-in/email-otp"))
       return json({ redirect: false, token: "token", user: { id: "user-a" } });
     if (!pathname.endsWith("/get-session"))
       throw new Error(`unexpected ${url}`);
@@ -175,7 +175,11 @@ it("keeps the account through a session check that fails on the network", async 
   server = { kind: "offline" };
   await checkSession();
 
-  expect(hook.result.current).toEqual({ kind: "signedIn", userId: "user-a" });
+  expect(hook.result.current).toEqual({
+    kind: "signedIn",
+    userId: "user-a",
+    needsName: false,
+  });
   expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
 });
 
@@ -193,7 +197,11 @@ it.each([
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     hook.rerender();
 
-    expect(hook.result.current).toEqual({ kind: "signedIn", userId: "user-a" });
+    expect(hook.result.current).toEqual({
+      kind: "signedIn",
+      userId: "user-a",
+      needsName: false,
+    });
     expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
   },
 );
@@ -221,9 +229,9 @@ it("signs in on an API host whose name contains get-session", async () => {
   vi.resetModules();
   const { authClient } = await import("../src/lib/auth-client");
 
-  const { data, error } = await authClient.signIn.email({
+  const { data, error } = await authClient.signIn.emailOtp({
     email: "user-a@example.com",
-    password: "password",
+    otp: "123456",
   });
 
   expect(error).toBeNull();
@@ -239,7 +247,11 @@ it("stays signed in on an offline launch after a malformed get-session reply", a
   server = { kind: "offline" };
   const { hook } = await freshLaunch();
 
-  expect(hook.result.current).toEqual({ kind: "signedIn", userId: "user-a" });
+  expect(hook.result.current).toEqual({
+    kind: "signedIn",
+    userId: "user-a",
+    needsName: false,
+  });
   expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
 });
 
@@ -250,7 +262,11 @@ it("keeps the account and stays signed in on an offline launch", async () => {
   server = { kind: "offline" };
   const { hook } = await freshLaunch();
 
-  expect(hook.result.current).toEqual({ kind: "signedIn", userId: "user-a" });
+  expect(hook.result.current).toEqual({
+    kind: "signedIn",
+    userId: "user-a",
+    needsName: false,
+  });
   expect(appSecureStoreEntries()).toMatchObject(accountData("user-a"));
 });
 
@@ -309,4 +325,25 @@ it("forgets the account its session ended for when another account signs in", as
       "kavtsya.theme_preference": "dark",
     }),
   );
+});
+
+it("requires a name even on relaunch until the session has a saved name", async () => {
+  const data = sessionOf("user-a");
+  data.user.name = "  ";
+  server = {
+    kind: "raw",
+    body: JSON.stringify(data),
+    contentType: "application/json",
+  };
+  const { hook, checkSession } = await freshLaunch();
+  expect(hook.result.current).toMatchObject({
+    kind: "signedIn",
+    needsName: true,
+  });
+  server = { kind: "session", userId: "user-a" };
+  await checkSession();
+  expect(hook.result.current).toMatchObject({
+    kind: "signedIn",
+    needsName: false,
+  });
 });

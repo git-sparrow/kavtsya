@@ -1,108 +1,96 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "./support/render-hook";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/**
- * The sign-in form submits from two places: the button and Return on the
- * password field (#441). Both go through `submit`, so these tests pin what
- * either path does, including that a second submit while one is in flight
- * sends nothing.
- */
-
-const signIn = vi.fn();
-const signUp = vi.fn();
-
+const send = vi.fn();
+const verify = vi.fn();
+const updateUser = vi.fn();
 vi.mock("@/lib/auth-client", () => ({
-  authClient: { signIn: { email: signIn }, signUp: { email: signUp } },
+  authClient: {
+    emailOtp: { sendVerificationOtp: send },
+    signIn: { emailOtp: verify },
+    updateUser,
+  },
 }));
-
-const { useSignInForm } =
+const { useSignInForm, useNameForm } =
   await import("../src/features/account/use-sign-in-form");
-
-function fill(
-  form: ReturnType<typeof useSignInForm>,
-  fields: { name?: string; email: string; password: string },
-) {
-  act(() => {
-    if (fields.name !== undefined) form.setName(fields.name);
-    form.setEmail(fields.email);
-    form.setPassword(fields.password);
-  });
-}
-
+const email = "olia@example.com";
 beforeEach(() => {
+  vi.useFakeTimers();
+  send.mockResolvedValue({ error: null });
+  verify.mockResolvedValue({ error: null });
+  updateUser.mockResolvedValue({ error: null });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
-afterEach(() => {
-  cleanup();
+async function begin() {
+  const { result } = renderHook(useSignInForm);
+  act(() => result.current.setEmail(" " + email + " "));
+  await act(async () => {
+    await Promise.all([result.current.send(), result.current.send()]);
+  });
+  return result;
+}
+
+it("sends once and submits the sixth digit automatically", async () => {
+  const result = await begin();
+  expect(send).toHaveBeenCalledExactlyOnceWith({ email, type: "sign-in" });
+  expect(result.current.state).toEqual({ step: "code", email });
+  await act(() => result.current.enterCode("01a234"));
+  expect(verify).not.toHaveBeenCalled();
+  await act(() => result.current.enterCode("012345"));
+  expect(verify).toHaveBeenCalledExactlyOnceWith({ email, otp: "012345" });
+  expect(result.current.verified).toBe(true);
 });
 
-describe("useSignInForm", () => {
-  it("signs in with the typed email and password", async () => {
-    signIn.mockResolvedValue({ error: null });
-    const { result } = renderHook(() => useSignInForm());
-    fill(result.current, { email: "olia@example.com", password: "secret12" });
-
-    await act(() => result.current.submit());
-
-    expect(signIn).toHaveBeenCalledWith({
-      email: "olia@example.com",
-      password: "secret12",
-    });
-    expect(result.current.error).toBeNull();
-    expect(result.current.busy).toBe(false);
+it("counts down before resending and lets the Customer correct the address", async () => {
+  const result = await begin();
+  act(() => vi.advanceTimersByTime(29000));
+  expect(result.current.seconds).toBe(1);
+  await act(async () => {
+    await result.current.send();
   });
-
-  it("shows the server's refusal", async () => {
-    signIn.mockResolvedValue({ error: { message: "Невірний пароль" } });
-    const { result } = renderHook(() => useSignInForm());
-    fill(result.current, { email: "olia@example.com", password: "wrong" });
-
-    await act(() => result.current.submit());
-
-    expect(result.current.error).toBe("Невірний пароль");
+  expect(send).toHaveBeenCalledTimes(1);
+  act(() => vi.advanceTimersByTime(1000));
+  await act(async () => {
+    await result.current.send();
   });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(result.current.seconds).toBe(30);
+  act(() => result.current.changeEmail());
+  expect(result.current.state.step).toBe("email");
+});
 
-  it("sends one request when submitted again while the first is in flight", async () => {
-    let finish!: (value: { error: null }) => void;
-    signIn.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-    const { result } = renderHook(() => useSignInForm());
-    fill(result.current, { email: "olia@example.com", password: "secret12" });
+it.each([
+  ["INVALID_OTP", "не підходить"],
+  ["OTP_EXPIRED", "минув"],
+  ["TOO_MANY_ATTEMPTS", "Забагато"],
+])("explains %s and clears the field", async (code, copy) => {
+  const result = await begin();
+  verify.mockResolvedValueOnce({ error: { code, status: 400 } });
+  await act(() => result.current.enterCode("123456"));
+  expect(result.current.error).toContain(copy);
+  expect(result.current.code).toBe("");
+});
 
-    let first!: Promise<void>;
-    await act(async () => {
-      first = result.current.submit();
-      // Return pressed twice in one frame: no re-render in between.
-      void result.current.submit();
-    });
-    expect(result.current.busy).toBe(true);
+it("keeps the address editable when offline", async () => {
+  send.mockRejectedValueOnce(new Error());
+  const result = await begin();
+  expect(result.current.state.step).toBe("email");
+  expect(result.current.error).toContain("інтернет");
+  expect(result.current.busy).toBeNull();
+});
 
-    await act(async () => {
-      finish({ error: null });
-      await first;
-    });
-
-    expect(signIn).toHaveBeenCalledTimes(1);
-    expect(result.current.busy).toBe(false);
+it("saves a trimmed, nonempty name", async () => {
+  const { result } = renderHook(useNameForm);
+  act(() => result.current.save());
+  expect(updateUser).not.toHaveBeenCalled();
+  act(() => result.current.setName(" Оля "));
+  await act(async () => {
+    await result.current.save();
   });
-
-  it("signs up with the name in sign-up mode", async () => {
-    signUp.mockResolvedValue({ error: null });
-    const { result } = renderHook(() => useSignInForm());
-    act(() => result.current.toggleMode());
-    fill(result.current, {
-      name: "Оля",
-      email: "olia@example.com",
-      password: "secret12",
-    });
-
-    await act(() => result.current.submit());
-
-    expect(signUp).toHaveBeenCalledWith({
-      name: "Оля",
-      email: "olia@example.com",
-      password: "secret12",
-    });
-    expect(signIn).not.toHaveBeenCalled();
-  });
+  expect(updateUser).toHaveBeenCalledExactlyOnceWith({ name: "Оля" });
 });

@@ -7,7 +7,7 @@ import {
   pruneExpiredSessions,
   SESSION_RETENTION_DAYS,
 } from "../src/session-retention";
-import { cookieFrom, makeApp, registerCafe, signUp } from "./helpers/app";
+import { signIn, makeApp, registerCafe, signUp } from "./helpers/app";
 import { setupTestAuth, setupTestDb } from "./helpers/testDb";
 
 /**
@@ -44,16 +44,6 @@ function app() {
   return makeApp({ db, auth });
 }
 
-async function signIn(): Promise<string> {
-  const res = await app().request("/api/auth/sign-in/email", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email: EMAIL, password: "hunter2-very-secret" }),
-  });
-  expect(res.status).toBe(200);
-  return cookieFrom(res);
-}
-
 /** The most recently created session — each sign-in adds one. */
 async function newestSessionId(): Promise<string> {
   const [row] = await db<{ id: string }[]>`
@@ -84,9 +74,9 @@ test("a session just inside the retention window survives; one just outside is d
   const now = new Date();
   const live = await signUp(app(), EMAIL);
   const liveId = await newestSessionId();
-  await signIn();
+  await signIn(app(), EMAIL);
   const insideId = await newestSessionId();
-  await signIn();
+  await signIn(app(), EMAIL);
   const outsideId = await newestSessionId();
   await expireAt(insideId, justInsideWindow(now));
   await expireAt(outsideId, justOutsideWindow(now));
@@ -143,5 +133,5 @@ test("pruning a Customer's old sessions leaves the account and its ledger intact
   `;
   expect(counts).toEqual({ users: 1, purchases: 1 });
   // The Customer simply signs in again — nothing about the account was lost.
-  await signIn();
+  await signIn(app(), EMAIL);
 });
