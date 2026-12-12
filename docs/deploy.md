@@ -91,9 +91,20 @@ invalidates QR codes for at most one TTL.
 
 ### Email sign-in
 
-Set `NODE_ENV=production` on the API. Production startup is blocked until a
-real mail sender is wired into `apps/api/src/index.ts` (ADR 0021). Outside
-production the API prints sign-in codes to its console.
+Set `NODE_ENV=production` on the API and configure both sender variables
+on Railway's `api` service:
+
+- `RESEND_API_KEY` is the Resend API key. Add it in the Variables tab and
+  choose **Seal** from its menu ([Railway Variables](https://docs.railway.com/variables#sealing-a-variable),
+  checked 2026-12-12).
+- `SIGN_IN_EMAIL_FROM` is the sender line on a domain verified in Resend,
+  for example `Кавця <login@auth.kavtsya.com>` (Resend docs, checked 2026-12-12).
+
+Production requires both variables. Outside production, leaving both unset
+makes the API print sign-in codes to its console. The IaC file uses
+`preserve()` for both values so they stay on Railway
+([Railway IaC](https://docs.railway.com/infrastructure-as-code#import-an-existing-project),
+checked 2026-12-12).
 
 For App Review, set both `REVIEW_SIGN_IN_EMAIL` and `REVIEW_SIGN_IN_CODE`
 or leave both unset. Use a dedicated account and keep its six-digit code

@@ -10,6 +10,8 @@ const envSchema = z.object({
   REVIEW_SIGN_IN_EMAIL: z.email().optional(),
   REVIEW_SIGN_IN_CODE: code.optional(),
   DEV_SIGN_IN_CODE: code.optional(),
+  RESEND_API_KEY: z.string().trim().min(1).optional(),
+  SIGN_IN_EMAIL_FROM: z.string().trim().min(1).optional(),
   DATABASE_URL: z.string().url(),
   PORT: z.coerce.number().int().positive().default(3000),
   // Better Auth signs sessions with this; must be high-entropy (≥32 chars).
@@ -71,6 +73,10 @@ function parseEnv<S extends z.ZodTypeAny>(
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   return parseEnv(
     envSchema
+      .refine(
+        (env) => !!env.RESEND_API_KEY === !!env.SIGN_IN_EMAIL_FROM,
+        "Set RESEND_API_KEY and SIGN_IN_EMAIL_FROM together",
+      )
       .refine(
         (env) => !!env.REVIEW_SIGN_IN_EMAIL === !!env.REVIEW_SIGN_IN_CODE,
         "Set REVIEW_SIGN_IN_EMAIL and REVIEW_SIGN_IN_CODE together",

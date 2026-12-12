@@ -63,7 +63,9 @@ export function createAuth({
   if (production && devCode !== undefined)
     throw new Error("DEV_SIGN_IN_CODE is forbidden in production");
   if (!sendSignInCode)
-    throw new Error("Configure a sign-in code sender before starting the API");
+    throw new Error(
+      "Configure a sign-in code sender with RESEND_API_KEY and SIGN_IN_EMAIL_FROM",
+    );
   const send = "/email-otp/send-verification-otp";
   const verify = "/sign-in/email-otp";
   const reviewEmail = review?.email.toLowerCase();
@@ -95,7 +97,10 @@ export function createAuth({
         return { context: { attemptId } };
       }),
       after: createAuthMiddleware(async (ctx) => {
-        if (ctx.path !== verify || !("attemptId" in ctx)) return;
+        if (!("attemptId" in ctx)) return;
+        const deliveryFailed =
+          ctx.path === send && "signInDeliveryFailed" in ctx.context;
+        if (!deliveryFailed && ctx.path !== verify) return;
         const result = ctx.context.returned;
         if (
           isAPIError(result) &&
@@ -106,6 +111,7 @@ export function createAuth({
         await database.query("delete from sign_in_attempts where id = $1", [
           ctx.attemptId,
         ]);
+        if (deliveryFailed) throw new APIError("BAD_GATEWAY");
       }),
     },
     plugins: [
@@ -124,9 +130,16 @@ export function createAuth({
           } while (code === review.code);
           return code;
         },
-        async sendVerificationOTP({ email, otp, type }) {
-          if (type === "sign-in" && email !== reviewEmail)
+        async sendVerificationOTP({ email, otp, type }, ctx) {
+          if (type !== "sign-in" || email === reviewEmail) return;
+          try {
             await sendSignInCode({ email, code: otp });
+          } catch (error) {
+            // Better Auth 1.7.29 logs and swallows sender rejections. Pass the
+            // failure to the after hook on this request's context.
+            if (ctx) Object.assign(ctx.context, { signInDeliveryFailed: true });
+            throw error;
+          }
         },
       }),
     ],

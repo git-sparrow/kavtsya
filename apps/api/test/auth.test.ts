@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { createAuth, type Auth } from "../src/auth";
 import type { Database } from "../src/db";
 import { loadEnv } from "../src/env";
@@ -152,6 +152,18 @@ function ageSends() {
   return db`update sign_in_attempts set attempted_at = attempted_at - interval '31 seconds' where kind = 'send'`;
 }
 
+test("a delivery failure returns an error and allows an immediate retry", async () => {
+  const sendSignInCode = vi
+    .fn(async () => {})
+    .mockRejectedValueOnce(new Error("Email delivery failed"));
+  const instance = createAuth({ ...options(), sendSignInCode });
+
+  expect((await send(email, instance)).status).toBe(502);
+  expect((await send(email, instance)).status).toBe(200);
+  expect((await send(email, instance)).status).toBe(429);
+  expect(sendSignInCode).toHaveBeenCalledTimes(2);
+});
+
 test("concurrent sends share a cooldown across auth instances, IPs and address case", async () => {
   const other = createAuth({ ...options(), sendSignInCode: async () => {} });
   const responses = await Promise.all([
@@ -236,7 +248,7 @@ test("each production OTP path permits twenty requests per IP per minute", async
 
 test("production needs a sender and rejects the development override", () => {
   expect(() => createAuth({ ...options(), sendSignInCode: undefined })).toThrow(
-    /sender/,
+    /RESEND_API_KEY/,
   );
   expect(() =>
     createAuth({
@@ -260,6 +272,15 @@ test.each([
   { NODE_ENV: "production", DEV_SIGN_IN_CODE: "123456" },
 ])("refuses invalid code configuration %#", (config) => {
   expect(() => loadEnv({ ...env, ...config })).toThrow(/Invalid environment/);
+});
+
+test.each([
+  { RESEND_API_KEY: "resend-test-key" },
+  { SIGN_IN_EMAIL_FROM: "Кавця <login@example.com>" },
+])("refuses incomplete sender configuration %#", (config) => {
+  expect(() => loadEnv({ ...env, ...config })).toThrow(
+    /Set RESEND_API_KEY and SIGN_IN_EMAIL_FROM together/,
+  );
 });
 
 test.each([
