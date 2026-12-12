@@ -69,15 +69,20 @@ export const outbox = new Map<string, string>();
 /**
  * Build a Better Auth instance bound to the test Postgres (via its own pg Pool,
  * since Better Auth has no postgres.js adapter). Caller owns the pool and must
- * `end()` it. A fixed test secret keeps sessions stable without touching env.
+ * `end()` it. Fixture suites sign the same accounts in repeatedly without waiting.
+ * The auth suite passes the real send limits.
  */
-export function setupTestAuth(): { auth: Auth; pool: Pool } {
+export function setupTestAuth(sendLimits = { seconds: 0, hourly: 10000 }): {
+  auth: Auth;
+  pool: Pool;
+} {
   const pool = new Pool({ connectionString: TEST_DATABASE_URL });
   const auth = createAuth({
     database: pool,
     secret: "test-secret-at-least-32-characters-long",
     baseURL: "http://localhost:3000",
     production: false,
+    sendLimits,
     sendSignInCode: async ({ email, code }) => {
       outbox.set(email, code);
     },

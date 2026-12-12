@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { AccessibilityInfo } from "react-native";
+import { useEffect, useRef } from "react";
+import { AccessibilityInfo, type TextInput } from "react-native";
 
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
@@ -9,6 +9,7 @@ import { TextField } from "@/components/text-field";
 import { useSignedInAccountId } from "@/features/account/signed-in-account";
 import {
   useNameForm,
+  useSessionRecovery,
   useSignInForm,
 } from "@/features/account/use-sign-in-form";
 
@@ -45,15 +46,40 @@ function NameStep() {
         testID="sign-in.submit"
         title="Зберегти ім’я"
         onPress={form.save}
-        busy={!!form.busy}
+        busy={form.busy === "save"}
+        disabled={!!form.busy}
+      />
+      <Button
+        testID="sign-in.sign-out"
+        title="Вийти"
+        variant="quiet"
+        onPress={form.leave}
+        busy={form.busy === "signOut"}
+        disabled={!!form.busy}
+      />
+    </Card>
+  );
+}
+
+function WaitingForSession() {
+  const { canRetry, retry } = useSessionRecovery();
+  if (!canRetry) return <Feedback text="Готово! Відкриваємо Кавцю…" />;
+  return (
+    <Card>
+      <Feedback text="Код підтверджено. Перевір з’єднання й спробуй ще раз." />
+      <Button
+        testID="sign-in.retry"
+        title="Спробувати ще раз"
+        onPress={retry}
       />
     </Card>
   );
 }
 
 function EmailSignIn() {
-  const form = useSignInForm();
-  if (form.verified) return <Feedback text="Готово! Відкриваємо Кавцю…" />;
+  const codeInput = useRef<TextInput>(null);
+  const form = useSignInForm(codeInput);
+  if (form.verified) return <WaitingForSession />;
   return (
     <Card>
       {form.state.step === "email" ? (
@@ -86,6 +112,7 @@ function EmailSignIn() {
             text={`Надіслали 6 цифр на ${form.state.email}. Код діє 5 хвилин.`}
           />
           <TextField
+            ref={codeInput}
             testID="sign-in.code"
             accessibilityLabel="Код із листа, 6 цифр"
             placeholder="Код із листа"

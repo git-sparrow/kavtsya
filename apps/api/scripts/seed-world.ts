@@ -285,7 +285,7 @@ async function seedHistory(
 export async function wipeAll(db: Database): Promise<void> {
   await db.unsafe(`
     truncate table
-      account, session, verification,
+      account, session, verification, sign_in_attempts,
       purchases, redemptions, fortunes,
       cafe_memberships, cafe_barista_roster, cafe_scanner_grants,
       campaigns, push_tickets, push_tokens,

@@ -2,7 +2,7 @@ import { useFonts } from "expo-font";
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { RenderErrorFallback } from "@/components/render-error-fallback";
@@ -66,7 +66,12 @@ function RootShell() {
   // A font failure shouldn't wedge launch — fall through to system fonts.
   const [fontsLoaded, fontError] = useFonts(fontAssets);
 
-  const ready = session.kind !== "pending" && (fontsLoaded || !!fontError);
+  // A refetch with no cached session goes pending again. Keep the sign-in
+  // screen mounted so it can offer recovery if that request stalls.
+  const [launched, setLaunched] = useState(false);
+  const ready =
+    launched || (session.kind !== "pending" && (fontsLoaded || !!fontError));
+  if (ready && !launched) setLaunched(true);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();

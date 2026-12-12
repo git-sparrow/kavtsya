@@ -1,13 +1,19 @@
 import { SIGN_IN_RESEND_SECONDS } from "@kavtsya/shared";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
 
+import { signOut } from "./sign-out";
+
 type Step = { step: "email" } | { step: "code"; email: string };
-type Action = "send" | "verify" | "save";
+type Action = "send" | "verify" | "save" | "signOut";
 type Failure = { status: number; code?: string | undefined };
 
 function message(action: Action, error: Failure) {
+  if (error.code === "SIGN_IN_ADDRESS_LOCKED")
+    return "Забагато невдалих спроб для цієї адреси. Спробуй пізніше.";
+  if (error.code === "SIGN_IN_HOURLY_LIMIT")
+    return "На цю адресу вже надіслали 5 кодів за годину. Спробуй пізніше.";
   if (error.status === 429 || error.code === "TOO_MANY_ATTEMPTS")
     return "Забагато спроб. Зачекай хвилину й надішли запит на новий код.";
   if (error.code === "OTP_EXPIRED")
@@ -45,13 +51,17 @@ function useSubmission() {
   return { error, setError, busy, run };
 }
 
-export function useSignInForm() {
+export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
   const [state, setState] = useState<Step>({ step: "email" });
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [seconds, setSeconds] = useState(0);
   const [verified, setVerified] = useState(false);
   const { error, setError, busy, run } = useSubmission();
+
+  useEffect(() => {
+    if (error && !busy && state.step === "code") codeInput.current?.focus();
+  }, [busy, codeInput, error, state]);
 
   useEffect(() => {
     if (state.step !== "code") return;
@@ -125,5 +135,27 @@ export function useNameForm() {
     if (!name.trim()) return setError("Введи своє ім’я.");
     return run("save", () => authClient.updateUser({ name: name.trim() }));
   }
-  return { name, setName, error, busy, save };
+  function leave() {
+    return run("signOut", async () => {
+      await signOut();
+      return { error: null };
+    });
+  }
+  return { name, setName, error, busy, save, leave };
+}
+
+export function useSessionRecovery() {
+  const { refetch } = authClient.useSession();
+  const [canRetry, setCanRetry] = useState(false);
+  useEffect(() => {
+    if (canRetry) return;
+    const timer = setTimeout(() => setCanRetry(true), 5000);
+    return () => clearTimeout(timer);
+  }, [canRetry]);
+
+  function retry() {
+    setCanRetry(false);
+    return refetch();
+  }
+  return { canRetry, retry };
 }

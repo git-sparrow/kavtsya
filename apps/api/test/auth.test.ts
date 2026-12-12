@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { createAuth, type Auth } from "../src/auth";
 import type { Database } from "../src/db";
 import { loadEnv } from "../src/env";
+import { defaultSendLimits } from "../src/sign-in-limits";
 import { cookieFrom, makeApp, requestCode } from "./helpers/app";
 import { setupTestAuth, setupTestDb } from "./helpers/testDb";
 
@@ -15,14 +16,14 @@ const loginPath = "/api/auth/sign-in/email-otp";
 
 beforeAll(async () => {
   db = await setupTestDb();
-  ({ auth, pool } = setupTestAuth());
+  ({ auth, pool } = setupTestAuth(defaultSendLimits));
 });
 afterAll(async () => {
   await pool?.end();
   await db?.end();
 });
 beforeEach(async () => {
-  await db`truncate "user", "session", "account", "verification" cascade`;
+  await db`truncate sign_in_attempts, "user", "session", "account", "verification" cascade`;
 });
 
 function post(
@@ -70,6 +71,7 @@ test("first sign-in creates a verified account, update-user names it, and a fres
       )
     ).status,
   ).toBe(200);
+  await ageSends();
   const second = await login(await code());
   expect(second.status).toBe(200);
   expect(await second.json()).toMatchObject({
@@ -131,6 +133,7 @@ test("only the review address gets the fixed code and skips delivery", async () 
         .status,
     ).toBe(200);
   }
+  expect((await send(review.email, instance)).status).toBe(429);
   expect(messages).toEqual([{ email, code: expect.stringMatching(/^\d{6}$/) }]);
   expect(
     (await post(loginPath, { email, otp: review.code }, instance)).status,
@@ -141,15 +144,94 @@ test("only the review address gets the fixed code and skips delivery", async () 
   ).toBe(200);
 });
 
-test("production throttles by normalized address across IPs and by IP across addresses", async () => {
+function send(address = email, instance = auth, ip?: string) {
+  return post(sendPath, { email: address, type: "sign-in" }, instance, ip);
+}
+
+function ageSends() {
+  return db`update sign_in_attempts set attempted_at = attempted_at - interval '31 seconds' where kind = 'send'`;
+}
+
+test("concurrent sends share a cooldown across auth instances, IPs and address case", async () => {
+  const other = createAuth({ ...options(), sendSignInCode: async () => {} });
+  const responses = await Promise.all([
+    send(),
+    send(email.toUpperCase(), other, "203.0.113.8"),
+  ]);
+  expect(responses.map((r) => r.status).sort()).toEqual([200, 429]);
+  await ageSends();
+  expect((await send()).status).toBe(200);
+});
+
+test("five sends per rolling hour, with the last code still usable", async () => {
+  let otp = "";
+  for (let i = 0; i < 5; i++) {
+    otp = await code();
+    await ageSends();
+  }
+  const blocked = await send(email.toUpperCase());
+  expect(blocked.status).toBe(429);
+  expect(await blocked.json()).toMatchObject({ code: "SIGN_IN_HOURLY_LIMIT" });
+  expect((await login(otp)).status).toBe(200);
+  await db`update sign_in_attempts set attempted_at = now() - interval '1 hour' where id = (select min(id) from sign_in_attempts)`;
+  expect((await send()).status).toBe(200);
+});
+
+test("ten failed guesses lock both paths until the oldest failure expires", async () => {
+  expect((await login(await code())).status).toBe(200);
+  for (let i = 0; i < 9; i++) {
+    expect((await login("000000")).status).toBe(400);
+  }
+  await ageSends();
+  const otp = await code();
+  const wrong = otp === "000000" ? "111111" : "000000";
+  expect(
+    (
+      await post(
+        loginPath,
+        { email: email.toUpperCase(), otp: wrong },
+        auth,
+        "203.0.113.9",
+      )
+    ).status,
+  ).toBe(400);
+  await ageSends();
+  for (const response of [await send(), await login(otp)]) {
+    expect(response.status).toBe(429);
+    expect(await response.json()).toMatchObject({
+      code: "SIGN_IN_ADDRESS_LOCKED",
+    });
+  }
+  expect((await send("other@example.com")).status).toBe(200);
+  await db`update sign_in_attempts set attempted_at = now() - interval '24 hours'
+    where id = (select min(id) from sign_in_attempts where kind = 'guess')`;
+  expect((await login(otp)).status).toBe(200);
+  expect((await send()).status).toBe(200);
+});
+
+test("concurrent guesses share the remaining budget after an exhausted code", async () => {
+  const otp = await code();
+  const wrong = otp === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 3; i++) expect((await login(wrong)).status).toBe(400);
+  expect((await login(otp)).status).toBe(403);
+  const replies = await Promise.all(
+    Array.from({ length: 8 }, () => login(wrong)),
+  );
+  expect(replies.filter((r) => r.status === 400)).toHaveLength(6);
+  expect(replies.filter((r) => r.status === 429)).toHaveLength(2);
+});
+
+test("each production OTP path permits twenty requests per IP per minute", async () => {
   const instance = createAuth({ ...options(), sendSignInCode: async () => {} });
-  const send = (address: string, ip?: string) =>
-    post(sendPath, { email: address, type: "sign-in" }, instance, ip);
-  expect((await send(email)).status).toBe(200);
-  expect((await send(email.toUpperCase(), "203.0.113.8")).status).toBe(429);
-  expect((await send("two@example.com")).status).toBe(200);
-  expect((await send("three@example.com")).status).toBe(200);
-  expect((await send("four@example.com")).status).toBe(429);
+  for (let i = 0; i <= 20; i++) {
+    const address = `guest${i}@example.com`;
+    const ip = "203.0.113.42";
+    expect((await send(address, instance, ip)).status).toBe(i < 20 ? 200 : 429);
+    expect(
+      (await post(loginPath, { email: address, otp: "wrong" }, instance, ip))
+        .status,
+    ).toBe(i < 20 ? 400 : 429);
+  }
 });
 
 test("production needs a sender and rejects the development override", () => {
@@ -215,6 +297,7 @@ test("the development override preserves leading zeroes and covers every address
         .status,
     ).toBe(200);
   }
+  expect((await send(email, instance)).status).toBe(429);
   expect(messages).toEqual(["012345", "012345"]);
 });
 

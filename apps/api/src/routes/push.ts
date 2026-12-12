@@ -63,7 +63,7 @@ export function registerPushRoutes(
  * another account registers on the device. The maintainer accepted both
  * residuals on 2026-10-20 (PR #350).
  *
- * Registered before the `/api/auth/*` handler, which it wraps.
+ * This route owns sign-out and delegates session termination to Better Auth.
  */
 export function registerSignOutRelease(
   app: Hono<AppEnv>,

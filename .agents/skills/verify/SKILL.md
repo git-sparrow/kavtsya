@@ -37,9 +37,10 @@ agent must not reset that database or run its suite concurrently.
 
 ```sh
 pnpm db:up             # local Postgres (docker compose); needs Docker running: open -a Docker
+pnpm migrate           # apply schema changes before seeding
 pnpm db:seed-demo      # idempotent demo world (additive; safe to re-run mid-demo)
 # pnpm db:seed-demo-fresh   # wipe data tables then reseed — clears accreted junk
-pnpm dev:api           # API on :3000 (PORT=3001 for another) — runs migrations first (predev)
+DEV_SIGN_IN_CODE=123456 pnpm dev:api # API on :3000 (PORT=3001 for another) — runs migrations first (predev)
 pnpm dev:mobile        # Metro on :8081 (--port 8082 for another; only needed for mobile surfaces)
 pnpm dev:stop          # when done: stops the servers this checkout started, and only those
 ```
@@ -49,17 +50,22 @@ or the [full seed roster](../../../apps/api/scripts/seed-world.ts).
 
 ## 3. API surface (curl on :3000)
 
-Better Auth owns `/api/auth/*`. Sign in, capture the cookie, hit the endpoint:
+With the local API started as above, request a code and exchange it for a
+session cookie. A new address creates an account on successful verification.
 
 ```sh
-curl -si http://localhost:3000/api/auth/sign-in/email \
+curl -fsS -o /dev/null http://localhost:3000/api/auth/email-otp/send-verification-otp \
   -H 'content-type: application/json' \
-  -d '{"email":"demo.customer@kavtsya.test","password":"demo-password-1"}' \
+  -d '{"email":"demo.customer@kavtsya.test","type":"sign-in"}' &&
+curl -si http://localhost:3000/api/auth/sign-in/email-otp \
+  -H 'content-type: application/json' \
+  -d '{"email":"demo.customer@kavtsya.test","otp":"123456"}' \
   | grep -i '^set-cookie'
 # then: curl -s http://localhost:3000/api/me/balances -H "cookie: <that cookie>"
 ```
 
-(`/api/auth/sign-up/email` for a throwaway account — same shape, plus `name`.)
+Reuse the cookie across checks. Even with `DEV_SIGN_IN_CODE`, sends are
+limited to one every 30 seconds and five per rolling hour per address.
 
 ## 4. Mobile verification
 

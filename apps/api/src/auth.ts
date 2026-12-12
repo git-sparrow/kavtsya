@@ -1,10 +1,11 @@
 import { randomInt } from "node:crypto";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
 import type { Pool } from "pg";
-import { SIGN_IN_RESEND_SECONDS } from "@kavtsya/shared";
+import { z } from "zod";
+import { defaultSendLimits, reserveAttempt } from "./sign-in-limits";
 
 /**
  * Better Auth instance type. Derived from `createAuth` (not `betterAuth`
@@ -29,6 +30,7 @@ export interface AuthOptions {
   sendSignInCode: SignInCodeSender | undefined;
   review?: { email: string; code: string };
   devCode?: string;
+  sendLimits?: typeof defaultSendLimits;
   /**
    * A node-postgres Pool. Better Auth owns its auth tables (user, session,
    * account, verification) through this connection; the rest of the app keeps
@@ -56,33 +58,54 @@ export function createAuth({
   sendSignInCode,
   review,
   devCode,
+  sendLimits,
 }: AuthOptions) {
   if (production && devCode !== undefined)
     throw new Error("DEV_SIGN_IN_CODE is forbidden in production");
   if (!sendSignInCode)
     throw new Error("Configure a sign-in code sender before starting the API");
-  const coolingDown = new Set<string>();
+  const send = "/email-otp/send-verification-otp";
+  const verify = "/sign-in/email-otp";
   const reviewEmail = review?.email.toLowerCase();
   return betterAuth({
     database,
     secret,
     baseURL,
     basePath: "/api/auth",
-    rateLimit: { enabled: production },
+    rateLimit: {
+      enabled: production,
+      customRules: {
+        [send]: { window: 60, max: 20 },
+        [verify]: { window: 60, max: 20 },
+      },
+    },
     hooks: {
       before: createAuthMiddleware(async ({ path, body }) => {
-        if (path !== "/email-otp/send-verification-otp") return;
-        if (body?.type !== "sign-in" || typeof body.email !== "string")
+        if (path !== send && path !== verify) return;
+        if (path === send && body?.type !== "sign-in")
           throw new APIError("BAD_REQUEST");
-        // Limit before issuance so a throttled resend leaves the previous code usable.
-        if (!production) return;
-        const email = body.email.toLowerCase();
-        if (coolingDown.has(email)) throw new APIError("TOO_MANY_REQUESTS");
-        coolingDown.add(email);
-        setTimeout(
-          () => coolingDown.delete(email),
-          SIGN_IN_RESEND_SECONDS * 1000,
-        ).unref();
+        const email = z.email().max(254).safeParse(body?.email);
+        if (!email.success) throw new APIError("BAD_REQUEST");
+        const attemptId = await reserveAttempt(
+          database,
+          email.data.toLowerCase(),
+          path === send ? "send" : "guess",
+          sendLimits,
+        );
+        return { context: { attemptId } };
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== verify || !("attemptId" in ctx)) return;
+        const result = ctx.context.returned;
+        if (
+          isAPIError(result) &&
+          (result.body?.code === "INVALID_OTP" ||
+            result.body?.code === "TOO_MANY_ATTEMPTS")
+        )
+          return;
+        await database.query("delete from sign_in_attempts where id = $1", [
+          ctx.attemptId,
+        ]);
       }),
     },
     plugins: [
