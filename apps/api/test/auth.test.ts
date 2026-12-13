@@ -343,31 +343,31 @@ const appleEnv = {
 };
 const googleEnv = { GOOGLE_WEB_CLIENT_ID: "web", GOOGLE_IOS_CLIENT_ID: "ios" };
 
-test.each(["development", "test", "production"])(
-  "rejects partial social credentials in %s",
-  (NODE_ENV) => {
-    for (const credentials of [appleEnv, googleEnv]) {
-      const entries = Object.entries(credentials);
-      for (let mask = 1; mask < 2 ** entries.length - 1; mask++) {
-        const partial = Object.fromEntries(
-          entries.filter((_, index) => mask & (1 << index)),
-        );
-        expect(() => loadEnv({ ...env, NODE_ENV, ...partial })).toThrow(
-          /together/,
-        );
-      }
-    }
-  },
-);
+test.each([
+  { APPLE_TEAM_ID: "team" },
+  { APPLE_KEY_ID: "key" },
+  { APPLE_PRIVATE_KEY: "pem" },
+  { APPLE_TEAM_ID: "team", APPLE_KEY_ID: "key" },
+  { APPLE_TEAM_ID: "team", APPLE_PRIVATE_KEY: "pem" },
+  { APPLE_KEY_ID: "key", APPLE_PRIVATE_KEY: "pem" },
+  { GOOGLE_WEB_CLIENT_ID: "web" },
+  { GOOGLE_IOS_CLIENT_ID: "ios" },
+])("rejects partial social credentials %j", (partial) => {
+  for (const NODE_ENV of ["development", "test", "production"]) {
+    expect(() => loadEnv({ ...env, NODE_ENV, ...partial })).toThrow(/together/);
+  }
+});
 
 test("only production requires Apple alongside Google and accepts escaped PEM lines", () => {
-  expect(loadEnv({ ...env, ...googleEnv })).toMatchObject(googleEnv);
+  expect(loadEnv({ ...env, ...googleEnv })).toMatchObject({
+    google: { webClientId: "web", iosClientId: "ios" },
+  });
   expect(() =>
     loadEnv({ ...env, ...googleEnv, NODE_ENV: "production" }),
   ).toThrow(/requires Apple/);
   expect(
-    loadEnv({ ...env, ...appleEnv, ...googleEnv, NODE_ENV: "production" })
-      .APPLE_PRIVATE_KEY,
+    loadEnv({ ...env, ...appleEnv, ...googleEnv, NODE_ENV: "production" }).apple
+      ?.privateKey,
   ).toBe("line1\nline2");
 });
 

@@ -9,7 +9,11 @@ const tokenResponse = z.object({
   id_token: z.string(),
 });
 
-export function createAppleClient({
+export type AppleClient = Awaited<ReturnType<typeof createAppleClient>>;
+
+export class AppleError extends Error {}
+
+export async function createAppleClient({
   teamId,
   keyId,
   privateKey,
@@ -22,6 +26,8 @@ export function createAppleClient({
   fetch: typeof globalThis.fetch;
   clock: Clock;
 }) {
+  const key = await importPKCS8(privateKey, "ES256");
+
   async function post(
     endpoint: "token" | "revoke",
     fields: Record<string, string>,
@@ -34,7 +40,7 @@ export function createAppleClient({
       .setAudience(issuer)
       .setIssuedAt(now)
       .setExpirationTime(now + 300)
-      .sign(await importPKCS8(privateKey, "ES256"));
+      .sign(key);
     const response = await fetch(`${issuer}/auth/${endpoint}`, {
       method: "POST",
       body: new URLSearchParams({
@@ -46,7 +52,7 @@ export function createAppleClient({
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok)
-      throw new Error(`Apple ${endpoint} HTTP ${response.status}`);
+      throw new AppleError(`Apple ${endpoint} HTTP ${response.status}`);
     return response;
   }
 
@@ -59,7 +65,7 @@ export function createAppleClient({
       const tokens = tokenResponse.parse(await response.json());
       // The code travels separately. Bind Apple's direct response to the verified sign-in.
       if (decodeJwt(tokens.id_token).sub !== subject)
-        throw new Error("Apple subject mismatch");
+        throw new AppleError("Apple subject mismatch");
       return tokens.refresh_token;
     },
     async revoke(token: string) {

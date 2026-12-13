@@ -18,21 +18,10 @@ const db = createDb(env.DATABASE_URL);
 const authPool = new Pool({ connectionString: env.DATABASE_URL });
 const auth = createAuth({
   database: authPool,
-  ...(env.APPLE_TEAM_ID &&
-    env.APPLE_KEY_ID &&
-    env.APPLE_PRIVATE_KEY && {
-      apple: createAppleClient({
-        teamId: env.APPLE_TEAM_ID,
-        keyId: env.APPLE_KEY_ID,
-        privateKey: env.APPLE_PRIVATE_KEY,
-        fetch,
-        clock: systemClock,
-      }),
-    }),
-  ...(env.GOOGLE_WEB_CLIENT_ID &&
-    env.GOOGLE_IOS_CLIENT_ID && {
-      googleClientIds: [env.GOOGLE_WEB_CLIENT_ID, env.GOOGLE_IOS_CLIENT_ID],
-    }),
+  apple: env.apple
+    ? await createAppleClient({ ...env.apple, fetch, clock: systemClock })
+    : undefined,
+  google: env.google,
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
   sendSignInCode:

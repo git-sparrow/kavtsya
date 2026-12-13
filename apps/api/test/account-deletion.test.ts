@@ -381,8 +381,8 @@ test("the tombstone claim is idempotent at the module seam", async () => {
 
   const first = new Date("2026-07-27T10:00:00.000Z");
   const second = new Date("2026-07-28T10:00:00.000Z");
-  await deleteAccount(db, ownerRow!.id, first, auth.revokeAppleToken);
-  await deleteAccount(db, ownerRow!.id, second, auth.revokeAppleToken);
+  await deleteAccount(db, ownerRow!.id, first);
+  await deleteAccount(db, ownerRow!.id, second);
 
   // The second call found nothing to claim, so neither timestamp moved…
   const [user] = await db<{ deleted_at: Date }[]>`

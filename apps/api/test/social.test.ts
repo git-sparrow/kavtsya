@@ -1,3 +1,4 @@
+import { hash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   APPLE_AUTHORIZATION_CODE_HEADER,
@@ -16,13 +17,14 @@ import {
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { APPLE_BUNDLE_ID, createAppleClient } from "../src/apple";
-import { createAuth, type Auth } from "../src/auth";
+import { createAuth, type Auth, type AuthOptions } from "../src/auth";
 import { fixedClock } from "../src/clock";
 import type { Database } from "../src/db";
 import { cookieFrom, makeApp, registerCafe, signIn } from "./helpers/app";
 import { outbox, setupTestDb, TEST_DATABASE_URL } from "./helpers/testDb";
 
 const issuer = "https://appleid.apple.com";
+const appleNonce = hash("sha256", "expected", "hex");
 const email = "customer@example.com";
 const relay = "hidden@privaterelay.appleid.com";
 const codeHeader = { [APPLE_AUTHORIZATION_CODE_HEADER]: "native-code" };
@@ -30,19 +32,34 @@ const signing = await generateKeyPair("RS256");
 const client = await generateKeyPair("ES256", { extractable: true });
 const now = new Date("2026-12-13T00:00:00Z");
 const appleFetch = vi.fn<typeof fetch>();
-const apple = createAppleClient({
+const key = await exportJWK(signing.publicKey);
+const network: typeof fetch = async (input, init) => {
+  const url = input instanceof Request ? input.url : String(input);
+  if (url === issuer + "/auth/token" || url === issuer + "/auth/revoke")
+    return appleFetch(input, init);
+  if (
+    ![
+      issuer + "/auth/keys",
+      "https://www.googleapis.com/oauth2/v3/certs",
+    ].includes(url)
+  )
+    throw new Error("Unexpected fetch");
+  return Response.json({ keys: [{ ...key, kid: "test", alg: "RS256" }] });
+};
+const appleOptions = {
   teamId: "team",
   keyId: "key",
   privateKey: await exportPKCS8(client.privateKey),
   clock: fixedClock(now),
-  fetch: appleFetch,
-});
+  fetch: network,
+};
+const apple = await createAppleClient(appleOptions);
 const pool = new Pool({ connectionString: TEST_DATABASE_URL });
 let db: Database;
 let auth: Auth;
-const googleClientIds: [string, string] = ["web", "ios"];
+const google = { webClientId: "web", iosClientId: "ios" };
 function instance(
-  providers: { apple?: typeof apple; googleClientIds?: [string, string] },
+  providers: Pick<AuthOptions, "apple" | "google">,
   production = false,
 ) {
   return createAuth({
@@ -59,19 +76,8 @@ function instance(
 
 beforeAll(async () => {
   db = await setupTestDb();
-  const key = await exportJWK(signing.publicKey);
-  vi.stubGlobal("fetch", async (input: Parameters<typeof fetch>[0]) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (
-      ![
-        issuer + "/auth/keys",
-        "https://www.googleapis.com/oauth2/v3/certs",
-      ].includes(url)
-    )
-      throw new Error("Unexpected fetch");
-    return Response.json({ keys: [{ ...key, kid: "test", alg: "RS256" }] });
-  });
-  auth = instance({ apple, googleClientIds });
+  vi.stubGlobal("fetch", network);
+  auth = instance({ apple, google });
 });
 afterAll(async () => {
   vi.unstubAllGlobals();
@@ -88,7 +94,7 @@ function sign(provider: "apple" | "google", claims: JWTPayload = {}) {
     sub: "subject",
     email,
     email_verified: provider === "apple" ? "true" : true,
-    nonce: "expected",
+    nonce: provider === "apple" ? appleNonce : "expected",
     iss: provider === "apple" ? issuer : "https://accounts.google.com",
     aud: provider === "apple" ? APPLE_BUNDLE_ID : "web",
     exp: Math.floor(Date.now() / 1000) + 300,
@@ -127,15 +133,45 @@ async function login(
   );
 }
 
-test("Apple stores the native name and returns by subject even after an email change", async () => {
+test("a malformed Apple private key rejects client initialization", async () => {
+  await expect(
+    createAppleClient({ ...appleOptions, privateKey: "bad key" }),
+  ).rejects.toThrow();
+});
+
+test("Apple requires a nonce and Google accepts a token without one", async () => {
+  for (const provider of ["apple", "google"] as const) {
+    const result = await post({
+      provider,
+      idToken: { token: await sign(provider, { nonce: undefined }) },
+    });
+    expect(result.status).toBe(provider === "apple" ? 400 : 200);
+  }
+});
+
+test("Apple requires the raw nonce even when the signed claim is supplied", async () => {
+  const token = await sign("apple");
+  const submit = (nonce: string) =>
+    post({ provider: "apple", idToken: { token, nonce } });
+  expect((await submit(appleNonce)).status).toBe(400);
+  expect((await submit("wrong")).status).toBe(400);
+  expect(await db`select id from "session"`).toHaveLength(0);
+  expect((await submit("expected")).status).toBe(200);
+});
+
+test("Apple audience matches the mobile bundle ID", () => {
   const config = JSON.parse(
     readFileSync(new URL("../../mobile/app.json", import.meta.url), "utf8"),
   );
   expect(APPLE_BUNDLE_ID).toBe(config.expo.ios.bundleIdentifier);
+});
+
+test("Apple stores the native name and returns by subject even after an email change", async () => {
   const first = await post({
     provider: "apple",
     idToken: {
       token: await sign("apple"),
+      nonce: "expected",
       user: { name: { firstName: "Олена", lastName: "Коваль" } },
     },
   });
@@ -187,16 +223,14 @@ test("only a new relay account needs confirmation, before consuming the code", a
   expect(await db`select id from "user"`).toHaveLength(1);
 });
 
-test.each([
-  { aud: "other" },
-  { iss: "https://other.example" },
-  { exp: 1 },
-  { nonce: "wrong" },
-])("Apple rejects invalid claims %j", async (claims) => {
-  expect((await login("apple", claims, codeHeader)).status).toBe(401);
-  expect(await db`select id from "session"`).toHaveLength(0);
-  expect(appleFetch).not.toHaveBeenCalled();
-});
+test.each([{ aud: "other" }, { iss: "https://other.example" }, { exp: 1 }])(
+  "Apple rejects invalid claims %j",
+  async (claims) => {
+    expect((await login("apple", claims, codeHeader)).status).toBe(401);
+    expect(await db`select id from "session"`).toHaveLength(0);
+    expect(appleFetch).not.toHaveBeenCalled();
+  },
+);
 
 test("Expo Go audience is development only", async () => {
   const claims = { aud: "host.exp.Exponent" };
@@ -256,7 +290,7 @@ test("mailbox proof takes over an unverified Google account and revokes prior ac
 });
 
 test("Google cannot finish creating a session after mailbox proof removes its identity", async () => {
-  const target = instance({ googleClientIds });
+  const target = instance({ google });
   expect((await login("google")).status).toBe(200);
   const { internalAdapter } = await target.$context;
   const createSession = internalAdapter.createSession;
@@ -294,7 +328,7 @@ test("public provider discovery matches configuration and disabled providers ret
   ]) {
     const target = instance({
       ...(flags.apple && { apple }),
-      ...(flags.google && { googleClientIds }),
+      ...(flags.google && { google }),
     });
     const res = await makeApp({ db, auth: target }).request(
       "/api/sign-in/providers",
@@ -327,9 +361,19 @@ test("only ID-token sign-in is exposed", async () => {
   }
 });
 
+test("without Apple configured, each skipped revocation logs only a fixed message", async () => {
+  const { revokeAppleTokens } = await instance({}).$context;
+  using log = vi.spyOn(console, "error").mockImplementation(() => {});
+  await revokeAppleTokens(["first-secret", "second-secret"]);
+  const message =
+    "Apple token revocation skipped: Apple sign-in not configured";
+  expect(log.mock.calls).toEqual([[message], [message]]);
+});
+
 test.each([200, 503])(
   "stores ciphertext and revokes after commit even when Apple answers %i",
   async (status) => {
+    using log = vi.spyOn(console, "error").mockImplementation(() => {});
     let committed = false;
     appleFetch
       .mockResolvedValueOnce(
@@ -354,6 +398,13 @@ test.each([200, 503])(
       });
     expect((await remove()).status).toBe(204);
     expect(committed).toBe(true);
+    if (status === 503)
+      expect(log).toHaveBeenCalledWith(
+        expect.stringContaining("Apple revoke HTTP 503"),
+      );
+    expect(JSON.stringify(log.mock.calls)).not.toMatch(
+      /native-code|refresh-secret/,
+    );
     expect((await remove()).status).toBe(401);
     expect(appleFetch).toHaveBeenCalledTimes(2);
     for (const [index, [url, init]] of appleFetch.mock.calls.entries()) {
@@ -385,11 +436,12 @@ test.each([200, 503])(
 );
 
 test("failed or mismatched code exchange still signs in without storing the token", async () => {
+  using log = vi.spyOn(console, "error").mockImplementation(() => {});
   appleFetch
     .mockResolvedValueOnce(new Response(null, { status: 400 }))
     .mockResolvedValueOnce(
       Response.json({
-        refresh_token: "wrong",
+        refresh_token: "refresh-secret",
         id_token: await sign("apple", { sub: "other" }),
       }),
     );
@@ -400,28 +452,52 @@ test("failed or mismatched code exchange still signs in without storing the toke
     ]);
   }
   expect(appleFetch).toHaveBeenCalledTimes(2);
+  expect(log).toHaveBeenCalledWith(
+    expect.stringContaining("Apple token HTTP 400"),
+  );
+  expect(log).toHaveBeenCalledWith(
+    expect.stringContaining("Apple subject mismatch"),
+  );
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(
+    /native-code|refresh-secret/,
+  );
 });
 
-test("deletion during exchange revokes the late token", async () => {
-  const previous = await login("apple");
-  let deletionStatus;
-  appleFetch
-    .mockImplementationOnce(async () => {
+test.each(["exchange", "storage"])(
+  "deletion during %s revokes the late token",
+  async (stage) => {
+    const previous = await login("apple");
+    let deletionStatus;
+    async function remove() {
       const res = await makeApp({ db, auth }).request("/api/me", {
         method: "DELETE",
         headers: { cookie: cookieFrom(previous) },
       });
       deletionStatus = res.status;
-      return Response.json({
-        refresh_token: "late",
-        id_token: await sign("apple"),
+    }
+    const { internalAdapter } = await auth.$context;
+    const update = internalAdapter.updateAccount;
+    using storage = vi.spyOn(internalAdapter, "updateAccount");
+    if (stage === "storage") {
+      storage.mockImplementation(async (id, data) => {
+        if (data.refreshToken) await remove();
+        return update(id, data);
       });
-    })
-    .mockResolvedValueOnce(new Response(null));
-  await login("apple", {}, codeHeader);
-  expect(deletionStatus).toBe(204);
-  expect(appleFetch).toHaveBeenCalledTimes(2);
-  const [url, init] = appleFetch.mock.calls[1]!;
-  expect(url).toBe(issuer + "/auth/revoke");
-  expect((init?.body as URLSearchParams).get("token")).toBe("late");
-});
+    }
+    appleFetch
+      .mockImplementationOnce(async () => {
+        if (stage === "exchange") await remove();
+        return Response.json({
+          refresh_token: "late",
+          id_token: await sign("apple"),
+        });
+      })
+      .mockResolvedValueOnce(new Response(null));
+    await login("apple", {}, codeHeader);
+    expect(deletionStatus).toBe(204);
+    expect(appleFetch).toHaveBeenCalledTimes(2);
+    const [url, init] = appleFetch.mock.calls[1]!;
+    expect(url).toBe(issuer + "/auth/revoke");
+    expect((init?.body as URLSearchParams).get("token")).toBe("late");
+  },
+);

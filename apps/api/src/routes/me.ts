@@ -65,7 +65,9 @@ export function registerMeRoutes(
   app.delete("/api/me", async (c) => {
     const user = c.get("user");
 
-    await deleteAccount(db, user.id, clock.now(), auth.revokeAppleToken);
+    const tokens = await deleteAccount(db, user.id, clock.now());
+    const { revokeAppleTokens } = await auth.$context;
+    await revokeAppleTokens(tokens);
     return c.body(null, 204);
   });
 }

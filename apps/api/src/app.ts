@@ -1,4 +1,3 @@
-import { signInProvidersSchema } from "@kavtsya/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
@@ -22,6 +21,7 @@ import { registerCampaignRoutes } from "./routes/campaigns";
 import { registerPushRoutes, registerSignOutRelease } from "./routes/push";
 import { registerRedemptionRoutes } from "./routes/redemptions";
 import { registerRosterRoutes } from "./routes/roster";
+import { registerSignInRoutes } from "./routes/sign-in";
 import { registerShiftRoutes } from "./routes/shifts";
 
 /**
@@ -174,15 +174,7 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
     (c) => deps.auth.handler(c.req.raw),
   );
   registerHealthRoute(app, deps);
-  app.get("/api/sign-in/providers", (c) => {
-    const providers = deps.auth.options.socialProviders;
-    return c.json(
-      signInProvidersSchema.parse({
-        apple: !!providers.apple,
-        google: !!providers.google,
-      }),
-    );
-  });
+  registerSignInRoutes(app, deps);
 
   registerMeRoutes(authed, deps);
   registerCafeRoutes(authed, deps);

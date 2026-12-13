@@ -31,7 +31,7 @@ const envSchema = z.object({
   QR_TOKEN_SECRET: z.string().min(32),
 });
 
-export type Env = z.infer<typeof envSchema>;
+export type Env = ReturnType<typeof loadEnv>;
 
 /**
  * Walk up from `startDir` to the filesystem root, loading the first `.env`
@@ -78,8 +78,15 @@ function parseEnv<S extends z.ZodTypeAny>(
   return parsed.data;
 }
 
-export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  return parseEnv(
+export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
+  const {
+    APPLE_TEAM_ID: teamId,
+    APPLE_KEY_ID: keyId,
+    APPLE_PRIVATE_KEY: privateKey,
+    GOOGLE_WEB_CLIENT_ID: webClientId,
+    GOOGLE_IOS_CLIENT_ID: iosClientId,
+    ...env
+  } = parseEnv(
     envSchema
       .refine(
         (env) =>
@@ -113,6 +120,13 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
       ),
     source,
   );
+  return {
+    ...env,
+    apple:
+      teamId && keyId && privateKey ? { teamId, keyId, privateKey } : undefined,
+    google:
+      webClientId && iosClientId ? { webClientId, iosClientId } : undefined,
+  };
 }
 
 /**
