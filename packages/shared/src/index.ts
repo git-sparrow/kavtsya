@@ -3,6 +3,26 @@ import { z } from "zod";
 export const SIGN_IN_RESEND_SECONDS = 30;
 
 /**
+ * Which native sign-in providers this API accepts (`GET /api/sign-in/providers`).
+ * A provider whose credentials are not configured is `false`, and the app hides
+ * its button.
+ */
+export const signInProvidersSchema = z.object({
+  apple: z.boolean(),
+  google: z.boolean(),
+});
+export type SignInProviders = z.infer<typeof signInProvidersSchema>;
+
+/**
+ * Apple «Hide My Email» gives a relay address that never matches an email-code
+ * account, so the API refuses to create a new account for it with this error
+ * code until the request repeats with {@link CONFIRM_NEW_ACCOUNT_HEADER} set to
+ * `"true"`, after the person has said they have no Кавця account yet.
+ */
+export const HIDDEN_EMAIL_NEW_ACCOUNT = "HIDDEN_EMAIL_NEW_ACCOUNT";
+export const CONFIRM_NEW_ACCOUNT_HEADER = "x-kavtsya-confirm-new-account";
+
+/**
  * The café business day's timezone — the ONE place the app names it (#177).
  *
  * Every Kyiv-day rule reads it: the API's JS helpers and SQL fragments (#112,
