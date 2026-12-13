@@ -1,8 +1,15 @@
 import type { Ref } from "react";
-import { ActivityIndicator, Pressable, type View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  type View,
+  type ViewProps,
+} from "react-native";
 
 import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
+
+export const BUTTON_MIN_HEIGHT = 48;
 
 /** Button variants (shared-component catalog §1). */
 type Variant = "primary" | "secondary" | "quiet" | "danger";
@@ -24,6 +31,7 @@ export function Button({
   disabled = false,
   busy = false,
   testID,
+  onLayout,
   ref,
 }: {
   title: string;
@@ -32,6 +40,7 @@ export function Button({
   disabled?: boolean;
   busy?: boolean;
   testID?: string;
+  onLayout?: ViewProps["onLayout"];
   ref?: Ref<View>;
 }) {
   const t = useTheme();
@@ -60,6 +69,7 @@ export function Button({
     <Pressable
       ref={ref}
       testID={testID}
+      onLayout={onLayout}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: isDisabled, busy }}
@@ -67,7 +77,7 @@ export function Button({
         {
           borderRadius: t.radius.md,
           paddingVertical: t.space[3],
-          minHeight: isQuiet ? 44 : 48, // ≥44pt touch target (a11y floor)
+          minHeight: isQuiet ? 44 : BUTTON_MIN_HEIGHT, // ≥44pt touch target (a11y floor)
           alignItems: "center",
           justifyContent: "center",
         },

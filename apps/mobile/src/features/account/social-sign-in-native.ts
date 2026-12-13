@@ -1,0 +1,120 @@
+import { signInProvidersSchema } from "@kavtsya/shared";
+import * as AppleAuthentication from "expo-apple-authentication";
+import * as Crypto from "expo-crypto";
+import { Platform, TurboModuleRegistry } from "react-native";
+
+import { apiFetch } from "@/lib/auth-client";
+import { useApiResource } from "@/lib/use-api-resource";
+
+import {
+  type AppleCredential,
+  type Provider,
+  type SocialCredential,
+  visibleSignInProviders,
+} from "./social-sign-in";
+
+type GoogleSignin =
+  typeof import("@react-native-google-signin/google-signin").GoogleSignin;
+
+const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
+
+let googleSignIn: GoogleSignin | undefined;
+
+async function loadProviders() {
+  const { data, error } = await apiFetch("/api/sign-in/providers");
+  const providers = error ? null : signInProvidersSchema.safeParse(data);
+  if (!providers?.success) return null;
+
+  const appleAvailable =
+    providers.data.apple &&
+    Platform.OS === "ios" &&
+    (await AppleAuthentication.isAvailableAsync().catch(() => false));
+
+  return visibleSignInProviders(providers.data, {
+    platform: Platform.OS,
+    appleAvailable,
+    googleAvailable: !!TurboModuleRegistry.get("RNGoogleSignin"),
+    googleWebClientId,
+    googleIosClientId,
+  });
+}
+
+export function useSignInProviders() {
+  return useApiResource(loadProviders, "").data;
+}
+
+async function authorizeApple(): Promise<AppleCredential | null> {
+  const bytes = await Crypto.getRandomBytesAsync(32);
+  const rawNonce = Array.from(bytes, (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const nonce = await Crypto.digestStringAsync(
+    Crypto.CryptoDigestAlgorithm.SHA256,
+    rawNonce,
+    { encoding: Crypto.CryptoEncoding.HEX },
+  );
+
+  try {
+    const { identityToken, authorizationCode, fullName } =
+      await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+        nonce,
+      });
+
+    if (!identityToken || !authorizationCode)
+      throw new Error("Missing Apple sign-in credential");
+
+    const firstName = fullName?.givenName || undefined;
+    const lastName = fullName?.familyName || undefined;
+    return {
+      provider: "apple",
+      authorizationCode,
+      idToken: {
+        token: identityToken,
+        nonce: rawNonce,
+        ...(firstName || lastName
+          ? { user: { name: { firstName, lastName } } }
+          : {}),
+      },
+    };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      "code" in error &&
+      error.code === "ERR_REQUEST_CANCELED"
+    )
+      return null;
+    throw error;
+  }
+}
+
+async function authorizeGoogle(): Promise<SocialCredential | null> {
+  if (!googleSignIn) {
+    // The package's entry point requires its native module, which Expo Go lacks.
+    const { GoogleSignin } =
+      await import("@react-native-google-signin/google-signin");
+    GoogleSignin.configure({
+      webClientId: googleWebClientId,
+      iosClientId: googleIosClientId,
+    });
+    googleSignIn = GoogleSignin;
+  }
+
+  if (Platform.OS === "android" && !(await googleSignIn.hasPlayServices()))
+    throw new Error("Google Play Services unavailable");
+
+  const response = await googleSignIn.signIn();
+  if (response.type === "cancelled") return null;
+
+  const { idToken } = response.data;
+  if (!idToken) throw new Error("Missing Google ID token");
+  return { provider: "google", idToken: { token: idToken } };
+}
+
+export function authorizeSocialSignIn(provider: Provider) {
+  return provider === "apple" ? authorizeApple() : authorizeGoogle();
+}

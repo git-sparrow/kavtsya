@@ -534,6 +534,13 @@ distribution and `production` for TestFlight/Play (Android AAB). Both bundle
 `EXPO_PUBLIC_API_URL=https://api.kavtsya.com`: preview uses real production data
 and writes. Preview is not a store build or a staging backend.
 
+For Google sign-in, set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the EAS environment
+for each profile where the feature is enabled. iOS also needs
+`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` so Expo can register the callback URL scheme
+during the native build. Both values are public OAuth client IDs. Builds can
+omit them to keep Google sign-in hidden. The API controls which sign-in
+providers are enabled.
+
 Before a new marketed release, change `expo.version` in `app.json` through a PR;
 leave it unchanged for replacement builds of that release. EAS owns
 `ios.buildNumber` and `android.versionCode` remotely and increments them for
