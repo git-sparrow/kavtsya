@@ -109,6 +109,25 @@ export function createAuth({
     },
     account: { encryptOAuthTokens: true },
     databaseHooks: {
+      session: {
+        create: {
+          async after(session, ctx) {
+            if (ctx?.path !== social) return;
+            // Better Auth 1.7.29 removes identities before sessions on OTP
+            // promotion. Recheck after insertion in case we missed that sweep.
+            const { sub } = decodeJwt(ctx.body.idToken.token);
+            const removed = await database.query(
+              `delete from "session" where id = $1 and not exists (
+                 select 1 from "account"
+                 where "userId" = $2 and "providerId" = $3 and "accountId" = $4
+               )`,
+              [session.id, session.userId, ctx.body.provider, sub],
+            );
+            if (removed.rowCount)
+              throw new APIError("UNAUTHORIZED", { code: "OAUTH_LINK_ERROR" });
+          },
+        },
+      },
       user: {
         create: {
           async before(user, ctx) {

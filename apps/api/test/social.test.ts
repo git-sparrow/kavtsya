@@ -228,6 +228,63 @@ test("Google cannot link an external mailbox but can create an unverified accoun
   ).toMatchObject({ user: { emailVerified: false } });
 });
 
+test("mailbox proof takes over an unverified Google account and revokes prior access", async () => {
+  const app = makeApp({ db, auth });
+  const victim = "victim@example.com";
+  const google = await login("google", { email: victim });
+  expect(google.status).toBe(200);
+  const oldCookie = cookieFrom(google);
+  const [user] = await db<{ id: string }[]>`select id from "user"`;
+  expect(await google.json()).toMatchObject({
+    user: { id: user!.id, emailVerified: false },
+  });
+  const me = (cookie: string) =>
+    app.request("/api/me", { headers: { cookie } });
+  expect((await me(oldCookie)).status).toBe(200);
+
+  const owner = await signIn(app, victim);
+  expect(await (await me(owner)).json()).toMatchObject({ id: user!.id });
+  expect(await db`select "emailVerified" from "user"`).toEqual([
+    { emailVerified: true },
+  ]);
+  expect(await db`select id from account`).toHaveLength(0);
+  expect(await db`select id from session`).toHaveLength(1);
+  expect((await me(oldCookie)).status).toBe(401);
+  const refused = await login("google", { email: victim });
+  expect(refused.status).toBe(401);
+  expect(await refused.json()).toMatchObject({ code: "OAUTH_LINK_ERROR" });
+});
+
+test("Google cannot finish creating a session after mailbox proof removes its identity", async () => {
+  const target = instance({ googleClientIds });
+  expect((await login("google")).status).toBe(200);
+  const { internalAdapter } = await target.$context;
+  const createSession = internalAdapter.createSession;
+  vi.spyOn(internalAdapter, "createSession").mockImplementationOnce(
+    async (...args) => {
+      await signIn(makeApp({ db, auth }), email);
+      return createSession(...args);
+    },
+  );
+  const late = await login("google", {}, {}, target);
+  expect(late.status).toBe(401);
+  expect(await db`select id from session`).toHaveLength(1);
+});
+
+test("a verified Customer keeps Apple and prior sessions on email-code sign-in", async () => {
+  const app = makeApp({ db, auth });
+  await signIn(app, email);
+  const cookie = cookieFrom(await login("apple"));
+  await db`update sign_in_attempts set attempted_at = attempted_at - interval '31 seconds' where kind = 'send'`;
+  await signIn(app, email);
+  expect(await db`select "providerId" from account`).toEqual([
+    { providerId: "apple" },
+  ]);
+  expect((await app.request("/api/me", { headers: { cookie } })).status).toBe(
+    200,
+  );
+});
+
 test("public provider discovery matches configuration and disabled providers return 404", async () => {
   for (const flags of [
     { apple: false, google: false },

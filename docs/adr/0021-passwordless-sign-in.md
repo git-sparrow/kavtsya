@@ -12,7 +12,9 @@ Keep browser redirects and explicit account linking closed.
 Return by provider and subject. Link by matching email only when both
 sides verify it. Accept Google's verification only for Gmail, Googlemail
 or a hosted domain (`hd`). Other Google addresses can start an unverified
-account. Ask before creating a new account with an Apple relay address.
+account. When an email code first verifies an existing account, keep its
+data and revoke all prior identities and sessions, including any social
+sign-in still in flight. Ask before creating a new account with an Apple relay address.
 
 Exchange the native Apple authorization code after sign-in. Encrypt the
 refresh token and revoke it after account deletion commits. Neither flow
