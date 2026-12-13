@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 
 const code = z.string().regex(/^\d{6}$/);
+const credential = z.string().trim().min(1);
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -10,6 +11,13 @@ const envSchema = z.object({
   REVIEW_SIGN_IN_EMAIL: z.email().optional(),
   REVIEW_SIGN_IN_CODE: code.optional(),
   DEV_SIGN_IN_CODE: code.optional(),
+  APPLE_TEAM_ID: credential.optional(),
+  APPLE_KEY_ID: credential.optional(),
+  APPLE_PRIVATE_KEY: credential
+    .transform((key) => key.replaceAll("\\n", "\n"))
+    .optional(),
+  GOOGLE_WEB_CLIENT_ID: credential.optional(),
+  GOOGLE_IOS_CLIENT_ID: credential.optional(),
   RESEND_API_KEY: z.string().trim().min(1).optional(),
   SIGN_IN_EMAIL_FROM: z.string().trim().min(1).optional(),
   DATABASE_URL: z.string().url(),
@@ -73,6 +81,23 @@ function parseEnv<S extends z.ZodTypeAny>(
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   return parseEnv(
     envSchema
+      .refine(
+        (env) =>
+          !!env.APPLE_TEAM_ID === !!env.APPLE_KEY_ID &&
+          !!env.APPLE_TEAM_ID === !!env.APPLE_PRIVATE_KEY,
+        "Set APPLE_TEAM_ID, APPLE_KEY_ID and APPLE_PRIVATE_KEY together",
+      )
+      .refine(
+        (env) => !!env.GOOGLE_WEB_CLIENT_ID === !!env.GOOGLE_IOS_CLIENT_ID,
+        "Set GOOGLE_WEB_CLIENT_ID and GOOGLE_IOS_CLIENT_ID together",
+      )
+      .refine(
+        (env) =>
+          env.NODE_ENV !== "production" ||
+          !env.GOOGLE_WEB_CLIENT_ID ||
+          !!env.APPLE_TEAM_ID,
+        "Google sign-in requires Apple sign-in in production",
+      )
       .refine(
         (env) => !!env.RESEND_API_KEY === !!env.SIGN_IN_EMAIL_FROM,
         "Set RESEND_API_KEY and SIGN_IN_EMAIL_FROM together",

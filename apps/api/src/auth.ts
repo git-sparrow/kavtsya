@@ -1,10 +1,18 @@
 import { randomInt } from "node:crypto";
 import { expo } from "@better-auth/expo";
-import { betterAuth } from "better-auth";
+import {
+  APPLE_AUTHORIZATION_CODE_HEADER,
+  CONFIRM_NEW_ACCOUNT_HEADER,
+  HIDDEN_EMAIL_NEW_ACCOUNT,
+} from "@kavtsya/shared";
+import { betterAuth, type AuthContext } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import { decryptOAuthToken, setTokenUtil } from "better-auth/oauth2";
 import { emailOTP } from "better-auth/plugins";
+import { decodeJwt } from "jose";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { APPLE_BUNDLE_ID, type createAppleClient } from "./apple";
 import { defaultSendLimits, reserveAttempt } from "./sign-in-limits";
 
 /**
@@ -27,6 +35,8 @@ export type SignInCodeSender = (message: {
 }) => Promise<void>;
 
 export interface AuthOptions {
+  apple?: ReturnType<typeof createAppleClient>;
+  googleClientIds?: [string, string];
   sendSignInCode: SignInCodeSender | undefined;
   review?: { email: string; code: string };
   devCode?: string;
@@ -59,6 +69,8 @@ export function createAuth({
   review,
   devCode,
   sendLimits,
+  apple,
+  googleClientIds,
 }: AuthOptions) {
   if (production && devCode !== undefined)
     throw new Error("DEV_SIGN_IN_CODE is forbidden in production");
@@ -69,7 +81,52 @@ export function createAuth({
   const send = "/email-otp/send-verification-otp";
   const verify = "/sign-in/email-otp";
   const reviewEmail = review?.email.toLowerCase();
-  return betterAuth({
+  const social = "/sign-in/social";
+  const auth = betterAuth({
+    socialProviders: {
+      ...(apple && {
+        apple: {
+          clientId: APPLE_BUNDLE_ID,
+          // Expo Go's audience is unverified. Never accept it in production.
+          audience: production
+            ? [APPLE_BUNDLE_ID]
+            : [APPLE_BUNDLE_ID, "host.exp.Exponent"],
+        },
+      }),
+      ...(googleClientIds && {
+        google: {
+          clientId: googleClientIds,
+          mapProfileToUser(profile) {
+            return {
+              emailVerified:
+                profile.email_verified === true &&
+                (/@(gmail|googlemail)[.]com$/i.test(profile.email) ||
+                  !!profile.hd),
+            };
+          },
+        },
+      }),
+    },
+    account: { encryptOAuthTokens: true },
+    databaseHooks: {
+      user: {
+        create: {
+          async before(user, ctx) {
+            if (
+              ctx?.path === social &&
+              ctx.body?.provider === "apple" &&
+              user.email.toLowerCase().endsWith("@privaterelay.appleid.com") &&
+              ctx.headers?.get(CONFIRM_NEW_ACCOUNT_HEADER) !== "true"
+            ) {
+              throw new APIError("CONFLICT", {
+                code: HIDDEN_EMAIL_NEW_ACCOUNT,
+                message: "Confirm a new account with a hidden email",
+              });
+            }
+          },
+        },
+      },
+    },
     database,
     secret,
     baseURL,
@@ -77,12 +134,20 @@ export function createAuth({
     rateLimit: {
       enabled: production,
       customRules: {
+        [social]: { window: 60, max: 20 },
         [send]: { window: 60, max: 20 },
         [verify]: { window: 60, max: 20 },
       },
     },
     hooks: {
       before: createAuthMiddleware(async ({ path, body }) => {
+        if (
+          path === social &&
+          (!body?.idToken ||
+            body.idToken.accessToken !== undefined ||
+            body.idToken.refreshToken !== undefined)
+        )
+          throw new APIError("BAD_REQUEST");
         if (path !== send && path !== verify) return;
         if (path === send && body?.type !== "sign-in")
           throw new APIError("BAD_REQUEST");
@@ -97,6 +162,36 @@ export function createAuth({
         return { context: { attemptId } };
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (
+          ctx.path === social &&
+          apple &&
+          ctx.body?.provider === "apple" &&
+          ctx.context.newSession
+        ) {
+          const code = ctx.headers?.get(APPLE_AUTHORIZATION_CODE_HEADER);
+          if (!code) return;
+          try {
+            const { sub } = decodeJwt(ctx.body.idToken.token);
+            if (!sub) throw new Error("Missing Apple subject");
+            const token = await apple.exchange(code, sub);
+            const stored = await database.query(
+              `update "account" set "refreshToken" = $1
+               where "providerId" = 'apple' and "accountId" = $2 and "userId" = $3`,
+              [
+                await setTokenUtil(token, ctx.context),
+                sub,
+                ctx.context.newSession.user.id,
+              ],
+            );
+            // Deletion may have committed while Apple was exchanging the code.
+            if (stored.rowCount === 0) await apple.revoke(token);
+          } catch {
+            console.error(
+              "Apple sign-in token exchange, storage or revocation failed",
+            );
+          }
+          return;
+        }
         if (!("attemptId" in ctx)) return;
         const deliveryFailed =
           ctx.path === send && "signInDeliveryFailed" in ctx.context;
@@ -151,6 +246,17 @@ export function createAuth({
     // Railway's edge sets the client IP in `X-Real-IP`; the default
     // `x-forwarded-for` would leave every client in one rate-limit bucket.
     advanced: { ipAddress: { ipAddressHeaders: ["x-real-ip"] } },
+  });
+  return Object.assign(auth, {
+    async revokeAppleToken(encrypted: string) {
+      if (!apple) throw new Error("Apple sign-in disabled");
+      await apple.revoke(
+        await decryptOAuthToken(
+          encrypted,
+          (await auth.$context) as unknown as AuthContext,
+        ),
+      );
+    },
   });
 }
 

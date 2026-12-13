@@ -28,6 +28,7 @@
     "better-auth": "catalog:",
     "better-call": "catalog:",
     "hono": "^4.13.23",
+    "jose": "^6.3.1",
     "pg": "^8.23.1",
     "postgres": "^4.2.0",
     "zod": "catalog:"

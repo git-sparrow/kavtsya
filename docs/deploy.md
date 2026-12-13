@@ -115,6 +115,17 @@ shells running the API and `apps/mobile/.maestro/capture.sh`. It overrides
 every code, including the review code. Never set it in production. The API
 refuses to start there if it is present.
 
+### Native sign-in
+
+Leave a provider's variables unset to hide its button. Set each group
+together on Railway’s `api` service. Enable Apple before Google in production.
+
+- Apple uses `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`. Seal the
+  private key. Paste the full .p8 PEM with real newlines or literal `\n`.
+- Google uses `GOOGLE_WEB_CLIENT_ID` and `GOOGLE_IOS_CLIENT_ID`.
+
+Check `GET /api/sign-in/providers` after deployment.
+
 ## DNS
 
 `api.kavtsya.com` is a CNAME in Cloudflare to the target Railway shows for the

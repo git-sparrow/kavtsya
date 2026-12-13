@@ -14,7 +14,7 @@ import type { AuthedEnv } from "../require-user";
  */
 export function registerMeRoutes(
   app: Hono<AuthedEnv>,
-  { db, clock }: AppDeps,
+  { db, clock, auth }: AppDeps,
 ): void {
   // The account foundation every later slice builds on: who am I? (The 401 for
   // a missing session is the guard's, not this handler's — #51.) `roles`/`cafes`
@@ -65,7 +65,7 @@ export function registerMeRoutes(
   app.delete("/api/me", async (c) => {
     const user = c.get("user");
 
-    await deleteAccount(db, user.id, clock.now());
+    await deleteAccount(db, user.id, clock.now(), auth.revokeAppleToken);
     return c.body(null, 204);
   });
 }

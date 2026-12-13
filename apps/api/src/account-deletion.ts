@@ -93,8 +93,9 @@ export async function deleteAccount(
   db: Database,
   userId: string,
   now: Date,
+  revokeAppleToken: (encrypted: string) => Promise<void>,
 ): Promise<void> {
-  await db.begin(async (tx) => {
+  const accounts = await db.begin(async (tx) => {
     // Claim the deletion first: `deleted_at is null` makes this the idempotency
     // gate for everything below it, and the row lock it takes serializes a
     // double-tap into one winner.
@@ -110,7 +111,7 @@ export async function deleteAccount(
           "push_consent" = false
       where "id" = ${userId} and "deleted_at" is null
     `;
-    if (claimed.count === 0) return;
+    if (claimed.count === 0) return [];
 
     // The Café closes rather than disappears (ADR 0014): its ledger stays whole
     // and its Customers keep — frozen — what they earned. `archived_at is null`
@@ -165,9 +166,22 @@ export async function deleteAccount(
     await tx`delete from customer_fortunes where "customer_user_id" = ${userId}`;
     // Login identities and live sessions: after this the account cannot
     // authenticate, and a replayed cookie resolves to nothing.
-    await tx`delete from "account" where "userId" = ${userId}`;
+    const removed = await tx<
+      { providerId: string; refreshToken: string | null }[]
+    >`
+      delete from "account" where "userId" = ${userId}
+      returning "providerId", "refreshToken"`;
     await tx`delete from "session" where "userId" = ${userId}`;
+    return removed;
   });
+  for (const { providerId, refreshToken } of accounts) {
+    if (providerId !== "apple" || !refreshToken) continue;
+    try {
+      await revokeAppleToken(refreshToken);
+    } catch {
+      console.error("Apple token revocation failed after account deletion");
+    }
+  }
 }
 
 /**

@@ -1,3 +1,4 @@
+import { signInProvidersSchema } from "@kavtsya/shared";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
@@ -68,7 +69,11 @@ export type AppEnv = {
  * uptime probe; `/api/auth/*` is Better Auth's own signup/login, which by
  * definition runs before anyone has a session.
  */
-const PUBLIC_PATHS = ["/health", "/api/auth/*"] as const;
+const PUBLIC_PATHS = [
+  "/health",
+  "/api/sign-in/providers",
+  "/api/auth/*",
+] as const;
 
 function containsNul(value: unknown): boolean {
   const pending: unknown[] = [value];
@@ -164,10 +169,20 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
       "/api/auth/update-user",
       "/api/auth/email-otp/send-verification-otp",
       "/api/auth/sign-in/email-otp",
+      "/api/auth/sign-in/social",
     ],
     (c) => deps.auth.handler(c.req.raw),
   );
   registerHealthRoute(app, deps);
+  app.get("/api/sign-in/providers", (c) => {
+    const providers = deps.auth.options.socialProviders;
+    return c.json(
+      signInProvidersSchema.parse({
+        apple: !!providers.apple,
+        google: !!providers.google,
+      }),
+    );
+  });
 
   registerMeRoutes(authed, deps);
   registerCafeRoutes(authed, deps);
