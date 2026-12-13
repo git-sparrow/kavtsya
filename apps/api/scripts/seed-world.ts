@@ -18,53 +18,39 @@ import { loadDotEnv, loadEnv } from "../src/env";
  *   - `seed-demo-fresh` — {@link wipeAll} then re-seed; the clean-slate reset
  *                         that clears accreted junk from past verify runs.
  *
- * Every account shares one password so the set is memorable; the email encodes
- * the account's single purpose. Login-less synthetic customers (`hist-*`) carry
- * the Pro café's analytics history — they are never signed into, so they skip
- * Better Auth and exist only as ledger fk targets.
  */
-
-/** One password across the whole demo world — memorable, never a real secret. */
-export const DEMO_PASSWORD = "demo-password-1";
 
 interface AccountDef {
   email: string;
-  password: string;
   name: string;
 }
 
 // The guided happy path (kept pristine — /verify's core earn→redeem→Ворожка).
 const DEMO_OWNER: AccountDef = {
   email: "demo.owner@kavtsya.test",
-  password: DEMO_PASSWORD,
   name: "Демо Кавовар",
 };
 const DEMO_CUSTOMER: AccountDef = {
   email: "demo.customer@kavtsya.test",
-  password: DEMO_PASSWORD,
   name: "Олена Демо",
 };
 // Pro owner: the unlocked side of every Plan gate + rich analytics history.
 const PRO_OWNER: AccountDef = {
   email: "pro.owner@kavtsya.test",
-  password: DEMO_PASSWORD,
   name: "Про Кавовар",
 };
 // A Customer trusted on the Pro café's roster — the Barista of Зміна/#80.
 const BARISTA: AccountDef = {
   email: "barista@kavtsya.test",
-  password: DEMO_PASSWORD,
   name: "Барист Демо",
 };
 // Empty-state accounts: a brand-new owner (no café) and customer (no зернята).
 const NEW_OWNER: AccountDef = {
   email: "new.owner@kavtsya.test",
-  password: DEMO_PASSWORD,
   name: "Новий Кавовар",
 };
 const NEW_CUSTOMER: AccountDef = {
   email: "new.customer@kavtsya.test",
-  password: DEMO_PASSWORD,
   name: "Новий Клієнт",
 };
 
@@ -147,7 +133,10 @@ async function ensureAccount(
   `;
   if (existing) return existing.id;
 
-  await auth.api.signUpEmail({ body: account });
+  const otp = await auth.api.createVerificationOTP({
+    body: { email: account.email, type: "sign-in" },
+  });
+  await auth.api.signInEmailOTP({ body: { ...account, otp } });
   const [created] = await db<{ id: string }[]>`
     select "id" from "user" where "email" = ${account.email}
   `;
@@ -156,11 +145,7 @@ async function ensureAccount(
   return created.id;
 }
 
-/**
- * A login-less Customer used only as a ledger fk (analytics history). No
- * `account` row, so it can never sign in — it exists to give the Pro café a
- * realistic multi-customer history without minting real credentials.
- */
+/** A synthetic Customer for analytics history. */
 async function ensureSyntheticCustomer(
   db: Database,
   id: string,
@@ -300,7 +285,7 @@ async function seedHistory(
 export async function wipeAll(db: Database): Promise<void> {
   await db.unsafe(`
     truncate table
-      account, session, verification,
+      account, session, verification, sign_in_attempts,
       purchases, redemptions, fortunes,
       cafe_memberships, cafe_barista_roster, cafe_scanner_grants,
       campaigns, push_tickets, push_tokens,
@@ -359,7 +344,7 @@ export async function seedWorld(db: Database, auth: Auth): Promise<void> {
 
   const code = (c: string): string => `${c.slice(0, 4)}-${c.slice(4)}`;
   console.log(`
-Demo world ready (password for all: ${DEMO_PASSWORD}):
+Demo world ready:
 
   Core loop
     ${DEMO_OWNER.email}      — Free café «${DEMO_CAFE.name}» (gating pitch side)
@@ -388,6 +373,9 @@ export async function runSeed(
     database: authPool,
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL,
+    sendSignInCode: async () => {
+      throw new Error("Seeding cannot send mail");
+    },
     production: env.NODE_ENV === "production",
   });
   try {

@@ -10,7 +10,7 @@ import { deleteAccount } from "../src/account-deletion";
 import type { Auth } from "../src/auth";
 import type { Database } from "../src/db";
 import {
-  cookieFrom,
+  signIn,
   makeApp,
   registerCafe as registerCafeAt,
   signUp,
@@ -310,16 +310,7 @@ test("an archived Café can no longer issue or redeem", async () => {
   const { customerId } = await earn(cafeId, owner, customer);
 
   // The owner leaves; a stale scanner session tries to keep the counter open.
-  const staleOwner = cookieFrom(
-    await app().request("/api/auth/sign-in/email", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        email: "owner@example.com",
-        password: "hunter2-very-secret",
-      }),
-    }),
-  );
+  const staleOwner = await signIn(app(), "owner@example.com");
   expect((await deleteMe(owner)).status).toBe(204);
 
   const tokenRes = await app().request("/api/qr-token", {

@@ -7,6 +7,7 @@ function authFor(production: boolean) {
     database: new Pool(), // never queried: origin checks need no database
     secret: "test-secret-at-least-32-characters-long",
     baseURL: "https://api.kavtsya.com",
+    sendSignInCode: async () => {},
     production,
   });
 }

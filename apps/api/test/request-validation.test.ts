@@ -70,13 +70,13 @@ test.each(cases)(
 test("public signup rejects NUL without creating an account", async () => {
   const app = makeApp({ db, auth });
   const before = await snapshotPublicTables(db);
-  const res = await app.request("/api/auth/sign-up/email", {
+  const res = await app.request("/api/auth/sign-in/email-otp", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       email: "nul@example.com",
       name: "\u0000",
-      password: "hunter2-very-secret",
+      otp: "123456",
     }),
   });
   expect(res.status).toBe(400);
@@ -107,12 +107,12 @@ test.each([
     const before = await snapshotPublicTables(db);
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const res = await app.request("/api/auth/sign-up/email", {
+      const res = await app.request("/api/auth/sign-in/email-otp", {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams([
           ["email", "form@example.com"],
-          ["password", "hunter2-very-secret"],
+          ["otp", "123456"],
           ...fields.map(([key, value]): [string, string] => [key, value]),
         ]).toString(),
       });
@@ -126,43 +126,21 @@ test.each([
   },
 );
 
-test("form signup and signin preserve the auth request body", async () => {
-  const app = makeApp({ db, auth });
-  const headers = {
-    "content-type": "application/x-www-form-urlencoded; charset=UTF-8",
-  };
-  const credentials = {
-    email: "form@example.com",
-    password: "hunter2-very-secret",
-  };
-  const signup = await app.request("/api/auth/sign-up/email", {
-    method: "POST",
-    headers,
-    body: new URLSearchParams({
-      ...credentials,
-      name: "Form Customer",
-    }).toString(),
-  });
-  expect(signup.status).toBe(200);
-  const signin = await app.request("/api/auth/sign-in/email", {
-    method: "POST",
-    headers,
-    body: new URLSearchParams(credentials).toString(),
-  });
-  expect(signin.status).toBe(200);
-  const cookie = signin.headers.get("set-cookie")?.split(";")[0];
-  expect(cookie).toBeTruthy();
-  const me = await app.request("/api/me", { headers: { cookie: cookie! } });
-  expect(me.status).toBe(200);
-  expect(await me.json()).toMatchObject({
-    email: credentials.email,
-    name: "Form Customer",
-  });
+test("the code endpoint accepts JSON only", async () => {
+  const res = await makeApp({ db, auth }).request(
+    "/api/auth/sign-in/email-otp",
+    {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: "email=form@example.com&otp=123456",
+    },
+  );
+  expect(res.status).toBe(415);
 });
 
 test("public requests reject oversized bodies before parsing", async () => {
   const app = makeApp({ db, auth });
-  for (const path of ["/health", "/api/auth/sign-up/email"]) {
+  for (const path of ["/health", "/api/auth/sign-in/email-otp"]) {
     const res = await app.request(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -258,10 +236,10 @@ test("a declared oversized content-length is rejected before an account exists",
   const before = await snapshotPublicTables(db);
   const body = JSON.stringify({
     email: "big@example.com",
-    password: "hunter2-very-secret",
+    otp: "123456",
     name: "x".repeat(128 * 1024),
   });
-  const res = await app.request("/api/auth/sign-up/email", {
+  const res = await app.request("/api/auth/sign-in/email-otp", {
     method: "POST",
     headers: {
       "content-type": "application/json",

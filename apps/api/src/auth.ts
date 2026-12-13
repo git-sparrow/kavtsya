@@ -1,6 +1,11 @@
+import { randomInt } from "node:crypto";
 import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
+import { emailOTP } from "better-auth/plugins";
 import type { Pool } from "pg";
+import { z } from "zod";
+import { defaultSendLimits, reserveAttempt } from "./sign-in-limits";
 
 /**
  * Better Auth instance type. Derived from `createAuth` (not `betterAuth`
@@ -16,7 +21,16 @@ type Resolved = NonNullable<Awaited<ReturnType<Auth["api"]["getSession"]>>>;
 export type AuthUser = Resolved["user"];
 export type AuthSession = Resolved["session"];
 
+export type SignInCodeSender = (message: {
+  email: string;
+  code: string;
+}) => Promise<void>;
+
 export interface AuthOptions {
+  sendSignInCode: SignInCodeSender | undefined;
+  review?: { email: string; code: string };
+  devCode?: string;
+  sendLimits?: typeof defaultSendLimits;
   /**
    * A node-postgres Pool. Better Auth owns its auth tables (user, session,
    * account, verification) through this connection; the rest of the app keeps
@@ -41,16 +55,94 @@ export function createAuth({
   secret,
   baseURL,
   production,
+  sendSignInCode,
+  review,
+  devCode,
+  sendLimits,
 }: AuthOptions) {
+  if (production && devCode !== undefined)
+    throw new Error("DEV_SIGN_IN_CODE is forbidden in production");
+  if (!sendSignInCode)
+    throw new Error(
+      "Configure a sign-in code sender with RESEND_API_KEY and SIGN_IN_EMAIL_FROM",
+    );
+  const send = "/email-otp/send-verification-otp";
+  const verify = "/sign-in/email-otp";
+  const reviewEmail = review?.email.toLowerCase();
   return betterAuth({
     database,
     secret,
     baseURL,
     basePath: "/api/auth",
-    emailAndPassword: { enabled: true },
-    // Expo plugin handles the native cookie/secure-store session and adds the
-    // app scheme to the OAuth/redirect allow-list.
-    plugins: [expo()],
+    rateLimit: {
+      enabled: production,
+      customRules: {
+        [send]: { window: 60, max: 20 },
+        [verify]: { window: 60, max: 20 },
+      },
+    },
+    hooks: {
+      before: createAuthMiddleware(async ({ path, body }) => {
+        if (path !== send && path !== verify) return;
+        if (path === send && body?.type !== "sign-in")
+          throw new APIError("BAD_REQUEST");
+        const email = z.email().max(254).safeParse(body?.email);
+        if (!email.success) throw new APIError("BAD_REQUEST");
+        const attemptId = await reserveAttempt(
+          database,
+          email.data.toLowerCase(),
+          path === send ? "send" : "guess",
+          sendLimits,
+        );
+        return { context: { attemptId } };
+      }),
+      after: createAuthMiddleware(async (ctx) => {
+        if (!("attemptId" in ctx)) return;
+        const deliveryFailed =
+          ctx.path === send && "signInDeliveryFailed" in ctx.context;
+        if (!deliveryFailed && ctx.path !== verify) return;
+        const result = ctx.context.returned;
+        if (
+          isAPIError(result) &&
+          (result.body?.code === "INVALID_OTP" ||
+            result.body?.code === "TOO_MANY_ATTEMPTS")
+        )
+          return;
+        await database.query("delete from sign_in_attempts where id = $1", [
+          ctx.attemptId,
+        ]);
+        if (deliveryFailed) throw new APIError("BAD_GATEWAY");
+      }),
+    },
+    plugins: [
+      expo(),
+      emailOTP({
+        storeOTP: "hashed",
+        expiresIn: 300,
+        allowedAttempts: 3,
+        generateOTP({ email }) {
+          if (devCode || !review) return devCode;
+          if (email === reviewEmail) return review.code;
+          // Reserve the review code even when a random draw would coincide.
+          let code: string;
+          do {
+            code = String(randomInt(1_000_000)).padStart(6, "0");
+          } while (code === review.code);
+          return code;
+        },
+        async sendVerificationOTP({ email, otp, type }, ctx) {
+          if (type !== "sign-in" || email === reviewEmail) return;
+          try {
+            await sendSignInCode({ email, code: otp });
+          } catch (error) {
+            // Better Auth 1.7.29 logs and swallows sender rejections. Pass the
+            // failure to the after hook on this request's context.
+            if (ctx) Object.assign(ctx.context, { signInDeliveryFailed: true });
+            throw error;
+          }
+        },
+      }),
+    ],
     trustedOrigins: production ? [APP_ORIGIN] : [APP_ORIGIN, "exp://"],
     // IP tracking stays on (no `advanced.ipAddress.disableIpTracking`): the
     // auth rate limiter keys on it (checked against 1.7.5, see ADR 0018).

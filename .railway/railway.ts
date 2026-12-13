@@ -48,6 +48,8 @@ export default defineRailway(() => {
       BETTER_AUTH_URL: `https://${API_DOMAIN}`,
       BETTER_AUTH_SECRET: preserve(),
       QR_TOKEN_SECRET: preserve(),
+      RESEND_API_KEY: preserve(),
+      SIGN_IN_EMAIL_FROM: preserve(),
     },
   });
 

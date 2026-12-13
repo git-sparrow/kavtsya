@@ -7,6 +7,7 @@ import { type Clock, systemClock } from "../../src/clock";
 import type { Database } from "../../src/db";
 import { createPlatformConfig } from "../../src/platform-config";
 import type { PushProvider } from "../../src/push";
+import { outbox } from "./testDb";
 
 /**
  * Driving the app over HTTP from a test (the request seam), kept apart from
@@ -77,37 +78,35 @@ export function cookieFrom(res: Response): string {
     .join("; ");
 }
 
-/** Sign a fresh Customer up via the HTTP seam and return their session cookie. */
-export async function signUp(
+export async function requestCode(app: Hono<AppEnv>, email: string) {
+  const key = email.toLowerCase();
+  outbox.delete(key);
+  const res = await app.request("/api/auth/email-otp/send-verification-otp", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email, type: "sign-in" }),
+  });
+  expect(res.status).toBe(200);
+  const code = outbox.get(key);
+  if (!code) throw new Error("Expected a sign-in code");
+  return code;
+}
+
+export async function signIn(
   app: Hono<AppEnv>,
   email: string,
 ): Promise<string> {
-  const res = await app.request("/api/auth/sign-up/email", {
+  const otp = await requestCode(app, email);
+  const res = await app.request("/api/auth/sign-in/email-otp", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      email,
-      password: "hunter2-very-secret",
-      name: "Test",
-    }),
+    body: JSON.stringify({ email, otp, name: "Test" }),
   });
   expect(res.status).toBe(200);
   return cookieFrom(res);
 }
 
-/** Sign an existing account in again — a second device, or a return — for a new session cookie. */
-export async function signIn(
-  app: Hono<AppEnv>,
-  email: string,
-): Promise<string> {
-  const res = await app.request("/api/auth/sign-in/email", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ email, password: "hunter2-very-secret" }),
-  });
-  expect(res.status).toBe(200);
-  return cookieFrom(res);
-}
+export const signUp = signIn;
 
 /**
  * Sign out the way the app does (#330): the request names this device, so the

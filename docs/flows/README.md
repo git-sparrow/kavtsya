@@ -64,14 +64,17 @@ re-run the suite on both platforms when you do.
 **Each capture**
 
 ```sh
-pnpm db:up && pnpm db:seed-demo             # seeded demo world (seed-world.ts)
-pnpm dev:api                                # API on :3000
-pnpm dev:mobile --no-dev --minify           # production-mode Metro
+pnpm db:up && pnpm migrate && pnpm db:seed-demo # seeded demo world (seed-world.ts)
+DEV_SIGN_IN_CODE=123456 pnpm dev:api             # API on :3000
+pnpm dev:mobile --no-dev --minify              # production-mode Metro
 # …with the dev build booted on the simulator, then:
-apps/mobile/.maestro/capture.sh
+DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
 ```
 
-Flows sign in as the seeded accounts (universal password `demo-password-1`):
+Use the same six-digit `DEV_SIGN_IN_CODE` for the local API and capture script.
+The app requests a code and submits it automatically on the sixth digit
+([email-otp requests](../../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000)).
+Allow 30 seconds between sends and at most five per rolling hour for each seeded account:
 `demo.customer@kavtsya.test` (Customer), `demo.owner@kavtsya.test` (CafeOwner),
 `barista@kavtsya.test` (Scanner), and `new.customer@kavtsya.test` (the empty-state
 account the on-ramp lens needs — it owns no café and sits on no roster, so Settings
@@ -146,10 +149,10 @@ and logs, `maestro/suite.log` the whole suite's console output, plus `api.log` a
 
 ```sh
 pnpm db:up && pnpm migrate && pnpm db:seed-demo
-pnpm dev:api
+DEV_SIGN_IN_CODE=123456 pnpm dev:api
 pnpm dev:mobile --no-dev --minify
 (cd apps/mobile && npx expo run:android --no-bundler)   # debug build on a booted emulator
-MAESTRO_DEVICE=emulator-5554 CAPTURE_SCANNER=1 apps/mobile/.maestro/capture.sh
+MAESTRO_DEVICE=emulator-5554 CAPTURE_SCANNER=1 DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
 ```
 
 ### Scanner lens
@@ -161,7 +164,7 @@ Scanner Mode only exists during an active Зміна. Run with `CAPTURE_SCANNER=
 kiosk has no Settings gear for the sign-out reset to use.
 
 ```sh
-CAPTURE_SCANNER=1 apps/mobile/.maestro/capture.sh
+CAPTURE_SCANNER=1 DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
 ```
 
 To keep the suite re-runnable, `capture.sh` first runs `demo-shift end` — the
@@ -193,11 +196,6 @@ Android 15, 2026-09-28.)
   `roster.baristas.<userId>.remove`, `shifts.active.<shiftId>.end`. Dialogs derive
   `<id>.confirm` / `<id>.cancel` / `<id>.scrim` from the `ConfirmDialog` testID, and
   `Stepper` derives `<id>-minus` / `<id>-plus`.
-- **Dismiss the iOS keychain prompt *before* asserting a landing.** While the
-  "Save Password?" system dialog is up, Maestro sees **only** that dialog's window —
-  no app element is visible to it, by id or by text. `subflows/dismiss-save-password`
-  therefore runs immediately after any credential submit, ahead of the role-landing
-  wait, and both its steps are `optional: true` because the prompt is not guaranteed.
 - **Settle before tapping.** Subscreens animate in, and a tap fired mid-push lands
   where the control *was*, reports `COMPLETED`, and does nothing. Put
   `waitForAnimationToEnd` before a back tap, and prefer `extendedWaitUntil` over a
@@ -217,9 +215,8 @@ Android 15, 2026-09-28.)
   substitute, it returns in ~0.3s here.
 - **`inputText` types through whatever keyboard iOS last had up.** With a Ukrainian
   keyboard installed on the simulator, iOS can return to the Cyrillic layout, where
-  the Latin characters of an email or password have no keys — the credential is typed
-  *partially* and sign-in fails with «Invalid email or password», which looks like a
-  seed or API problem and is not. Argent's keyboard tool does the same (observed
+  the Latin characters of an email have no keys. A partially typed address
+  can look like a seed or API problem. Argent's keyboard tool does the same (observed
   in the #402 session, 2026-11-24). `capture.sh` pins the simulator to `en_US` before
   the first flow; if you drive Maestro (or Argent) by hand, run `pnpm sim:pin-keyboard`
   first.

@@ -7,6 +7,7 @@ import { createDb } from "./db";
 import { loadDotEnv, loadEnv } from "./env";
 import { createPlatformConfig } from "./platform-config";
 import { createPushProvider } from "./push";
+import { createResendSender } from "./resend-sender";
 
 loadDotEnv();
 const env = loadEnv();
@@ -18,6 +19,26 @@ const auth = createAuth({
   database: authPool,
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
+  sendSignInCode:
+    env.RESEND_API_KEY && env.SIGN_IN_EMAIL_FROM
+      ? createResendSender({
+          apiKey: env.RESEND_API_KEY,
+          from: env.SIGN_IN_EMAIL_FROM,
+          fetch,
+        })
+      : env.NODE_ENV === "production"
+        ? undefined
+        : async ({ email, code }) => {
+            console.log(`Sign-in code for ${email}: ${code}`);
+          },
+  ...(env.DEV_SIGN_IN_CODE && { devCode: env.DEV_SIGN_IN_CODE }),
+  ...(env.REVIEW_SIGN_IN_EMAIL &&
+    env.REVIEW_SIGN_IN_CODE && {
+      review: {
+        email: env.REVIEW_SIGN_IN_EMAIL,
+        code: env.REVIEW_SIGN_IN_CODE,
+      },
+    }),
   production: env.NODE_ENV === "production",
 });
 if (env.NODE_ENV === "production") await assertProductionOrigins(auth);

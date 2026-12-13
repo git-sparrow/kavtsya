@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const SIGN_IN_RESEND_SECONDS = 30;
+
 /**
  * The café business day's timezone — the ONE place the app names it (#177).
  *

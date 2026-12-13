@@ -1,94 +1,160 @@
-import { useRef } from "react";
-import { Pressable, type TextInput } from "react-native";
+import { useEffect, useRef } from "react";
+import { AccessibilityInfo, type TextInput } from "react-native";
 
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { Screen } from "@/components/screen";
-import { ErrorText, Text } from "@/components/text";
+import { ErrorText, Heading, Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
-import { useSignInForm } from "@/features/account/use-sign-in-form";
-import { fontFamily, useTheme } from "@/theme";
+import { useSignedInAccountId } from "@/features/account/signed-in-account";
+import {
+  useNameForm,
+  useSessionRecovery,
+  useSignInForm,
+} from "@/features/account/use-sign-in-form";
 
 export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
 
-export default function SignIn() {
-  // Read the live theme, not the static light snapshot: the remembered ВИГЛЯД
-  // choice (#162) is already applied here, before anyone has signed in.
-  const t = useTheme();
-  const form = useSignInForm();
-  const emailRef = useRef<TextInput>(null);
-  const passwordRef = useRef<TextInput>(null);
+function Feedback({ text, error = false }: { text: string; error?: boolean }) {
+  useEffect(() => AccessibilityInfo.announceForAccessibility(text), [text]);
+  return error ? (
+    <ErrorText testID="sign-in.error">{text}</ErrorText>
+  ) : (
+    <Text>{text}</Text>
+  );
+}
 
+function NameStep() {
+  const form = useNameForm();
   return (
-    <Screen>
-      <Card>
-        {form.isSignup && (
+    <Card>
+      <Heading>Як тебе звати?</Heading>
+      <TextField
+        testID="sign-in.name"
+        accessibilityLabel="Ім’я"
+        placeholder="Ім’я"
+        autoFocus
+        autoCapitalize="words"
+        value={form.name}
+        onChangeText={form.setName}
+        editable={!form.busy}
+        returnKeyType="done"
+        onSubmitEditing={form.save}
+      />
+      {form.error && <Feedback error text={form.error} />}
+      <Button
+        testID="sign-in.submit"
+        title="Зберегти ім’я"
+        onPress={form.save}
+        busy={form.busy === "save"}
+        disabled={!!form.busy}
+      />
+      <Button
+        testID="sign-in.sign-out"
+        title="Вийти"
+        variant="quiet"
+        onPress={form.leave}
+        busy={form.busy === "signOut"}
+        disabled={!!form.busy}
+      />
+    </Card>
+  );
+}
+
+function WaitingForSession() {
+  const { canRetry, retry } = useSessionRecovery();
+  if (!canRetry) return <Feedback text="Готово! Відкриваємо Кавцю…" />;
+  return (
+    <Card>
+      <Feedback text="Код підтверджено. Перевір з’єднання й спробуй ще раз." />
+      <Button
+        testID="sign-in.retry"
+        title="Спробувати ще раз"
+        onPress={retry}
+      />
+    </Card>
+  );
+}
+
+function EmailSignIn() {
+  const codeInput = useRef<TextInput>(null);
+  const form = useSignInForm(codeInput);
+  if (form.verified) return <WaitingForSession />;
+  return (
+    <Card>
+      {form.state.step === "email" ? (
+        <>
           <TextField
-            testID="sign-in.name"
-            placeholder="Ім'я"
-            autoCapitalize="words"
-            value={form.name}
-            onChangeText={form.setName}
-            returnKeyType="next"
-            submitBehavior="submit"
-            onSubmitEditing={() => emailRef.current?.focus()}
+            testID="sign-in.email"
+            accessibilityLabel="Email"
+            placeholder="Email"
+            autoCapitalize="none"
+            autoComplete="email"
+            autoCorrect={false}
+            keyboardType="email-address"
+            value={form.email}
+            onChangeText={form.setEmail}
+            editable={!form.busy}
+            returnKeyType="go"
+            onSubmitEditing={form.send}
           />
-        )}
-        <TextField
-          ref={emailRef}
-          testID="sign-in.email"
-          placeholder="Email"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          value={form.email}
-          onChangeText={form.setEmail}
-          returnKeyType="next"
-          submitBehavior="submit"
-          onSubmitEditing={() => passwordRef.current?.focus()}
-        />
-        <TextField
-          ref={passwordRef}
-          testID="sign-in.password"
-          placeholder="Пароль"
-          secureTextEntry
-          value={form.password}
-          onChangeText={form.setPassword}
-          returnKeyType="go"
-          onSubmitEditing={form.submit}
-        />
+          <Button
+            testID="sign-in.submit"
+            title="Продовжити з email"
+            onPress={form.send}
+            busy={!!form.busy}
+          />
+        </>
+      ) : (
+        <>
+          <Heading>Введи код із листа</Heading>
+          <Feedback
+            text={`Надіслали 6 цифр на ${form.state.email}. Код діє 5 хвилин.`}
+          />
+          <TextField
+            ref={codeInput}
+            testID="sign-in.code"
+            accessibilityLabel="Код із листа, 6 цифр"
+            placeholder="Код із листа"
+            autoFocus
+            textContentType="oneTimeCode"
+            autoComplete="one-time-code"
+            keyboardType="number-pad"
+            maxLength={6}
+            value={form.code}
+            onChangeText={form.enterCode}
+            editable={!form.busy}
+          />
+          {form.busy === "verify" && <Feedback text="Перевіряємо код…" />}
+          <Button
+            testID="sign-in.resend"
+            title={
+              form.seconds
+                ? `Надіслати код ще раз (${form.seconds} с)`
+                : "Надіслати код ще раз"
+            }
+            variant="secondary"
+            onPress={form.send}
+            disabled={!!form.busy || form.seconds > 0}
+            busy={form.busy === "send"}
+          />
+          <Button
+            testID="sign-in.change-email"
+            title="Змінити email"
+            variant="quiet"
+            onPress={form.changeEmail}
+            disabled={!!form.busy}
+          />
+        </>
+      )}
+      {form.error && <Feedback error text={form.error} />}
+    </Card>
+  );
+}
 
-        {form.error && (
-          <ErrorText testID="sign-in.error">{form.error}</ErrorText>
-        )}
-
-        <Button
-          testID="sign-in.submit"
-          title={form.isSignup ? "Зареєструватися" : "Увійти"}
-          onPress={form.submit}
-          busy={form.busy}
-        />
-
-        <Pressable
-          testID="sign-in.toggle-mode"
-          accessibilityRole="button"
-          onPress={form.toggleMode}
-        >
-          <Text
-            style={{
-              color: t.c.link,
-              fontSize: t.font.size.sm,
-              fontFamily: fontFamily.body.medium,
-              textAlign: "center",
-              marginTop: 4,
-            }}
-          >
-            {form.isSignup
-              ? "Вже маєш акаунт? Увійти"
-              : "Немає акаунта? Зареєструватися"}
-          </Text>
-        </Pressable>
-      </Card>
-    </Screen>
+export default function SignIn() {
+  const userId = useSignedInAccountId();
+  return (
+    <Screen>{userId ? <NameStep key={userId} /> : <EmailSignIn />}</Screen>
   );
 }

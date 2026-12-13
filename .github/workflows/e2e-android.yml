@@ -9,8 +9,8 @@ name: E2E (Android)
 # lives: docs/flows/README.md, "In CI".
 #
 # `pull_request`, never `pull_request_target`: fork PRs run this with a
-# read-only token and no secrets — the job needs none (the demo password is a
-# seed constant, the API secrets are generated per run).
+# read-only token and no secrets — the job needs none (the sign-in code is local
+# to this job, the API secrets are generated per run).
 
 on:
   pull_request:
@@ -47,6 +47,7 @@ jobs:
     env:
       DATABASE_URL: postgres://kavtsya:kavtsya@localhost:5432/kavtsya_e2e
       PORT: "3000"
+      DEV_SIGN_IN_CODE: "123456"
       BETTER_AUTH_URL: http://localhost:3000
 
     steps:

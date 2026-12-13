@@ -9,7 +9,6 @@ tags:
     file: subflows/sign-in.yaml
     env:
       EMAIL: "demo.customer@kavtsya.test"
-- runFlow: subflows/dismiss-save-password.yaml
 - extendedWaitUntil:
     visible:
       id: "customer-home.settings"

@@ -17,7 +17,6 @@ tags:
       EMAIL: "barista@kavtsya.test"
 # With an active shift the app pins straight into the kiosk — the viewfinder is
 # the Mode's own surface, so it doubles as the dispatch assertion.
-- runFlow: subflows/dismiss-save-password.yaml
 - extendedWaitUntil:
     visible:
       id: "scan.viewfinder"

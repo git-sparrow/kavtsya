@@ -10,9 +10,6 @@ appId: ${APP_ID}
 ---
 - launchApp:
     clearState: true
-# A keychain prompt stranded by an interrupted run would hide the whole app from
-# Maestro (it only sees the frontmost system window), so clear one if present.
-- runFlow: dismiss-save-password.yaml
 # Wait for paint. There is no single element common to every landing surface —
 # the redesign's RoleHeader replaced the "Кавця" wordmark on the mode homes, so
 # that old anchor now matches the auth screen ONLY. Wait for whichever surface we

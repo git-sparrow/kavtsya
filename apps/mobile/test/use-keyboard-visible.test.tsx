@@ -5,7 +5,7 @@ import { act, cleanup, renderHook } from "./support/render-hook";
 /**
  * `Screen` drops its bottom safe-area padding and EdgeFade while the keyboard
  * is open (#382). A Screen that mounts while the keyboard is still animating
- * away (Return on the sign-in password field lands on Customer home) must start
+ * away (entering the sixth sign-in digit lands on Customer home) must start
  * in the hidden layout: the hide event it would wait for has already fired.
  */
 
