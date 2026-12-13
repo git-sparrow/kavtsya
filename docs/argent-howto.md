@@ -141,6 +141,12 @@ Tips learned wiring this up (2026-07-10):
   `xcrun simctl privacy booted grant camera host.exp.Exponent`
 - Expo Go's first-launch dev-menu sheet covers the app; Claude dismisses it by tapping outside the
   sheet (top of the screen), not "Continue".
+- Expo Go's floating dev-tools button sits over the top-right corner, where the home screens put
+  «Налаштування», and takes the taps meant for it. Turn it off with the "Tools button" switch in
+  the dev menu before driving top-right controls (seen on Expo Go 57, 2026-12-12).
+- `pnpm dev:api` and `pnpm dev:mobile` stay in the foreground until their server exits: start
+  each in its own background command, and stop them with `pnpm dev:stop`. A command chained
+  after one runs only once that server stops.
 - Re-open the app deterministically with `open-url` → `exp://<lan-ip>:8081` (Metro prints it).
 - **Demo fixtures**: `pnpm db:seed-demo` (idempotent, additive, local dev DB only) creates/restores
   the defined demo world — run it after any `db:reset`, or before a session to pin the state.
