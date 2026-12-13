@@ -113,6 +113,7 @@ it("blocks another sign-in while the social sheet is open, then lets email proce
     void result.current.startSocial("google");
     void result.current.send();
   });
+  expect(result.current.state).toEqual({ step: "email", busy: "apple" });
   expect(authorizeSocialSignIn).toHaveBeenCalledExactlyOnceWith("apple");
   expect(send).not.toHaveBeenCalled();
 

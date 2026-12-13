@@ -3,13 +3,18 @@ import {
   ActivityIndicator,
   Pressable,
   type View,
-  type ViewProps,
+  useWindowDimensions,
 } from "react-native";
 
 import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
-export const BUTTON_MIN_HEIGHT = 48;
+export function useButtonMinHeight() {
+  const t = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const lineHeight = t.font.size.base * t.font.lineHeight.normal * fontScale;
+  return Math.max(48, Math.ceil(lineHeight) + 2 * t.space[3]);
+}
 
 /** Button variants (shared-component catalog §1). */
 type Variant = "primary" | "secondary" | "quiet" | "danger";
@@ -31,7 +36,6 @@ export function Button({
   disabled = false,
   busy = false,
   testID,
-  onLayout,
   ref,
 }: {
   title: string;
@@ -40,10 +44,10 @@ export function Button({
   disabled?: boolean;
   busy?: boolean;
   testID?: string;
-  onLayout?: ViewProps["onLayout"];
   ref?: Ref<View>;
 }) {
   const t = useTheme();
+  const minHeight = useButtonMinHeight();
   const isPrimary = variant === "primary";
   const isQuiet = variant === "quiet";
   const isDanger = variant === "danger";
@@ -69,7 +73,6 @@ export function Button({
     <Pressable
       ref={ref}
       testID={testID}
-      onLayout={onLayout}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={{ disabled: isDisabled, busy }}
@@ -77,7 +80,7 @@ export function Button({
         {
           borderRadius: t.radius.md,
           paddingVertical: t.space[3],
-          minHeight: isQuiet ? 44 : BUTTON_MIN_HEIGHT, // ≥44pt touch target (a11y floor)
+          minHeight: isQuiet ? 44 : minHeight, // ≥44pt touch target (a11y floor)
           alignItems: "center",
           justifyContent: "center",
         },

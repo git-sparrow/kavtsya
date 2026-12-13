@@ -1,56 +1,36 @@
-import {
-  AppleAuthenticationButton,
-  AppleAuthenticationButtonStyle,
-  AppleAuthenticationButtonType,
-} from "expo-apple-authentication";
-import { useEffect, useRef, useState } from "react";
-import {
-  AccessibilityInfo,
-  ActivityIndicator,
-  Keyboard,
-  StyleSheet,
-  View,
-  type TextInput,
-} from "react-native";
+import { useRef } from "react";
+import { Keyboard, type TextInput } from "react-native";
 
-import { BUTTON_MIN_HEIGHT, Button } from "@/components/button";
+import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { Screen } from "@/components/screen";
 import { ErrorText, Heading, Muted, Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
+import { AppleButton } from "@/features/account/apple-button";
+import { HiddenEmailConfirmation } from "@/features/account/hidden-email-confirmation";
 import { useSignedInAccountId } from "@/features/account/signed-in-account";
-import { type Provider } from "@/features/account/social-sign-in";
-import { useSignInProviders } from "@/features/account/social-sign-in-native";
+import { appleSignInProgress } from "@/features/account/social-sign-in";
+import {
+  type Provider,
+  useSignInProviders,
+} from "@/features/account/social-sign-in-native";
+import { useAnnounce } from "@/features/account/use-announce";
 import {
   useNameForm,
   useSessionRecovery,
   useSignInForm,
 } from "@/features/account/use-sign-in-form";
 
-import { useTheme } from "@/theme";
-
 export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
 
-function Feedback({
-  text,
-  error = false,
-  heading = false,
-}: {
-  text: string;
-  error?: boolean;
-  heading?: boolean;
-}) {
-  useEffect(() => AccessibilityInfo.announceForAccessibility(text), [text]);
-  if (heading) return <Heading accessibilityRole="header">{text}</Heading>;
-  return error ? (
-    <ErrorText testID="sign-in.error">{text}</ErrorText>
-  ) : (
-    <Text>{text}</Text>
-  );
+function AnnouncedText({ text }: { text: string }) {
+  useAnnounce(text);
+  return <Text>{text}</Text>;
 }
 
 function NameStep() {
   const form = useNameForm();
+  useAnnounce(form.error);
   return (
     <Card>
       <Heading>Як тебе звати?</Heading>
@@ -71,7 +51,7 @@ function NameStep() {
         returnKeyType="done"
         onSubmitEditing={form.save}
       />
-      {form.error && <Feedback error text={form.error} />}
+      {form.error && <ErrorText testID="sign-in.error">{form.error}</ErrorText>}
       <Button
         testID="sign-in.submit"
         title="Зберегти ім’я"
@@ -93,12 +73,14 @@ function NameStep() {
 
 function WaitingForSession({ method }: { method: "email" | Provider }) {
   const { canRetry, retry } = useSessionRecovery();
-  if (!canRetry) return <Feedback text="Готово! Відкриваємо Кавцю…" />;
+  const message = canRetry
+    ? `${method === "email" ? "Код" : "Вхід"} підтверджено. Перевір з’єднання й спробуй ще раз.`
+    : "Готово! Відкриваємо Кавцю…";
+  useAnnounce(message);
+  if (!canRetry) return <Text>{message}</Text>;
   return (
     <Card>
-      <Feedback
-        text={`${method === "email" ? "Код" : "Вхід"} підтверджено. Перевір з’єднання й спробуй ще раз.`}
-      />
+      <Text>{message}</Text>
       <Button
         testID="sign-in.retry"
         title="Спробувати ще раз"
@@ -108,140 +90,39 @@ function WaitingForSession({ method }: { method: "email" | Provider }) {
   );
 }
 
-function AppleButton({
-  height,
-  disabled,
-  busy,
-  onPress,
-}: {
-  height: number;
-  disabled: boolean;
-  busy: boolean;
-  onPress: () => void;
-}) {
-  const t = useTheme();
-  const dark = t.themeName === "dark";
-  const activate = () => {
-    if (!disabled) onPress();
-  };
-
-  return (
-    <View>
-      <AppleAuthenticationButton
-        testID="sign-in.apple"
-        accessible
-        accessibilityLabel="Продовжити з Apple"
-        accessibilityRole="button"
-        accessibilityState={{ disabled, busy }}
-        onAccessibilityTap={activate}
-        pointerEvents={disabled ? "none" : "auto"}
-        buttonType={AppleAuthenticationButtonType.CONTINUE}
-        buttonStyle={
-          dark
-            ? AppleAuthenticationButtonStyle.WHITE
-            : AppleAuthenticationButtonStyle.BLACK
-        }
-        cornerRadius={t.radius.md}
-        style={{ height, width: "100%", opacity: disabled ? 0.6 : 1 }}
-        onPress={activate}
-      />
-      {busy && (
-        <View
-          pointerEvents="none"
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              alignItems: "center",
-              justifyContent: "center",
-              borderRadius: t.radius.md,
-              backgroundColor: dark ? "#fff" : "#000",
-            },
-          ]}
-        >
-          <ActivityIndicator color={dark ? "#000" : "#fff"} />
-        </View>
-      )}
-    </View>
-  );
-}
-
-function HiddenEmailConfirmation({
-  busy,
-  error,
-  confirm,
-  useEmail,
-}: {
-  busy: boolean;
-  error?: string;
-  confirm: () => void;
-  useEmail: () => void;
-}) {
-  return (
-    <Card>
-      <Feedback heading text="Apple приховав твій email" />
-      <Text>
-        Тож ми не знайдемо акаунт, який ти створив раніше через email. Уже маєш
-        акаунт Кавці? Увійди кодом із листа.
-      </Text>
-      <Button
-        testID="sign-in.create-hidden-email-account"
-        title="Я тут уперше — створити акаунт"
-        onPress={confirm}
-        busy={busy}
-      />
-      <Button
-        testID="sign-in.use-email"
-        title="У мене вже є акаунт"
-        onPress={useEmail}
-        variant="quiet"
-        disabled={busy}
-      />
-      {busy && <Feedback text="Входимо через Apple…" />}
-      {error && <Feedback error text={error} />}
-    </Card>
-  );
-}
-
 function CustomerSignIn() {
   const codeInput = useRef<TextInput>(null);
   const form = useSignInForm(codeInput);
   const providers = useSignInProviders();
-  const [googleHeight, setGoogleHeight] = useState(BUTTON_MIN_HEIGHT);
   const { state } = form;
-
-  if (state.step === "verified")
-    return <WaitingForSession method={state.method} />;
-
-  const social = state.step === "social" ? state.provider : undefined;
-  if (
-    state.step === "confirmation" ||
-    (state.step === "social" && state.credential)
-  )
-    return (
-      <HiddenEmailConfirmation
-        busy={!!social}
-        error={state.step === "confirmation" ? state.error : undefined}
-        confirm={form.confirmHiddenEmail}
-        useEmail={form.changeEmail}
-      />
-    );
-
-  const busy = state.step === "social" || !!state.busy;
-  const error = state.step === "social" ? undefined : state.error;
+  useAnnounce(
+    state.step === "email" || state.step === "code" ? state.error : undefined,
+  );
 
   function startSocial(provider: Provider) {
     Keyboard.dismiss();
     return form.startSocial(provider);
   }
 
-  return (
-    <Card>
-      {state.step !== "code" ? (
-        <>
+  switch (state.step) {
+    case "verified":
+      return <WaitingForSession method={state.method} />;
+    case "confirmation":
+      return (
+        <HiddenEmailConfirmation
+          busy={state.busy === true}
+          error={state.error}
+          confirm={form.confirmHiddenEmail}
+          useEmail={form.changeEmail}
+        />
+      );
+    case "email": {
+      const busy = !!state.busy;
+      return (
+        <Card>
           {providers?.apple && (
             <AppleButton
-              height={Math.max(BUTTON_MIN_HEIGHT, googleHeight)}
-              busy={social === "apple"}
+              busy={state.busy === "apple"}
               disabled={busy}
               onPress={() => startSocial("apple")}
             />
@@ -252,17 +133,15 @@ function CustomerSignIn() {
               title="Продовжити з Google"
               variant="secondary"
               onPress={() => startSocial("google")}
-              onLayout={({ nativeEvent }) =>
-                setGoogleHeight(nativeEvent.layout.height)
-              }
-              busy={social === "google"}
+              busy={state.busy === "google"}
               disabled={busy}
             />
           )}
-          {social && (
-            <Feedback
-              text={`Входимо через ${social === "apple" ? "Apple" : "Google"}…`}
-            />
+          {state.busy === "apple" && (
+            <AnnouncedText text={appleSignInProgress} />
+          )}
+          {state.busy === "google" && (
+            <AnnouncedText text="Входимо через Google…" />
           )}
           {(providers?.apple || providers?.google) && <Muted>або</Muted>}
           <TextField
@@ -270,7 +149,7 @@ function CustomerSignIn() {
             accessibilityLabel="Email"
             accessibilityState={{
               disabled: busy,
-              busy: state.step === "email" && busy,
+              busy,
             }}
             style={{ minHeight: 44 }}
             placeholder="Email"
@@ -288,14 +167,21 @@ function CustomerSignIn() {
             testID="sign-in.submit"
             title="Продовжити з email"
             onPress={form.send}
-            busy={state.step === "email" && busy}
+            busy={state.busy === "send"}
             disabled={busy}
           />
-        </>
-      ) : (
-        <>
+          {state.error && (
+            <ErrorText testID="sign-in.error">{state.error}</ErrorText>
+          )}
+        </Card>
+      );
+    }
+    case "code": {
+      const busy = !!state.busy;
+      return (
+        <Card>
           <Heading>Введи код із листа</Heading>
-          <Feedback
+          <AnnouncedText
             text={`Надіслали 6 цифр на ${state.email}. Код діє 5 хвилин.`}
           />
           <TextField
@@ -317,7 +203,7 @@ function CustomerSignIn() {
             onChangeText={form.enterCode}
             editable={!busy}
           />
-          {state.busy === "verify" && <Feedback text="Перевіряємо код…" />}
+          {state.busy === "verify" && <AnnouncedText text="Перевіряємо код…" />}
           <Button
             testID="sign-in.resend"
             title={
@@ -337,11 +223,13 @@ function CustomerSignIn() {
             onPress={form.changeEmail}
             disabled={busy}
           />
-        </>
-      )}
-      {error && <Feedback error text={error} />}
-    </Card>
-  );
+          {state.error && (
+            <ErrorText testID="sign-in.error">{state.error}</ErrorText>
+          )}
+        </Card>
+      );
+    }
+  }
 }
 
 export default function SignIn() {

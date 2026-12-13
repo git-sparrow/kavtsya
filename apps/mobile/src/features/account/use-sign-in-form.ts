@@ -5,35 +5,12 @@ import { authClient } from "@/lib/auth-client";
 
 import { signOut } from "./sign-out";
 import {
-  REQUEST_FAILED,
-  TOO_MANY_ATTEMPTS,
-  socialFailure,
+  failureMessage,
   submitSocialSignIn,
-  type Provider,
   type SignInFailure,
   type SignInState,
-  type SocialAttempt,
 } from "./social-sign-in";
-import { authorizeSocialSignIn } from "./social-sign-in-native";
-
-type Action = "send" | "verify" | "save" | "signOut";
-
-const OFFLINE = "Перевір з’єднання з інтернетом і спробуй ще раз.";
-
-function message(action: Action, error: SignInFailure) {
-  if (error.code === "SIGN_IN_ADDRESS_LOCKED")
-    return "Забагато невдалих спроб для цієї адреси. Спробуй пізніше.";
-  if (error.code === "SIGN_IN_HOURLY_LIMIT")
-    return "На цю адресу вже надіслали 5 кодів за годину. Спробуй пізніше.";
-  if (error.status === 429 || error.code === "TOO_MANY_ATTEMPTS")
-    return TOO_MANY_ATTEMPTS;
-  if (error.code === "OTP_EXPIRED")
-    return "Час дії коду минув. Запроси новий код.";
-  if (error.code === "INVALID_OTP")
-    return "Код не підходить. Перевір цифри або запроси новий код.";
-  if (action === "send" && error.status === 400) return "Перевір адресу email.";
-  return REQUEST_FAILED;
-}
+import { type Provider } from "./social-sign-in-native";
 
 function useSubmission<State>(initial: State) {
   const [state, setState] = useState(initial);
@@ -42,14 +19,15 @@ function useSubmission<State>(initial: State) {
   async function run(
     pending: State,
     request: () => Promise<State>,
-    onException: () => State,
+    onException?: () => State,
   ) {
     if (inFlight.current) return;
     inFlight.current = true;
     setState(pending);
     try {
       setState(await request());
-    } catch {
+    } catch (error) {
+      if (!onException) throw error;
       setState(onException());
     } finally {
       inFlight.current = false;
@@ -59,14 +37,19 @@ function useSubmission<State>(initial: State) {
   return { state, setState, run, isSubmitting: () => inFlight.current };
 }
 
+function remainingSeconds(resendAt: number) {
+  return Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+}
+
 export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
   const { state, setState, run, isSubmitting } = useSubmission<SignInState>({
     step: "email",
   });
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
-  const [seconds, setSeconds] = useState(0);
+  const [, setClock] = useState(0);
   const resendAt = state.step === "code" ? state.resendAt : 0;
+  const seconds = remainingSeconds(resendAt);
 
   useEffect(() => {
     if (state.step === "code" && state.error && !state.busy)
@@ -76,9 +59,8 @@ export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
   useEffect(() => {
     if (!resendAt) return;
     const timer = setInterval(() => {
-      const remaining = Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
-      setSeconds(remaining);
-      if (!remaining) clearInterval(timer);
+      setClock(Date.now());
+      if (!remainingSeconds(resendAt)) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
   }, [resendAt]);
@@ -86,7 +68,7 @@ export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
   function send() {
     if (isSubmitting() || (state.step !== "email" && state.step !== "code"))
       return;
-    if (state.step === "code" && seconds > 0) return;
+    if (state.step === "code" && remainingSeconds(state.resendAt) > 0) return;
     const address = state.step === "email" ? email.trim() : state.email;
     const failure = (error: string): SignInState => ({
       ...state,
@@ -102,16 +84,15 @@ export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
           email: address,
           type: "sign-in",
         });
-        if (error) return failure(message("send", error));
+        if (error) return failure(failureMessage("send", error));
         setCode("");
-        setSeconds(SIGN_IN_RESEND_SECONDS);
         return {
           step: "code",
           email: address,
           resendAt: Date.now() + SIGN_IN_RESEND_SECONDS * 1000,
         };
       },
-      () => failure(OFFLINE),
+      () => failure(failureMessage("send")),
     );
   }
 
@@ -123,22 +104,27 @@ export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
       if (state.error) setState({ ...state, error: undefined });
       return;
     }
-    const failure = (error: string): SignInState => {
-      setCode("");
-      return { ...state, busy: undefined, error };
-    };
+    const failure = (error: string): SignInState => ({
+      ...state,
+      busy: undefined,
+      error,
+    });
     return run(
       { ...state, busy: "verify", error: undefined },
       async () => {
-        const { error } = await authClient.signIn.emailOtp({
-          email: state.email,
-          otp,
-        });
-        return error
-          ? failure(message("verify", error))
-          : { step: "verified", method: "email" };
+        try {
+          const { error } = await authClient.signIn.emailOtp({
+            email: state.email,
+            otp,
+          });
+          return error
+            ? failure(failureMessage("verify", error))
+            : { step: "verified", method: "email" };
+        } finally {
+          setCode("");
+        }
       },
-      () => failure(OFFLINE),
+      () => failure(failureMessage("verify")),
     );
   }
 
@@ -149,26 +135,18 @@ export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
     setCode("");
   }
 
-  function signInSocial(attempt: SocialAttempt) {
-    return run(
-      { step: "social", ...attempt },
-      () =>
-        submitSocialSignIn(
-          attempt,
-          authorizeSocialSignIn,
-          authClient.signIn.social,
-        ),
-      () => socialFailure(attempt),
+  function startSocial(provider: Provider) {
+    if (state.step !== "email") return;
+    return run({ step: "email", busy: provider }, () =>
+      submitSocialSignIn(provider),
     );
   }
 
-  function startSocial(provider: Provider) {
-    if (state.step === "email") return signInSocial({ provider });
-  }
-
   function confirmHiddenEmail() {
-    if (state.step === "confirmation")
-      return signInSocial({ provider: "apple", credential: state.credential });
+    if (state.step !== "confirmation") return;
+    return run({ ...state, busy: true, error: undefined }, () =>
+      submitSocialSignIn("apple", state),
+    );
   }
 
   return {
@@ -200,9 +178,9 @@ export function useNameForm() {
       { busy: action },
       async () => {
         const { error } = await request();
-        return error ? { error: message(action, error) } : {};
+        return error ? { error: failureMessage(action, error) } : {};
       },
-      () => ({ error: OFFLINE }),
+      () => ({ error: failureMessage(action) }),
     );
   }
 

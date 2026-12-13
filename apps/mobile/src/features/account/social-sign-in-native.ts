@@ -1,4 +1,4 @@
-import { signInProvidersSchema } from "@kavtsya/shared";
+import { signInProvidersSchema, type SignInProviders } from "@kavtsya/shared";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Crypto from "expo-crypto";
 import { Platform, TurboModuleRegistry } from "react-native";
@@ -6,12 +6,21 @@ import { Platform, TurboModuleRegistry } from "react-native";
 import { apiFetch } from "@/lib/auth-client";
 import { useApiResource } from "@/lib/use-api-resource";
 
-import {
-  type AppleCredential,
-  type Provider,
-  type SocialCredential,
-  visibleSignInProviders,
-} from "./social-sign-in";
+export type Provider = keyof SignInProviders;
+
+export type AppleCredential = {
+  provider: "apple";
+  user: string;
+  authorizationCode: string;
+  idToken: {
+    token: string;
+    nonce: string;
+    user?: { name: { firstName?: string; lastName?: string } };
+  };
+};
+
+export type SocialCredential =
+  AppleCredential | { provider: "google"; idToken: { token: string } };
 
 type GoogleSignin =
   typeof import("@react-native-google-signin/google-signin").GoogleSignin;
@@ -26,18 +35,18 @@ async function loadProviders() {
   const providers = error ? null : signInProvidersSchema.safeParse(data);
   if (!providers?.success) return null;
 
-  const appleAvailable =
-    providers.data.apple &&
-    Platform.OS === "ios" &&
-    (await AppleAuthentication.isAvailableAsync().catch(() => false));
-
-  return visibleSignInProviders(providers.data, {
-    platform: Platform.OS,
-    appleAvailable,
-    googleAvailable: !!TurboModuleRegistry.get("RNGoogleSignin"),
-    googleWebClientId,
-    googleIosClientId,
-  });
+  return {
+    apple:
+      providers.data.apple &&
+      Platform.OS === "ios" &&
+      (await AppleAuthentication.isAvailableAsync().catch(() => false)),
+    google:
+      providers.data.google &&
+      !!googleWebClientId &&
+      (Platform.OS === "android" ||
+        (Platform.OS === "ios" && !!googleIosClientId)) &&
+      !!TurboModuleRegistry.get("RNGoogleSignin"),
+  };
 }
 
 export function useSignInProviders() {
@@ -56,7 +65,7 @@ async function authorizeApple(): Promise<AppleCredential | null> {
   );
 
   try {
-    const { identityToken, authorizationCode, fullName } =
+    const { identityToken, authorizationCode, fullName, user } =
       await AppleAuthentication.signInAsync({
         requestedScopes: [
           AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
@@ -72,6 +81,7 @@ async function authorizeApple(): Promise<AppleCredential | null> {
     const lastName = fullName?.familyName || undefined;
     return {
       provider: "apple",
+      user,
       authorizationCode,
       idToken: {
         token: identityToken,
