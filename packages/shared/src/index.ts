@@ -23,6 +23,14 @@ export const HIDDEN_EMAIL_NEW_ACCOUNT = "HIDDEN_EMAIL_NEW_ACCOUNT";
 export const CONFIRM_NEW_ACCOUNT_HEADER = "x-kavtsya-confirm-new-account";
 
 /**
+ * Carries the native Apple `authorizationCode` beside the ID token on
+ * `/sign-in/social`. The API exchanges it for the refresh token that account
+ * deletion revokes (App Store guideline 5.1.1(v)).
+ */
+export const APPLE_AUTHORIZATION_CODE_HEADER =
+  "x-kavtsya-apple-authorization-code";
+
+/**
  * The café business day's timezone — the ONE place the app names it (#177).
  *
  * Every Kyiv-day rule reads it: the API's JS helpers and SQL fragments (#112,
