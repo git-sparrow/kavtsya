@@ -10,6 +10,7 @@
     "ios": {
       "bundleIdentifier": "com.kavtsya.app",
       "supportsTablet": false,
+      "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
       },

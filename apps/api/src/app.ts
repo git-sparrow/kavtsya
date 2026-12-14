@@ -21,6 +21,7 @@ import { registerCampaignRoutes } from "./routes/campaigns";
 import { registerPushRoutes, registerSignOutRelease } from "./routes/push";
 import { registerRedemptionRoutes } from "./routes/redemptions";
 import { registerRosterRoutes } from "./routes/roster";
+import { registerSignInRoutes } from "./routes/sign-in";
 import { registerShiftRoutes } from "./routes/shifts";
 
 /**
@@ -68,7 +69,11 @@ export type AppEnv = {
  * uptime probe; `/api/auth/*` is Better Auth's own signup/login, which by
  * definition runs before anyone has a session.
  */
-const PUBLIC_PATHS = ["/health", "/api/auth/*"] as const;
+const PUBLIC_PATHS = [
+  "/health",
+  "/api/sign-in/providers",
+  "/api/auth/*",
+] as const;
 
 function containsNul(value: unknown): boolean {
   const pending: unknown[] = [value];
@@ -164,10 +169,12 @@ export function createApp(deps: AppDeps): Hono<AppEnv> {
       "/api/auth/update-user",
       "/api/auth/email-otp/send-verification-otp",
       "/api/auth/sign-in/email-otp",
+      "/api/auth/sign-in/social",
     ],
     (c) => deps.auth.handler(c.req.raw),
   );
   registerHealthRoute(app, deps);
+  registerSignInRoutes(app, deps);
 
   registerMeRoutes(authed, deps);
   registerCafeRoutes(authed, deps);

@@ -115,6 +115,17 @@ shells running the API and `apps/mobile/.maestro/capture.sh`. It overrides
 every code, including the review code. Never set it in production. The API
 refuses to start there if it is present.
 
+### Native sign-in
+
+Leave a provider's variables unset to hide its button. Set each group
+together on Railway’s `api` service. Enable Apple before Google in production.
+
+- Apple uses `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`. Seal the
+  private key. Paste the full .p8 PEM with real newlines or literal `\n`.
+- Google uses `GOOGLE_WEB_CLIENT_ID` and `GOOGLE_IOS_CLIENT_ID`.
+
+Check `GET /api/sign-in/providers` after deployment.
+
 ## DNS
 
 `api.kavtsya.com` is a CNAME in Cloudflare to the target Railway shows for the
@@ -522,6 +533,13 @@ read via the `llms.txt` index on 2026-10-14).
 distribution and `production` for TestFlight/Play (Android AAB). Both bundle
 `EXPO_PUBLIC_API_URL=https://api.kavtsya.com`: preview uses real production data
 and writes. Preview is not a store build or a staging backend.
+
+For Google sign-in, set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in the EAS environment
+for each profile where the feature is enabled. iOS also needs
+`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` so Expo can register the callback URL scheme
+during the native build. Both values are public OAuth client IDs. An iOS build
+without `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` ships without a Google sign-in
+button. The API controls which sign-in providers are enabled.
 
 Before a new marketed release, change `expo.version` in `app.json` through a PR;
 leave it unchanged for replacement builds of that release. EAS owns

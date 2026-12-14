@@ -335,3 +335,51 @@ test("the password reset callback is absent", async () => {
       .status,
   ).toBe(404);
 });
+
+const appleEnv = {
+  APPLE_TEAM_ID: "team",
+  APPLE_KEY_ID: "key",
+  APPLE_PRIVATE_KEY: "line1\\nline2",
+};
+const googleEnv = { GOOGLE_WEB_CLIENT_ID: "web", GOOGLE_IOS_CLIENT_ID: "ios" };
+
+test.each([
+  { APPLE_TEAM_ID: "team" },
+  { APPLE_KEY_ID: "key" },
+  { APPLE_PRIVATE_KEY: "pem" },
+  { APPLE_TEAM_ID: "team", APPLE_KEY_ID: "key" },
+  { APPLE_TEAM_ID: "team", APPLE_PRIVATE_KEY: "pem" },
+  { APPLE_KEY_ID: "key", APPLE_PRIVATE_KEY: "pem" },
+  { GOOGLE_WEB_CLIENT_ID: "web" },
+  { GOOGLE_IOS_CLIENT_ID: "ios" },
+])("rejects partial social credentials %j", (partial) => {
+  for (const NODE_ENV of ["development", "test", "production"]) {
+    expect(() => loadEnv({ ...env, NODE_ENV, ...partial })).toThrow(/together/);
+  }
+});
+
+test("only production requires Apple alongside Google and accepts escaped PEM lines", () => {
+  expect(loadEnv({ ...env, ...googleEnv })).toMatchObject({
+    google: { webClientId: "web", iosClientId: "ios" },
+  });
+  expect(() =>
+    loadEnv({ ...env, ...googleEnv, NODE_ENV: "production" }),
+  ).toThrow(/requires Apple/);
+  expect(
+    loadEnv({ ...env, ...appleEnv, ...googleEnv, NODE_ENV: "production" }).apple
+      ?.privateKey,
+  ).toBe("line1\nline2");
+});
+
+test("production limits social sign-in to twenty requests per IP per minute", async () => {
+  const instance = createAuth({ ...options(), sendSignInCode: async () => {} });
+  for (let i = 0; i <= 20; i++) {
+    const response = await post(
+      "/api/auth/sign-in/social",
+      { provider: "google", idToken: { token: "invalid" } },
+      instance,
+      "203.0.113.43",
+    );
+    expect(response.status).toBe(i < 20 ? 404 : 429);
+  }
+});

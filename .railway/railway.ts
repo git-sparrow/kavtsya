@@ -50,6 +50,11 @@ export default defineRailway(() => {
       QR_TOKEN_SECRET: preserve(),
       RESEND_API_KEY: preserve(),
       SIGN_IN_EMAIL_FROM: preserve(),
+      APPLE_TEAM_ID: preserve(),
+      APPLE_KEY_ID: preserve(),
+      APPLE_PRIVATE_KEY: preserve(),
+      GOOGLE_WEB_CLIENT_ID: preserve(),
+      GOOGLE_IOS_CLIENT_ID: preserve(),
     },
   });
 

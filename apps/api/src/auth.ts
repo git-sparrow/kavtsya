@@ -5,6 +5,8 @@ import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
 import type { Pool } from "pg";
 import { z } from "zod";
+import { APPLE_BUNDLE_ID, type AppleClient } from "./apple";
+import { socialSignIn, socialPath } from "./social-sign-in";
 import { defaultSendLimits, reserveAttempt } from "./sign-in-limits";
 
 /**
@@ -27,6 +29,8 @@ export type SignInCodeSender = (message: {
 }) => Promise<void>;
 
 export interface AuthOptions {
+  apple?: AppleClient;
+  google?: { webClientId: string; iosClientId: string };
   sendSignInCode: SignInCodeSender | undefined;
   review?: { email: string; code: string };
   devCode?: string;
@@ -59,6 +63,8 @@ export function createAuth({
   review,
   devCode,
   sendLimits,
+  apple,
+  google,
 }: AuthOptions) {
   if (production && devCode !== undefined)
     throw new Error("DEV_SIGN_IN_CODE is forbidden in production");
@@ -70,6 +76,31 @@ export function createAuth({
   const verify = "/sign-in/email-otp";
   const reviewEmail = review?.email.toLowerCase();
   return betterAuth({
+    socialProviders: {
+      ...(apple && {
+        apple: {
+          clientId: APPLE_BUNDLE_ID,
+          // Expo Go's audience is unverified. Never accept it in production.
+          audience: production
+            ? [APPLE_BUNDLE_ID]
+            : [APPLE_BUNDLE_ID, "host.exp.Exponent"],
+        },
+      }),
+      ...(google && {
+        google: {
+          clientId: [google.webClientId, google.iosClientId],
+          mapProfileToUser(profile) {
+            return {
+              emailVerified:
+                profile.email_verified === true &&
+                (/@(gmail|googlemail)[.]com$/i.test(profile.email) ||
+                  !!profile.hd),
+            };
+          },
+        },
+      }),
+    },
+    account: { encryptOAuthTokens: true },
     database,
     secret,
     baseURL,
@@ -77,6 +108,7 @@ export function createAuth({
     rateLimit: {
       enabled: production,
       customRules: {
+        [socialPath]: { window: 60, max: 20 },
         [send]: { window: 60, max: 20 },
         [verify]: { window: 60, max: 20 },
       },
@@ -142,6 +174,7 @@ export function createAuth({
           }
         },
       }),
+      socialSignIn(database, apple),
     ],
     trustedOrigins: production ? [APP_ORIGIN] : [APP_ORIGIN, "exp://"],
     // IP tracking stays on (no `advanced.ipAddress.disableIpTracking`): the

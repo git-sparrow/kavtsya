@@ -130,6 +130,12 @@ and survives DHCP moving your machine. Set it only to point at an API that is *n
 the Metro host (a deployed environment or a tunnel); a stale value there is the first
 thing to suspect when a device can't reach the API.
 
+Google sign-in uses optional public OAuth client IDs in `apps/mobile`'s local
+environment. Set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` for Android and iOS, and
+`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` for iOS. Rebuild the native iOS app after changing
+its client ID so the callback URL scheme is updated. Both providers also need
+to be enabled by the API. See [mobile deployment](docs/deploy.md#profiles-and-versions).
+
 For a populated app, seed the demo world:
 
 ```bash

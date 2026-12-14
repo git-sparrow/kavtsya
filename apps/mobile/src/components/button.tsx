@@ -1,8 +1,20 @@
 import type { Ref } from "react";
-import { ActivityIndicator, Pressable, type View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  type View,
+  useWindowDimensions,
+} from "react-native";
 
 import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
+
+export function useButtonMinHeight() {
+  const t = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const lineHeight = t.font.size.base * t.font.lineHeight.normal * fontScale;
+  return Math.max(48, Math.ceil(lineHeight) + 2 * t.space[3]);
+}
 
 /** Button variants (shared-component catalog §1). */
 type Variant = "primary" | "secondary" | "quiet" | "danger";
@@ -35,6 +47,7 @@ export function Button({
   ref?: Ref<View>;
 }) {
   const t = useTheme();
+  const minHeight = useButtonMinHeight();
   const isPrimary = variant === "primary";
   const isQuiet = variant === "quiet";
   const isDanger = variant === "danger";
@@ -67,7 +80,7 @@ export function Button({
         {
           borderRadius: t.radius.md,
           paddingVertical: t.space[3],
-          minHeight: isQuiet ? 44 : 48, // ≥44pt touch target (a11y floor)
+          minHeight: isQuiet ? 44 : minHeight, // ≥44pt touch target (a11y floor)
           alignItems: "center",
           justifyContent: "center",
         },

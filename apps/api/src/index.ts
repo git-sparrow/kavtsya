@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { Pool } from "pg";
+import { createAppleClient } from "./apple";
 import { createApp } from "./app";
 import { assertProductionOrigins, createAuth } from "./auth";
 import { systemClock } from "./clock";
@@ -17,6 +18,10 @@ const db = createDb(env.DATABASE_URL);
 const authPool = new Pool({ connectionString: env.DATABASE_URL });
 const auth = createAuth({
   database: authPool,
+  apple: env.apple
+    ? await createAppleClient({ ...env.apple, fetch, clock: systemClock })
+    : undefined,
+  google: env.google,
   secret: env.BETTER_AUTH_SECRET,
   baseURL: env.BETTER_AUTH_URL,
   sendSignInCode:

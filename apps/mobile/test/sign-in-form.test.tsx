@@ -7,6 +7,10 @@ vi.mock("@/features/account/sign-out", () => ({ signOut }));
 const send = vi.fn();
 const verify = vi.fn();
 const updateUser = vi.fn();
+const authorizeSocialSignIn = vi.fn();
+vi.mock("@/features/account/social-sign-in-native", () => ({
+  authorizeSocialSignIn,
+}));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     emailOtp: { sendVerificationOtp: send },
@@ -44,12 +48,12 @@ async function begin(focus = vi.fn()) {
 it("sends once and submits the sixth digit automatically", async () => {
   const result = await begin();
   expect(send).toHaveBeenCalledExactlyOnceWith({ email, type: "sign-in" });
-  expect(result.current.state).toEqual({ step: "code", email });
+  expect(result.current.state).toMatchObject({ step: "code", email });
   await act(() => result.current.enterCode("01a234"));
   expect(verify).not.toHaveBeenCalled();
   await act(() => result.current.enterCode("012345"));
   expect(verify).toHaveBeenCalledExactlyOnceWith({ email, otp: "012345" });
-  expect(result.current.verified).toBe(true);
+  expect(result.current.state).toEqual({ step: "verified", method: "email" });
 });
 
 it("counts down before resending and lets the Customer correct the address", async () => {
@@ -79,16 +83,47 @@ it.each([
   const result = await begin();
   verify.mockResolvedValueOnce({ error: { code, status: 400 } });
   await act(() => result.current.enterCode("123456"));
-  expect(result.current.error).toContain(copy);
+  expect(result.current.state).toMatchObject({
+    error: expect.stringContaining(copy),
+  });
   expect(result.current.code).toBe("");
 });
 
 it("keeps the address editable when offline", async () => {
   send.mockRejectedValueOnce(new Error());
   const result = await begin();
-  expect(result.current.state.step).toBe("email");
-  expect(result.current.error).toContain("інтернет");
-  expect(result.current.busy).toBeNull();
+  expect(result.current.state).toMatchObject({
+    step: "email",
+    error: expect.stringContaining("інтернет"),
+  });
+  await act(() => result.current.send());
+  expect(result.current.state.step).toBe("code");
+});
+
+it("blocks another sign-in while the social sheet is open, then lets email proceed after cancellation", async () => {
+  const { result } = renderHook(useSignInForm, {
+    initialProps: { current: null },
+  });
+  const sheet = Promise.withResolvers<null>();
+  authorizeSocialSignIn.mockReturnValueOnce(sheet.promise);
+  act(() => result.current.setEmail(email));
+  let cancelled: Promise<void> | undefined;
+  act(() => {
+    cancelled = result.current.startSocial("apple");
+    void result.current.startSocial("google");
+    void result.current.send();
+  });
+  expect(result.current.state).toEqual({ step: "email", busy: "apple" });
+  expect(authorizeSocialSignIn).toHaveBeenCalledExactlyOnceWith("apple");
+  expect(send).not.toHaveBeenCalled();
+
+  await act(async () => {
+    sheet.resolve(null);
+    await cancelled;
+  });
+  expect(result.current.state).toEqual({ step: "email" });
+  await act(() => result.current.send());
+  expect(send).toHaveBeenCalledExactlyOnceWith({ email, type: "sign-in" });
 });
 
 it("saves a trimmed, nonempty name", async () => {
@@ -107,11 +142,10 @@ it("returns focus to the empty code field after a failed verification", async ()
   const result = await begin(focus);
   verify.mockResolvedValueOnce({ error: { code: "INVALID_OTP", status: 400 } });
   await act(() => result.current.enterCode("123456"));
-  expect(result.current.busy).toBeNull();
   expect(result.current.code).toBe("");
   expect(focus).toHaveBeenCalledOnce();
   await act(() => result.current.enterCode("654321"));
-  expect(result.current.verified).toBe(true);
+  expect(result.current.state).toEqual({ step: "verified", method: "email" });
 });
 
 it("lets an unnamed account leave through device sign-out without saving", async () => {
