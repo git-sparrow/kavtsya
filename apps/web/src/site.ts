@@ -4,7 +4,7 @@ export { CONTACT_EMAIL };
 
 export const BRAND = "Кавця";
 
-export const CONTROLLER_LEAD = `${BRAND} (Kavtsya) розробляє та підтримує`;
+export const CONTROLLER_LEAD = "Кавцю (Kavtsya) розробляє та підтримує";
 
 export const CONTROLLER_NAME = "Олександр Горобець (Oleksandr Horobets)";
 
