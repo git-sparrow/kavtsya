@@ -122,7 +122,17 @@ together on Railway’s `api` service. Enable Apple before Google in production.
 
 - Apple uses `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY`. Seal the
   private key. Paste the full .p8 PEM with real newlines or literal `\n`.
-- Google uses `GOOGLE_WEB_CLIENT_ID` and `GOOGLE_IOS_CLIENT_ID`.
+- Google uses `GOOGLE_WEB_CLIENT_ID` and `GOOGLE_IOS_CLIENT_ID`. Both are
+  OAuth clients in the Google Cloud project `kavtsya`, owned by
+  `hello@kavtsya.com` (see [DNS](#dns)). Its consent screen is External and
+  in production, and asks only for `openid`, `email` and `profile`. The project
+  also holds one Android client (package `com.kavtsya.app`) per SHA-1 that
+  signs an installed build: the EAS upload key, for preview APKs, and Play's
+  app-signing key (Play Console → Protected with Play → Manage Play app signing,
+  Classical key), for installs from Play. Rotating either key needs a new
+  Android client, or Google sign-in fails on Android with `DEVELOPER_ERROR`.
+  The apps take the IDs from the `EXPO_PUBLIC_` copies in the EAS environments
+  (see [Profiles and versions](#profiles-and-versions)).
 
 Check `GET /api/sign-in/providers` after deployment.
 
@@ -587,6 +597,15 @@ Google Service Account key for Play submissions. EAS stores managed credentials
 on its servers; Apple/Google accounts and store records stay in their portals.
 Keep downloaded keys, service-account JSON and `credentials.json` outside the
 checkout. No credentials belong in `eas.json` or PR evidence.
+
+The Play submission key belongs to the service account `eas-submit`, in the
+same Cloud project as the Google sign-in clients. It has no Cloud roles and
+holds Play Console release permissions for Kavtsya only. EAS Submit accepts
+only a JSON key (Expo's Android submit and `eas.json` pages, read 2026-12-16),
+so EAS keeps the only copy. A non-interactive `eas submit` fails with "Google
+Service Account Keys cannot be set up in --non-interactive mode" until the key
+is assigned to the app's Play submissions: run the first submit interactively
+and pick the uploaded key (observed 2026-12-16).
 
 Keep `KAVTSYA_NO_PUSH` **unset** in the maintainer shell, local env files and both
 EAS environments. That free-team escape hatch strips the push entitlement.
