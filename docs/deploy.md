@@ -147,6 +147,12 @@ the Workers, and a no-op DNS `PATCH` came back `403`. Every change to the
 account (DNS, routing, Workers, deploys) is the maintainer's to approve and
 run.
 
+`hello@kavtsya.com` is also a Google Account, "Kavtsya Ops", created
+2026-12-16 with 2-Step Verification and a recovery phone. It owns the Google
+Cloud project behind Google sign-in and is the user support email that
+Google's consent screen shows. Its sign-in codes arrive through the routing
+above, so keep the `hello@` rule.
+
 ## Website (Cloudflare Workers)
 
 The public pages for the app stores
