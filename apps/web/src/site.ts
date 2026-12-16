@@ -4,13 +4,13 @@ export { CONTACT_EMAIL };
 
 export const BRAND = "Кавця";
 
-export const CONTROLLER_LEAD = `${BRAND} (Kavtsya) розробляє та підтримує`;
+export const CONTROLLER_LEAD = "Кавцю (Kavtsya) розробляє та підтримує";
 
 export const CONTROLLER_NAME = "Олександр Горобець (Oleksandr Horobets)";
 
 export const CONTACT_MAILTO = `mailto:${CONTACT_EMAIL}`;
 
-export const POLICY_EFFECTIVE_DATE = "28 листопада 2026 року";
+export const POLICY_EFFECTIVE_DATE = "16 грудня 2026 року";
 
 export const SENTRY_RETENTION =
   "Звіти про збої Sentry зберігає 30 днів на нашому поточному безкоштовному плані і 90 днів на платному.";
