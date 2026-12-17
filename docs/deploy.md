@@ -127,10 +127,20 @@ together on Railway’s `api` service. Enable Apple before Google in production.
   `hello@kavtsya.com` (see [DNS](#dns)). Its consent screen is External and
   in production, and asks only for `openid`, `email` and `profile`. The project
   also holds one Android client (package `com.kavtsya.app`) per SHA-1 that
-  signs an installed build: the EAS upload key, for preview APKs, and Play's
-  app-signing key (Play Console → Protected with Play → Manage Play app signing,
-  Classical key), for installs from Play. Rotating either key needs a new
-  Android client, or Google sign-in fails on Android with `DEVELOPER_ERROR`.
+  signs an installed build: the EAS upload key, for preview APKs, and each
+  key Play signs with, for installs from Play. Play's quantum-ready signing
+  uses three keys: the previous classical key for Android 16 and lower, and a
+  new classical key plus a post-quantum key for Android 17 and higher. Play
+  Console (Protected with Play → Manage Play app signing) shows only the new
+  pair. Read the previous key's SHA-1 from a Play-installed APK with
+  `apksigner verify --print-certs --max-sdk-version 36` (plain `verify` fails
+  on the post-quantum block). Each key upgrade adds keys, so add an Android
+  client per new SHA-1 and keep the old ones. A missing client makes Google
+  sign-in fail on Android with `DEVELOPER_ERROR`. On 2026-12-17 an API 35
+  emulator was refused until the previous key had a client (#26). Google asks
+  for all three fingerprints
+  ([Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756),
+  read 2026-12-17).
   The apps take the IDs from the `EXPO_PUBLIC_` copies in the EAS environments
   (see [Profiles and versions](#profiles-and-versions)).
 
