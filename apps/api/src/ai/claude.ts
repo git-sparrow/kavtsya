@@ -19,8 +19,7 @@ export interface ClaudeProviderOptions {
 /**
  * Ворожка's voice: the prompt pins the tone (warm, folk, no clichés) in
  * Ukrainian because the output must be Ukrainian, and carries few-shot
- * examples — the first
- * smoke run (2026-07-09) showed the tone landing but the grammar slipping
+ * examples — the first smoke run (2026-07-09) showed the tone landing but the grammar slipping
  * («швидче», «береги язик»), so the examples anchor clean modern Ukrainian.
  */
 const EXAMPLE_FORTUNES = [
@@ -45,7 +44,7 @@ function fortunePrompt(count: number): string {
 /**
  * Structured outputs make the API emit JSON that follows this schema, so the
  * reply parses even when a fortune would carry a raw line break. The schema
- * can't express length limits; the prompt and Zod keep those.
+ * can't express length limits, so only the prompt asks for 120 characters.
  */
 const FORTUNES_FORMAT = {
   type: "json_schema",
@@ -79,8 +78,8 @@ export function createClaudeProvider({
         }),
       });
       if (!res.ok) {
-        // The API's own reason is what tells a model without structured
-        // outputs (an AI_MODEL override) apart from an outage.
+        // The API's own reason tells a bad request (such as a mistyped
+        // AI_MODEL) apart from an outage.
         const failure = z
           .object({
             error: z.object({ type: z.string(), message: z.string() }),
@@ -96,14 +95,15 @@ export function createClaudeProvider({
       // block — the fortunes are in the first `text` block, wherever it sits.
       const { stop_reason, content } = z
         .object({
-          stop_reason: z.string().nullish(),
+          stop_reason: z.string(),
           content: z.array(
             z.object({ type: z.string(), text: z.string().optional() }),
           ),
         })
         .parse(reply);
-      // The schema holds except on these two: the text may be cut off.
-      if (stop_reason === "refusal" || stop_reason === "max_tokens") {
+      // The schema is guaranteed only on a natural finish: a refusal,
+      // max_tokens or context-window stop may leave the text cut off.
+      if (stop_reason !== "end_turn") {
         throw new Error(`Claude reply ended with stop_reason ${stop_reason}`);
       }
       const text = content.find(
@@ -112,9 +112,14 @@ export function createClaudeProvider({
       if (text === undefined) {
         throw new Error("Claude reply carried no text block");
       }
-      return z
-        .object({ fortunes: z.array(z.string().min(1)) })
-        .parse(JSON.parse(text)).fortunes;
+      // A fortune shows as one line, and a stray line break must not cost the
+      // whole day's batch, so whitespace runs collapse to one space.
+      const fortune = z
+        .string()
+        .transform((s) => s.replace(/\s+/g, " ").trim())
+        .pipe(z.string().min(1));
+      return z.object({ fortunes: z.array(fortune) }).parse(JSON.parse(text))
+        .fortunes;
     },
   };
 }

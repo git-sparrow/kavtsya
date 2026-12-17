@@ -128,6 +128,7 @@ describe("ClaudeProvider", () => {
     // Seen live: models with adaptive thinking put a `thinking` block first;
     // the fortunes are in the first `text` block, wherever it sits.
     const { fetchImpl } = fetchReturning({
+      stop_reason: "end_turn",
       content: [
         { type: "thinking", thinking: "" },
         {
@@ -147,11 +148,27 @@ describe("ClaudeProvider", () => {
     ]);
   });
 
-  it.each(["refusal", "max_tokens"])(
+  it("collapses a line break inside a fortune instead of failing the batch", async () => {
+    // The 2026-12-14 reply carried a raw line break inside one fortune.
+    const { fetchImpl } = fetchReturning(
+      messagesReply(["Гуща лягла\nтонкою  стежкою. "]),
+    );
+    const provider = createClaudeProvider({
+      apiKey: "k",
+      model: "claude-sonnet-5",
+      fetchImpl,
+    });
+
+    await expect(provider.generateFortunes(1)).resolves.toEqual([
+      "Гуща лягла тонкою стежкою.",
+    ]);
+  });
+
+  it.each(["refusal", "max_tokens", "model_context_window_exceeded"])(
     "names the stop reason when a %s reply may not match the schema",
     async (stopReason) => {
-      // Structured outputs guarantee the schema except for these two cases:
-      // the text may be cut off, so it must not reach JSON.parse.
+      // Only an end_turn reply is guaranteed to follow the schema; the text
+      // of any other stop may be cut off, so it must not reach JSON.parse.
       const { fetchImpl } = fetchReturning({
         stop_reason: stopReason,
         content: [{ type: "text", text: '{"fortunes":["Гуща' }],
@@ -170,6 +187,7 @@ describe("ClaudeProvider", () => {
 
   it("rejects a reply whose text is not the fortunes JSON", async () => {
     const { fetchImpl } = fetchReturning({
+      stop_reason: "end_turn",
       content: [{ type: "text", text: "Ось ваші ворожіння: 1. ..." }],
     });
     const provider = createClaudeProvider({
