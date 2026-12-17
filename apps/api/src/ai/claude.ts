@@ -17,10 +17,9 @@ export interface ClaudeProviderOptions {
 }
 
 /**
- * Ворожка's voice: the prompt asks for plain JSON so parsing stays a
- * `JSON.parse`, pins the tone (warm, folk, no clichés) in Ukrainian because
- * the output must be Ukrainian, and carries few-shot examples — the first
- * smoke run (2026-07-09) showed the tone landing but the grammar slipping
+ * Ворожка's voice: the prompt pins the tone (warm, folk, no clichés) in
+ * Ukrainian because the output must be Ukrainian, and carries few-shot
+ * examples — the first smoke run (2026-07-09) showed the tone landing but the grammar slipping
  * («швидче», «береги язик»), so the examples anchor clean modern Ukrainian.
  */
 const EXAMPLE_FORTUNES = [
@@ -39,19 +38,23 @@ function fortunePrompt(count: number): string {
     "Пиши бездоганною сучасною українською: без русизмів, кальок і",
     "вигаданих слів; перевір кожне дієслово.",
     `Ось приклади тону й мови (не повторюй їх дослівно): ${JSON.stringify(EXAMPLE_FORTUNES)}.`,
-    "Відповідай ЛИШЕ JSON-масивом рядків, без пояснень і без markdown.",
   ].join(" ");
 }
 
 /**
- * Models sometimes fence the JSON in ```json … ``` no matter what the prompt
- * says (seen on the first live Haiku run). Strip an outer fence if present;
- * anything still not a JSON array fails Zod below as before.
+ * Structured outputs make the API emit JSON that follows this schema, so the
+ * reply parses even when a fortune would carry a raw line break. The schema
+ * can't express length limits, so only the prompt asks for 120 characters.
  */
-function unfence(text: string): string {
-  const match = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/.exec(text);
-  return match?.[1] ?? text;
-}
+const FORTUNES_FORMAT = {
+  type: "json_schema",
+  schema: {
+    type: "object",
+    properties: { fortunes: { type: "array", items: { type: "string" } } },
+    required: ["fortunes"],
+    additionalProperties: false,
+  },
+} as const;
 
 export function createClaudeProvider({
   apiKey,
@@ -71,28 +74,52 @@ export function createClaudeProvider({
           model,
           max_tokens: 4096,
           messages: [{ role: "user", content: fortunePrompt(count) }],
+          output_config: { format: FORTUNES_FORMAT },
         }),
       });
       if (!res.ok) {
-        throw new Error(`Claude Messages API responded ${res.status}`);
+        // The API's own reason tells a bad request (such as a mistyped
+        // AI_MODEL) apart from an outage.
+        const failure = z
+          .object({
+            error: z.object({ type: z.string(), message: z.string() }),
+          })
+          .safeParse(await res.json().catch(() => null));
+        const reason = failure.success
+          ? ` ${failure.data.error.type}: ${failure.data.error.message}`
+          : "";
+        throw new Error(`Claude Messages API responded ${res.status}${reason}`);
       }
       const reply: unknown = await res.json();
       // Models with adaptive thinking (e.g. Sonnet 5) lead with a `thinking`
       // block — the fortunes are in the first `text` block, wherever it sits.
-      const { content } = z
+      const { stop_reason, content } = z
         .object({
+          stop_reason: z.string(),
           content: z.array(
             z.object({ type: z.string(), text: z.string().optional() }),
           ),
         })
         .parse(reply);
+      // The schema is guaranteed only on a natural finish: a refusal,
+      // max_tokens or context-window stop may leave the text cut off.
+      if (stop_reason !== "end_turn") {
+        throw new Error(`Claude reply ended with stop_reason ${stop_reason}`);
+      }
       const text = content.find(
         (block) => block.type === "text" && block.text !== undefined,
       )?.text;
       if (text === undefined) {
         throw new Error("Claude reply carried no text block");
       }
-      return z.array(z.string().min(1)).parse(JSON.parse(unfence(text)));
+      // A fortune shows as one line, and a stray line break must not cost the
+      // whole day's batch, so whitespace runs collapse to one space.
+      const fortune = z
+        .string()
+        .transform((s) => s.replace(/\s+/g, " ").trim())
+        .pipe(z.string().min(1));
+      return z.object({ fortunes: z.array(fortune) }).parse(JSON.parse(text))
+        .fortunes;
     },
   };
 }

@@ -27,9 +27,12 @@ function fetchReturning(body: unknown, status = 200) {
   return { calls, fetchImpl, sentBody };
 }
 
-/** The shape a successful Messages API reply carries the fortunes in. */
+/** The shape a successful structured-output reply carries the fortunes in. */
 function messagesReply(fortunes: string[]) {
-  return { content: [{ type: "text", text: JSON.stringify(fortunes) }] };
+  return {
+    stop_reason: "end_turn",
+    content: [{ type: "text", text: JSON.stringify({ fortunes }) }],
+  };
 }
 
 describe("ClaudeProvider", () => {
@@ -60,6 +63,33 @@ describe("ClaudeProvider", () => {
     expect(JSON.stringify(body.messages)).toContain("20");
   });
 
+  it("asks for the batch as structured output, so the reply always parses", async () => {
+    // A free-text reply can hold a raw line break inside a string, which
+    // JSON.parse rejects; structured outputs constrain the reply instead.
+    const { fetchImpl, sentBody } = fetchReturning(messagesReply(["Ворожба!"]));
+    const provider = createClaudeProvider({
+      apiKey: "k",
+      model: "claude-sonnet-5",
+      fetchImpl,
+    });
+
+    await provider.generateFortunes(3);
+
+    expect(sentBody().output_config).toEqual({
+      format: {
+        type: "json_schema",
+        schema: {
+          type: "object",
+          properties: {
+            fortunes: { type: "array", items: { type: "string" } },
+          },
+          required: ["fortunes"],
+          additionalProperties: false,
+        },
+      },
+    });
+  });
+
   it("returns the fortunes parsed out of the reply text", async () => {
     const fortunes = [
       "Кава сьогодні тепліша, ніж здається.",
@@ -75,7 +105,7 @@ describe("ClaudeProvider", () => {
     await expect(provider.generateFortunes(2)).resolves.toEqual(fortunes);
   });
 
-  it("reports an API error by status instead of trying to parse the body", async () => {
+  it("reports an API error by status and the reason the API gave", async () => {
     const { fetchImpl } = fetchReturning(
       {
         type: "error",
@@ -89,35 +119,22 @@ describe("ClaudeProvider", () => {
       fetchImpl,
     });
 
-    await expect(provider.generateFortunes(5)).rejects.toThrow(/429/);
-  });
-
-  it("tolerates the array arriving inside a markdown code fence", async () => {
-    // Seen live on the first smoke run: Haiku fenced the JSON despite the
-    // prompt asking it not to. The parser strips the fence instead of hoping.
-    const { fetchImpl } = fetchReturning({
-      content: [
-        { type: "text", text: '```json\n["Кава підкаже дорогу."]\n```' },
-      ],
-    });
-    const provider = createClaudeProvider({
-      apiKey: "k",
-      model: "claude-haiku-4-5",
-      fetchImpl,
-    });
-
-    await expect(provider.generateFortunes(1)).resolves.toEqual([
-      "Кава підкаже дорогу.",
-    ]);
+    await expect(provider.generateFortunes(5)).rejects.toThrow(
+      /429 rate_limit_error: slow down/,
+    );
   });
 
   it("reads the fortunes past a leading thinking block (Sonnet 5 default)", async () => {
     // Seen live: models with adaptive thinking put a `thinking` block first;
     // the fortunes are in the first `text` block, wherever it sits.
     const { fetchImpl } = fetchReturning({
+      stop_reason: "end_turn",
       content: [
         { type: "thinking", thinking: "" },
-        { type: "text", text: '["Зерно до зерна — і буде кава."]' },
+        {
+          type: "text",
+          text: '{"fortunes":["Зерно до зерна — і буде кава."]}',
+        },
       ],
     });
     const provider = createClaudeProvider({
@@ -131,8 +148,46 @@ describe("ClaudeProvider", () => {
     ]);
   });
 
-  it("rejects a reply whose text is not a JSON array of fortunes", async () => {
+  it("collapses a line break inside a fortune instead of failing the batch", async () => {
+    // The 2026-12-14 reply carried a raw line break inside one fortune.
+    const { fetchImpl } = fetchReturning(
+      messagesReply(["Гуща лягла\nтонкою  стежкою. "]),
+    );
+    const provider = createClaudeProvider({
+      apiKey: "k",
+      model: "claude-sonnet-5",
+      fetchImpl,
+    });
+
+    await expect(provider.generateFortunes(1)).resolves.toEqual([
+      "Гуща лягла тонкою стежкою.",
+    ]);
+  });
+
+  it.each(["refusal", "max_tokens", "model_context_window_exceeded"])(
+    "names the stop reason when a %s reply may not match the schema",
+    async (stopReason) => {
+      // Only an end_turn reply is guaranteed to follow the schema; the text
+      // of any other stop may be cut off, so it must not reach JSON.parse.
+      const { fetchImpl } = fetchReturning({
+        stop_reason: stopReason,
+        content: [{ type: "text", text: '{"fortunes":["Гуща' }],
+      });
+      const provider = createClaudeProvider({
+        apiKey: "k",
+        model: "claude-sonnet-5",
+        fetchImpl,
+      });
+
+      await expect(provider.generateFortunes(30)).rejects.toThrow(
+        new RegExp(`stop_reason ${stopReason}`),
+      );
+    },
+  );
+
+  it("rejects a reply whose text is not the fortunes JSON", async () => {
     const { fetchImpl } = fetchReturning({
+      stop_reason: "end_turn",
       content: [{ type: "text", text: "Ось ваші ворожіння: 1. ..." }],
     });
     const provider = createClaudeProvider({
