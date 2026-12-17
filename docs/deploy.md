@@ -136,7 +136,9 @@ together on Railway’s `api` service. Enable Apple before Google in production.
   `apksigner verify --print-certs --max-sdk-version 36` (plain `verify` fails
   on the post-quantum block). Each key upgrade adds keys, so add an Android
   client per new SHA-1 and keep the old ones. A missing client makes Google
-  sign-in fail on Android with `DEVELOPER_ERROR`. On 2026-12-17 an API 35
+  sign-in fail on Android with `DEVELOPER_ERROR`. The app shows only a
+  connection error (#567); `adb logcat -d | grep GetTokenResponseHandler`
+  shows Play services' reason. On 2026-12-17 an API 35
   emulator was refused until the previous key had a client (#26). Google asks
   for all three fingerprints
   ([Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756),
@@ -811,6 +813,13 @@ read on 2026-10-20.)
 Report the AAB build ID, versionCode, the internal release's rollout date, and
 one tester device (model and Android version) that installed the build from the
 test link and signed in. Record pending Play Console setup as a gap.
+
+To check a Play build on an emulator, use a Google Play system image and boot it
+writable (`.claude/rules/argent.md`). The maintainer signs in to the Play Store
+on it, then gives you the internal test's link from Play Console. Keep that
+link out of this public repo. The `play.google.com/apps/testing/<package>` URL
+does not opt in to an internal test: on 2026-12-17 it showed "App not
+available" while the internal test's own link worked.
 
 ### Android: closed test before the public release
 
