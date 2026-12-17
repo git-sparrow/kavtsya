@@ -34,6 +34,11 @@ simulators, emulators and Metro it started, and cleans up only those
 
 - **Android emulator.** Boot it with `boot-device` and `readOnly: true`, so your
   instance of the AVD leaves other agents' instances and its snapshot alone.
+  A read-only boot discards everything done on the device, including a Google
+  account signed in to the Play Store. For a Play-installed build (internal
+  testing, Google sign-in), boot writable and only when no one else runs the
+  AVD. Receipt: Argent's `boot-device` description says a read-only emulator
+  "saves no snapshot and loses its changes when it exits" (read 2026-12-17).
 - **Metro.** Run your own on a port no other checkout uses, through the script
   that records it: `pnpm dev:mobile --port 8082`. Stop it with `pnpm dev:stop`.
   Do not use Argent's `stop-metro`: it signals whatever listens on the port,
