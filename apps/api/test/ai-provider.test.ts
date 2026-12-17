@@ -81,7 +81,7 @@ describe("ClaudeProvider", () => {
         schema: {
           type: "object",
           properties: {
-            fortunes: { type: "array", items: { type: "string" } },
+            fortunes: { type: "array", items: { type: "string" }, minItems: 1 },
           },
           required: ["fortunes"],
           additionalProperties: false,
@@ -149,7 +149,6 @@ describe("ClaudeProvider", () => {
   });
 
   it("collapses a line break inside a fortune instead of failing the batch", async () => {
-    // The 2026-12-14 reply carried a raw line break inside one fortune.
     const { fetchImpl } = fetchReturning(
       messagesReply(["Гуща лягла\nтонкою  стежкою. "]),
     );
@@ -162,6 +161,17 @@ describe("ClaudeProvider", () => {
     await expect(provider.generateFortunes(1)).resolves.toEqual([
       "Гуща лягла тонкою стежкою.",
     ]);
+  });
+
+  it("rejects a reply with no fortunes so the pool is not reported ready", async () => {
+    const { fetchImpl } = fetchReturning(messagesReply([]));
+    const provider = createClaudeProvider({
+      apiKey: "k",
+      model: "claude-sonnet-5",
+      fetchImpl,
+    });
+
+    await expect(provider.generateFortunes(1)).rejects.toThrow();
   });
 
   it.each(["refusal", "max_tokens", "model_context_window_exceeded"])(

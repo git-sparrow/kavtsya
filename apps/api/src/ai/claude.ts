@@ -50,7 +50,9 @@ const FORTUNES_FORMAT = {
   type: "json_schema",
   schema: {
     type: "object",
-    properties: { fortunes: { type: "array", items: { type: "string" } } },
+    properties: {
+      fortunes: { type: "array", items: { type: "string" }, minItems: 1 },
+    },
     required: ["fortunes"],
     additionalProperties: false,
   },
@@ -118,8 +120,9 @@ export function createClaudeProvider({
         .string()
         .transform((s) => s.replace(/\s+/g, " ").trim())
         .pipe(z.string().min(1));
-      return z.object({ fortunes: z.array(fortune) }).parse(JSON.parse(text))
-        .fortunes;
+      return z
+        .object({ fortunes: z.array(fortune).min(1) })
+        .parse(JSON.parse(text)).fortunes;
     },
   };
 }
