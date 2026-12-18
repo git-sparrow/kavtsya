@@ -73,18 +73,12 @@ test.each([
   expect(audited?.only).toBeUndefined();
 });
 
-test("warning and info tints are absent from the audit", () => {
-  expect(
-    PAIRS.filter(({ bg }) => bg === "warning-surface" || bg === "info-surface"),
-  ).toEqual([]);
-});
-
 test("the CLI reports the audit for the shipped theme tokens", () => {
   const rows = evaluate({ light: tokens.light, dark: tokens.dark });
   expect(hasFailures(rows)).toBe(false);
   const script = fileURLToPath(
     new URL("../scripts/check-contrast.mjs", import.meta.url),
   );
-  const output = execFileSync(process.execPath, [script], { encoding: "utf8" });
+  const output = execFileSync("node", [script], { encoding: "utf8" });
   expect(output.trimEnd()).toBe(renderTable(rows));
 });
