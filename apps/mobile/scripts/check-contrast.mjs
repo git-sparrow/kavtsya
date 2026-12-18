@@ -3,10 +3,9 @@
 // uses; the ratio must meet the threshold for its `kind` in BOTH themes.
 // Run: `pnpm --filter @kavtsya/mobile contrast:check` (part of `pnpm verify`).
 import fs from "node:fs";
-import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 
-import { buildTheme } from "./build-theme.mjs";
+import { tokens } from "../src/theme/theme.generated.ts";
 
 /** WCAG 2.x minimum contrast ratio per kind: 1.4.3 text, 1.4.11 non-text. */
 export const THRESHOLD = { text: 4.5, "non-text": 3 };
@@ -18,14 +17,14 @@ export const PAIRS = [
     fg: "foreground",
     bg: "background",
     kind: "text",
-    where: "text.tsx Body/Title/Heading on screens",
+    where: "text.tsx Body/Title/Heading on screens, status-strip.tsx info",
   },
   {
     role: "body text on card",
     fg: "foreground",
     bg: "surface",
     kind: "text",
-    where: "text.tsx on cards; text-field.tsx value",
+    where: "text.tsx on cards, text-field.tsx value, notice-banner.tsx info",
   },
   {
     role: "body text on raised",
@@ -39,14 +38,15 @@ export const PAIRS = [
     fg: "text-secondary",
     bg: "background",
     kind: "text",
-    where: "text.tsx, owner/campaigns.tsx, owner/[cafeId].tsx",
+    where:
+      "text.tsx, owner/campaigns.tsx, owner/[cafeId].tsx, status-strip.tsx info",
   },
   {
     role: "secondary text on card",
     fg: "text-secondary",
     bg: "surface",
     kind: "text",
-    where: "cafe-balances.tsx, notice-banner.tsx icon",
+    where: "cafe-balances.tsx, notice-banner.tsx info dismiss",
   },
   {
     role: "muted text / hint",
@@ -132,28 +132,70 @@ export const PAIRS = [
     fg: "foreground",
     bg: "danger-surface",
     kind: "text",
-    where: "notice-banner.tsx danger",
+    where: "status-strip.tsx solid danger title",
+  },
+  {
+    role: "danger strip title",
+    fg: "danger",
+    bg: "danger-surface",
+    kind: "text",
+    where: "status-strip.tsx, notice-banner.tsx",
+  },
+  {
+    role: "danger strip detail",
+    fg: "text-secondary",
+    bg: "danger-surface",
+    kind: "text",
+    where: "status-strip.tsx detail, notice-banner.tsx detail and dismiss",
+  },
+  {
+    role: "danger strip icon",
+    fg: "danger",
+    bg: "danger-surface",
+    kind: "non-text",
+    where: "status-strip.tsx, notice-banner.tsx",
   },
   {
     role: "success strip text",
     fg: "foreground",
     bg: "success-surface",
     kind: "text",
-    where: "notice-banner.tsx success",
+    where: "status-strip.tsx solid success title",
   },
   {
-    role: "warning strip text",
-    fg: "foreground",
-    bg: "warning-surface",
+    role: "success strip title",
+    fg: "success",
+    bg: "success-surface",
     kind: "text",
-    where: "notice-banner.tsx warning",
+    where: "status-strip.tsx, notice-banner.tsx",
   },
   {
-    role: "info strip text",
-    fg: "foreground",
-    bg: "info-surface",
+    role: "success strip detail",
+    fg: "text-secondary",
+    bg: "success-surface",
     kind: "text",
-    where: "notice-banner.tsx info",
+    where: "status-strip.tsx detail, notice-banner.tsx detail and dismiss",
+  },
+  {
+    role: "success strip icon",
+    fg: "success",
+    bg: "success-surface",
+    kind: "non-text",
+    where: "status-strip.tsx, notice-banner.tsx",
+  },
+  {
+    role: "info strip icon on screen",
+    fg: "text-muted",
+    bg: "background",
+    kind: "non-text",
+    where: "status-strip.tsx in shift/request.tsx",
+  },
+  {
+    role: "info strip icon on card",
+    fg: "text-muted",
+    bg: "surface",
+    kind: "non-text",
+    where: "notice-banner.tsx",
   },
   {
     role: "field border on card",
@@ -198,6 +240,20 @@ export const PAIRS = [
     where: "planned field error border",
   },
   {
+    role: "focus border on card",
+    fg: "primary",
+    bg: "surface",
+    kind: "non-text",
+    where: "register-cafe-form.tsx",
+  },
+  {
+    role: "focus border on screen",
+    fg: "primary",
+    bg: "background",
+    kind: "non-text",
+    where: "register-cafe-form.tsx",
+  },
+  {
     role: "focus ring on card",
     fg: "focus",
     bg: "surface",
@@ -214,25 +270,26 @@ export const PAIRS = [
 ];
 
 /**
- * Pairs that fail today, keyed `theme:role`, kept so `verify` stays green while
- * the tokens are fixed separately. A listed pair that starts passing fails the
- * check: delete its entry then, so the list cannot rot.
+ * Baseline ratios for failing pairs, keyed `theme:role` and floored to two
+ * decimals. Remove an entry once its pair meets the threshold.
  */
-export const KNOWN_FAILURES = new Set([
+export const KNOWN_FAILURES = new Map([
   // Field and strong borders are decorative-weight today; the form pattern
   // (#576) must pick border tokens that reach 3:1 or rely on another cue.
-  "light:field border on card",
-  "light:field border on screen",
-  "light:strong border on card",
-  "light:strong border on screen",
-  "dark:field border on card",
-  "dark:field border on screen",
-  "dark:strong border on card",
+  ["light:field border on card", 1.69],
+  ["light:field border on screen", 1.57],
+  ["light:strong border on card", 2.49],
+  ["light:strong border on screen", 2.31],
+  ["dark:field border on card", 1.42],
+  ["dark:field border on screen", 2.29],
+  ["dark:strong border on card", 2.06],
+  ["light:focus border on card", 1.89],
+  ["light:focus border on screen", 1.76],
   // Dark card surface is lighter than the screen, so muted text and
   // placeholders lose contrast on it.
-  "dark:secondary text on card",
-  "dark:muted text on card",
-  "dark:placeholder",
+  ["dark:secondary text on card", 4.04],
+  ["dark:muted text on card", 3.04],
+  ["dark:placeholder", 3.04],
 ]);
 
 const hex = (c) => {
@@ -255,10 +312,7 @@ export function contrastRatio(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/**
- * Evaluate every pair in each theme. `status` is "pass", "FAIL", "KNOWN"
- * (listed failure still failing) or "FAIL (now passes: remove from KNOWN_FAILURES)".
- */
+/** Evaluate every pair in each theme against its threshold and baseline. */
 export function evaluate(themes, pairs = PAIRS, known = KNOWN_FAILURES) {
   const rows = [];
   for (const [theme, colors] of Object.entries(themes)) {
@@ -270,15 +324,14 @@ export function evaluate(themes, pairs = PAIRS, known = KNOWN_FAILURES) {
         throw new Error(`Unknown token in "${p.role}": ${p.fg} / ${p.bg}`);
       const ratio = contrastRatio(fg, bg);
       const threshold = THRESHOLD[p.kind];
+      const floor = known.get(`${theme}:${p.role}`);
       const passes = ratio >= threshold;
-      const isKnown = known.has(`${theme}:${p.role}`);
-      const status = passes
-        ? isKnown
-          ? "FAIL (now passes: remove from KNOWN_FAILURES)"
-          : "pass"
-        : isKnown
-          ? "KNOWN"
-          : "FAIL";
+      let status = passes ? "pass" : "FAIL";
+      if (floor !== undefined) {
+        status = "KNOWN";
+        if (passes) status = "FAIL (now passes: remove from KNOWN_FAILURES)";
+        else if (ratio < floor) status = "FAIL (below known floor)";
+      }
       rows.push({
         theme,
         role: p.role,
@@ -286,6 +339,7 @@ export function evaluate(themes, pairs = PAIRS, known = KNOWN_FAILURES) {
         bg: p.bg,
         ratio,
         threshold,
+        floor,
         status,
       });
     }
@@ -295,10 +349,10 @@ export function evaluate(themes, pairs = PAIRS, known = KNOWN_FAILURES) {
 
 export function renderTable(rows) {
   const head =
-    "| theme | role | fg | bg | ratio | threshold | result |\n|---|---|---|---|---|---|---|";
+    "| theme | role | fg | bg | ratio | threshold | floor | result |\n|---|---|---|---|---|---|---|---|";
   const body = rows.map(
     (r) =>
-      `| ${r.theme} | ${r.role} | ${r.fg} | ${r.bg} | ${r.ratio.toFixed(2)} | ${r.threshold} | ${r.status} |`,
+      `| ${r.theme} | ${r.role} | ${r.fg} | ${r.bg} | ${r.ratio.toFixed(2)} | ${r.threshold} | ${r.floor?.toFixed(2) ?? "—"} | ${r.status} |`,
   );
   return [head, ...body].join("\n");
 }
@@ -308,10 +362,7 @@ export const hasFailures = (rows) =>
   rows.some((r) => r.status !== "pass" && r.status !== "KNOWN");
 
 function main() {
-  const src = createRequire(import.meta.url).resolve(
-    "@kavtsya/shared/design-tokens.json",
-  );
-  const { light, dark } = buildTheme(JSON.parse(fs.readFileSync(src, "utf8")));
+  const { light, dark } = tokens;
   const rows = evaluate({ light, dark });
   console.log(renderTable(rows));
   if (hasFailures(rows)) {

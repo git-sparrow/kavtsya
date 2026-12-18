@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
 import { expect, test } from "vitest";
 
 import {
@@ -7,6 +10,7 @@ import {
   PAIRS,
   renderTable,
 } from "../scripts/check-contrast.mjs";
+import { tokens } from "../src/theme/theme.generated";
 
 test("contrast ratio matches WCAG reference values", () => {
   expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 5);
@@ -31,22 +35,56 @@ test("failures are reported, known failures do not fail, stale known ones do", (
   const failing = evaluate(themes, pair("text"));
   expect(hasFailures(failing)).toBe(true);
 
-  const known = evaluate(themes, pair("text"), new Set(["light:r"]));
+  const baseline = new Map([["light:r", 4.47]]);
+  const known = evaluate(themes, pair("text"), baseline);
   expect(known[0]?.status).toBe("KNOWN");
   expect(hasFailures(known)).toBe(false);
 
-  const stale = evaluate(themes, pair("text", "ok"), new Set(["light:r"]));
+  const stale = evaluate(themes, pair("text", "ok"), baseline);
+  expect(stale[0]?.status).toMatch(/^FAIL \(now passes/);
   expect(hasFailures(stale)).toBe(true);
+});
+
+test("a known pair below its floor fails even when the displayed ratio matches the floor", () => {
+  const rows = evaluate(themes, pair("text"), new Map([["light:r", 4.48]]));
+  expect(rows[0]?.status).toBe("FAIL (below known floor)");
+  expect(hasFailures(rows)).toBe(true);
+  expect(renderTable(rows)).toContain("| 4.48 | 4.5 | 4.48 | FAIL");
 });
 
 test("an unknown token name throws", () => {
   expect(() => evaluate(themes, pair("text", "nope"))).toThrow(/Unknown token/);
 });
 
-test("the real theme has no unlisted failures and no stale known ones", async () => {
-  const { tokens } = await import("../src/theme/theme.generated");
+test.each([
+  ["danger strip title", "danger", "danger-surface", "text"],
+  ["danger strip detail", "text-secondary", "danger-surface", "text"],
+  ["danger strip icon", "danger", "danger-surface", "non-text"],
+  ["success strip title", "success", "success-surface", "text"],
+  ["success strip detail", "text-secondary", "success-surface", "text"],
+  ["success strip icon", "success", "success-surface", "non-text"],
+  ["info strip icon on screen", "text-muted", "background", "non-text"],
+  ["info strip icon on card", "text-muted", "surface", "non-text"],
+  ["focus border on card", "primary", "surface", "non-text"],
+  ["focus border on screen", "primary", "background", "non-text"],
+])("audits %s in both themes", (role, fg, bg, kind) => {
+  const audited = PAIRS.find((entry) => entry.role === role);
+  expect(audited).toMatchObject({ fg, bg, kind });
+  expect(audited?.only).toBeUndefined();
+});
+
+test("warning and info tints are absent from the audit", () => {
+  expect(
+    PAIRS.filter(({ bg }) => bg === "warning-surface" || bg === "info-surface"),
+  ).toEqual([]);
+});
+
+test("the CLI reports the audit for the shipped theme tokens", () => {
   const rows = evaluate({ light: tokens.light, dark: tokens.dark });
-  expect(rows.length).toBeGreaterThan(PAIRS.length);
   expect(hasFailures(rows)).toBe(false);
-  expect(renderTable(rows)).toContain("| theme | role |");
+  const script = fileURLToPath(
+    new URL("../scripts/check-contrast.mjs", import.meta.url),
+  );
+  const output = execFileSync(process.execPath, [script], { encoding: "utf8" });
+  expect(output.trimEnd()).toBe(renderTable(rows));
 });
