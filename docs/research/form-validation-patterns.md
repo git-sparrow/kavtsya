@@ -93,7 +93,7 @@ The following conclusions are inferred from the sources above, not stated by any
 
 - To read the error with its field on both platforms, put it in the field's `accessibilityLabel`, as the [M3-TF][m3-tf] fallback describes. Do not use `accessibilityHint` alone.
 - Android can announce a new error through a live region. iOS has no live region in React Native, so it needs `announceForAccessibility`. One shared announcement call per screen gives the same result on both platforms.
-- A failed submit and an error that appears on blur need separate paths, or the error is spoken twice. After a failed submit, focus moves to the first invalid field, whose `accessibilityLabel` already carries the error, so that move is the one announcement; the shared call stays silent. An error that appears on blur, with no focus move, goes through the shared call.
+- Each new error is spoken once, by exactly one path. When a submit fails field validation, focus moves to the first invalid field, whose `accessibilityLabel` already carries the error, so that move is the announcement and the shared call stays silent. Every other new error goes through the one shared call: an error that appears on blur, and a form-level error with no invalid field to focus, such as a campaign that passes validation and then fails to send.
 
 ## modern-web-guidance cross-check
 
@@ -102,7 +102,7 @@ The rules carry over to the app. The HTML, CSS, and ARIA mechanisms do not, beca
 | modern-web-guidance rule | Carries over | Web mechanism that does not carry over | React Native equivalent |
 | --- | --- | --- | --- |
 | Validate on blur if the field was edited, clear the error on input, and block on submit ([forms.md][mwg-forms] section 4) | Yes | `:user-invalid`, `ValidityState`, `setCustomValidity` | Touched and submitted flags in form state, with `onBlur`, `onChangeText`, and a submit handler. |
-| Move focus to the first invalid field or an error summary after a failed submit ([forms.md][mwg-forms], [accessible-error-announcement.md][mwg-ann]) | Yes | Native validation focus, and `novalidate` | `TextInput` `.focus()` and `sendAccessibilityEvent(ref, 'focus')`. |
+| Move focus to the first invalid field or an error summary after a failed submit ([forms.md][mwg-forms], [accessible-error-announcement.md][mwg-ann]) | Yes, as the first invalid field, which #576 requires | Native validation focus, and `novalidate` | `TextInput` `.focus()` and `sendAccessibilityEvent(ref, 'focus')`. |
 | Announce an error that appears on blur through one polite live region for the page ([accessible-error-announcement.md][mwg-ann]) | Yes | `aria-live` region | `announceForAccessibility` on iOS. A live region or `announceForAccessibility` on Android. |
 | Mark the field invalid, and link the message to the field only while the field is invalid ([accessible-error-announcement.md][mwg-ann], [required-field-feedback.md][mwg-req]) | Yes | `aria-invalid`, `aria-describedby` | None in React Native 0.86. Put the error in `accessibilityLabel`. |
 | Show error text so that colour is not the only signal. Start each message with an icon that has a text alternative, or word every message as an error ([required-field-feedback.md][mwg-req]) | Yes | `:user-invalid` styling | Icon plus text. Material confirms the error icon. |
