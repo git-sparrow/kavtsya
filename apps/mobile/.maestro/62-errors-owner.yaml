@@ -93,6 +93,12 @@ tags:
     timeout: 20000
 - tapOn:
     id: "program-config.reward.fixed_discount"
+# The details field appears only once the tap lands; without it, Save would
+# write the seeded Reward back.
+- extendedWaitUntil:
+    visible:
+      id: "program-config.reward-param"
+    timeout: 10000
 - scrollUntilVisible:
     element:
       id: "program-config.save"

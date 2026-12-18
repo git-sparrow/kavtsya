@@ -21,7 +21,8 @@ tags:
     visible:
       id: "settings.become-owner"
     timeout: 20000
-# 1. Register a Café: 81 characters, one over createCafeBodySchema's limit.
+# 1. Register a Café: 120 characters against createCafeBodySchema's limit of 80,
+# so keystrokes the driver drops cannot bring it under the limit and create a café.
 - tapOn:
     id: "settings.become-owner"
 - extendedWaitUntil:
@@ -30,7 +31,7 @@ tags:
     timeout: 20000
 - tapOn:
     id: "register-cafe.name"
-- inputText: "Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba K"
+- inputText: "Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarni"
 # hideKeyboard fails here once the name overflows the field; Return closes it.
 - pressKey: Enter
 - tapOn:
