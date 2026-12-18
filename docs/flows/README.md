@@ -108,7 +108,7 @@ target with `MAESTRO_DEVICE=<udid or adb serial>`.
 | `50-scanner` | The Зміна kiosk + its member-code fallback (needs `CAPTURE_SCANNER=1`) |
 | `60-errors-sign-in` | Empty and malformed email, wrong code, too many wrong codes, empty name |
 | `61-errors-onboarding` | A café name over 80 characters; a join code of the wrong shape and an unknown one |
-| `62-errors-owner` | Malformed and unknown member code at the scan fallback, a Reward without details, an empty campaign message |
+| `62-errors-owner` | Malformed and unknown member code at the scan fallback, a Reward without details and one the API refuses (a zero discount), an empty campaign message |
 
 Nothing in `40` is submitted, the delete confirm in `20` is always cancelled, and every
 error lens is refused before anything is written, so the suite is re-runnable against

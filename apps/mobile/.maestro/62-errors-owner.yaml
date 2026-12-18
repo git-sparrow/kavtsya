@@ -109,6 +109,20 @@ tags:
       id: "program-config.error"
     timeout: 10000
 - takeScreenshot: ${SHOTS}/owner/e22-program-reward-details-missing
+# A zero discount passes the client but not the shared schema (a positive
+# amount), so the API refuses it before writing. A dropped keystroke leaves the
+# field empty, which the client refuses: no path here saves.
+- tapOn:
+    id: "program-config.reward-param"
+- inputText: "0"
+- pressKey: Enter
+- tapOn:
+    id: "program-config.save"
+- extendedWaitUntil:
+    visible:
+      id: "program-config.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/owner/e24-program-reward-rejected
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
