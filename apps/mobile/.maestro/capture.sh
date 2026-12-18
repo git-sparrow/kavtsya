@@ -136,14 +136,17 @@ if [[ "$LARGE_TEXT" == "1" ]]; then
 fi
 if [[ "${CAPTURE_SCANNER:-0}" == "1" ]]; then
   # Scanner Mode only exists during an active Зміна — grant one for the barista
-  # (idempotent) before signing in as them. Run scanner LAST: it ends signed in
-  # to the kiosk, which has no Settings-gear sign-out (the next run's clean-slate
-  # `demo-shift end` above clears it).
-  echo "▶ granting active Зміна for barista@kavtsya.test"
-  pnpm --filter @kavtsya/api demo-shift start
+  # (idempotent) before signing in as them. The kiosk has no sign-out, so each
+  # pass ends the Зміна and then signs the barista out through the reset
+  # subflow; otherwise the next pass's grant reopens the app in the kiosk.
   for theme in $THEMES; do
     appearance "$theme" default
+    echo "▶ granting active Зміна for barista@kavtsya.test"
+    pnpm --filter @kavtsya/api demo-shift start
     run "$theme" 50-scanner.yaml
+    pnpm --filter @kavtsya/api demo-shift end
+    maestro ${MAESTRO_DEVICE:+--device "$MAESTRO_DEVICE"} test "$HERE/subflows/reset-to-signed-out.yaml" \
+      --test-output-dir "$ARTIFACTS/$theme/50-scanner-sign-out" "${COMMON_ENV[@]}"
   done
 else
   echo "⏭  Skipping scanner flow (set CAPTURE_SCANNER=1 to grant a Зміна + capture the kiosk)"
