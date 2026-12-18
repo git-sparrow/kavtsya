@@ -1,0 +1,93 @@
+# Errors — every sign-in validation state reachable on demand (#576): empty
+# email, malformed email, wrong code, too many wrong codes, empty name.
+#
+# The code and name states sign in with fresh addresses built from capture.sh's
+# RUN_TAG, so no seeded account's send limit or guess lock is touched. The name
+# state creates one nameless account per pass, which the next flow's reset signs out.
+appId: ${APP_ID}
+tags:
+  - errors
+---
+- runFlow: subflows/reset-to-signed-out.yaml
+# The error renders after the buttons, so at the largest text size it lands under
+# the keyboard: each wait scrolls it into view, which also waits for it.
+# 1. Submit with no email.
+- tapOn:
+    id: "sign-in.submit"
+- scrollUntilVisible:
+    element:
+      id: "sign-in.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/customer/e01-sign-in-empty-email
+# 2. An address the API refuses.
+- tapOn:
+    id: "sign-in.email"
+- inputText: "olena@"
+- tapOn: "Кавця"
+- tapOn:
+    id: "sign-in.submit"
+- scrollUntilVisible:
+    element:
+      id: "sign-in.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/customer/e02-sign-in-malformed-email
+# 3. A code that does not match. The field submits on the sixth digit.
+- tapOn:
+    id: "sign-in.email"
+- eraseText: 20
+- inputText: "errors.code+${RUN_TAG}@kavtsya.test"
+- tapOn: "Кавця"
+- tapOn:
+    id: "sign-in.submit"
+- extendedWaitUntil:
+    visible:
+      id: "sign-in.code"
+    timeout: 20000
+- inputText: "000000"
+- scrollUntilVisible:
+    element:
+      id: "sign-in.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/customer/e03-sign-in-wrong-code
+# 4. Keep guessing until the code is spent (allowedAttempts: 3 in apps/api/src/auth.ts).
+- repeat:
+    times: 3
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "sign-in.code"
+          direction: UP
+      - tapOn:
+          id: "sign-in.code"
+      - eraseText: 6
+      - inputText: "000000"
+      - scrollUntilVisible:
+          element:
+            id: "sign-in.error"
+          timeout: 10000
+- takeScreenshot: ${SHOTS}/customer/e04-sign-in-too-many-attempts
+# 5. A new account submitting no name. A relaunch empties the email field:
+# erasing it is unreliable, because a tap can land the cursor mid-address.
+- runFlow: subflows/reset-to-signed-out.yaml
+- tapOn:
+    id: "sign-in.email"
+- inputText: "errors.name+${RUN_TAG}@kavtsya.test"
+- tapOn: "Кавця"
+- tapOn:
+    id: "sign-in.submit"
+- tapOn:
+    id: "sign-in.code"
+- inputText: ${DEV_SIGN_IN_CODE}
+- extendedWaitUntil:
+    visible:
+      id: "sign-in.name"
+    timeout: 20000
+# Return submits the empty name and closes the keyboard. With the keyboard up at
+# the largest text size, the scroll below would swipe over it and type a letter.
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "sign-in.error"
+    timeout: 10000
+# No hideKeyboard here: on this step it lands a tap on «Вийти» (iOS 26.5).
+- takeScreenshot: ${SHOTS}/customer/e05-sign-in-empty-name

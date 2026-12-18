@@ -241,7 +241,9 @@ export default function ScanPosterScreen() {
             почати зміну в «{switchTo.cafeName}»?
           </Text>
         </Surface>
-        {error && <StatusStrip intent="danger" title={error} />}
+        {error && (
+          <StatusStrip testID="request.error" intent="danger" title={error} />
+        )}
         <View style={{ flex: 1 }} />
         <Button
           title={`Перейти в «${switchTo.cafeName}»`}
@@ -360,7 +362,9 @@ export default function ScanPosterScreen() {
         </View>
       ) : null}
 
-      {error && <StatusStrip intent="danger" title={error} />}
+      {error && (
+        <StatusStrip testID="request.error" intent="danger" title={error} />
+      )}
 
       {!manual && (
         <>

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # Capture the docs/flows screenshot gallery by replaying the Maestro role flows
-# against a running dev build + seeded demo world. Screenshots land in
-# docs/flows/shots/<role>/, which docs/flows/README.md embeds.
+# against a running dev build + seeded demo world. Every flow runs once per
+# system theme; the error-state flows run again at the largest accessibility
+# text size. Screenshots land in docs/flows/shots/<platform>/<pass>/<role>/,
+# where <pass> is light, dark, light-large-text or dark-large-text.
 #
 # Usage:
 #   APP_ID=<bundle-id> ./capture.sh          # customer + owner flows
 #   APP_ID=<bundle-id> CAPTURE_SCANNER=1 ./capture.sh   # + scanner (needs an active shift)
+#   THEMES=light LARGE_TEXT=0 ./capture.sh   # one pass, no large-text pass (CI)
 #
 # Prereqs (see docs/flows/README.md):
 #   - Maestro installed:  curl -Ls https://get.maestro.mobile.dev | bash
@@ -40,7 +43,8 @@ fi
 APP_ID="${APP_ID:-com.kavtsya.app}"                        # standalone dev build (app.json bundleIdentifier)
 DEV_SIGN_IN_CODE="${DEV_SIGN_IN_CODE:?Set the same six-digit DEV_SIGN_IN_CODE as the local API}"
 SHOTS="${SHOTS:-$REPO/docs/flows/shots}"
-SIGNUP_EMAIL="${SIGNUP_EMAIL:-signup+$(date +%s)@kavtsya.test}"  # unique per run → re-runnable
+THEMES="${THEMES:-light dark}"
+LARGE_TEXT="${LARGE_TEXT:-1}"
 
 # Every run's Maestro artifacts (commands.json, logs, failure screenshots + view
 # hierarchy) go to one directory per flow under ARTIFACTS — the thing to read, or
@@ -52,23 +56,46 @@ ARTIFACTS="${ARTIFACTS:-$(mktemp -d "${TMPDIR:-/tmp}/kavtsya-maestro.XXXXXX")}"
 # ("gallery") as ${SHOTS}, and run() copies what lands under it into the real
 # gallery directory afterwards.
 COMMON_ENV=(--env "APP_ID=$APP_ID" --env "DEV_SIGN_IN_CODE=$DEV_SIGN_IN_CODE"
-            --env "SHOTS=gallery" --env "SIGNUP_EMAIL=$SIGNUP_EMAIL")
-
-mkdir -p "$SHOTS"/customer "$SHOTS"/owner "$SHOTS"/scanner
+            --env "SHOTS=gallery")
 
 # Maestro types through whatever keyboard iOS last had up; pin it to en_US first.
 # A nicety, not the job: no simulator (or an Android MAESTRO_DEVICE) must neither
 # abort the capture nor print an error.
 "$REPO/scripts/sim-pin-keyboard.sh" ${MAESTRO_DEVICE:-} >/dev/null 2>&1 || true
 
+# An adb-attached device is Android; anything else is the booted iOS simulator.
+if [[ -n "${MAESTRO_DEVICE:-}" ]]; then
+  adb devices 2>/dev/null | grep -q "^$MAESTRO_DEVICE[[:space:]]" && PLATFORM=android || PLATFORM=ios
+else
+  [[ "$(adb get-state 2>/dev/null)" == device ]] && PLATFORM=android || PLATFORM=ios
+fi
+
+# The app follows the system theme by default, and a flow's launchApp starts it
+# fresh, so each pass sets the device's appearance and text size before its flows.
+appearance() { # <light|dark> <default|largest>
+  if [[ "$PLATFORM" == android ]]; then
+    local adb=(adb ${MAESTRO_DEVICE:+-s "$MAESTRO_DEVICE"} shell)
+    "${adb[@]}" cmd uimode night "$([[ $1 == dark ]] && echo yes || echo no)" >/dev/null
+    "${adb[@]}" settings put system font_scale "$([[ $2 == largest ]] && echo 2.0 || echo 1.0)"
+  else
+    local udid="${MAESTRO_DEVICE:-booted}"
+    xcrun simctl ui "$udid" appearance "$1"
+    xcrun simctl ui "$udid" content_size \
+      "$([[ $2 == largest ]] && echo accessibility-extra-extra-extra-large || echo large)"
+  fi
+}
+trap 'appearance light default || true' EXIT
+
 # With more than one simulator/emulator attached, Maestro cannot pick one on its
 # own — MAESTRO_DEVICE (a UDID or adb serial) names the target explicitly.
-run() {
-  local out="$ARTIFACTS/${1%.yaml}"
-  echo "▶ $1"
-  if ! maestro ${MAESTRO_DEVICE:+--device "$MAESTRO_DEVICE"} test "$HERE/$1" \
-       --test-output-dir "$out" "${COMMON_ENV[@]}"; then
-    echo "✗ $1 failed — artifacts: $out" >&2
+run() { # <pass> <flow>
+  local pass="$1" flow="$2"
+  local out="$ARTIFACTS/$pass/${flow%.yaml}"
+  echo "▶ $pass: $flow"
+  if ! maestro ${MAESTRO_DEVICE:+--device "$MAESTRO_DEVICE"} test "$HERE/$flow" \
+       --test-output-dir "$out" "${COMMON_ENV[@]}" \
+       --env "RUN_TAG=$RUN_ID-$pass"; then
+    echo "✗ $pass: $flow failed — artifacts: $out" >&2
     node "$REPO/scripts/e2e/failed-steps.mjs" "$out" || true
     return 1
   fi
@@ -76,18 +103,37 @@ run() {
   # --help saying "directly into it" — so locate the gallery folder, don't assume.
   local gallery
   gallery="$(find "$out" -type d -path '*/takeScreenshot/gallery' | sort | tail -n1)"
-  [[ -n "$gallery" ]] || { echo "✗ $1: no gallery screenshots under $out" >&2; return 1; }
-  cp -R "$gallery/." "$SHOTS/"
+  [[ -n "$gallery" ]] || { echo "✗ $pass: $flow: no gallery screenshots under $out" >&2; return 1; }
+  mkdir -p "$SHOTS/$PLATFORM/$pass"
+  cp -R "$gallery/." "$SHOTS/$PLATFORM/$pass/"
 }
+
+# Every validation and error state the forms can reach on demand.
+ERROR_FLOWS=(60-errors-sign-in.yaml 61-errors-onboarding.yaml 62-errors-owner.yaml)
+# At the largest text size 61 and 62 lose targets below the fold (#579).
+LARGE_TEXT_FLOWS=(60-errors-sign-in.yaml)
+# Unique per run: flows build fresh sign-up addresses from RUN_TAG, so re-runs
+# never meet an account or a sign-in limit an earlier run left behind.
+RUN_ID="$(date +%s)"
+
 
 # Clean slate: end any lingering Зміна so a prior scanner run's kiosk (which has
 # no sign-out) can't strand the first flow's reset. Makes the suite re-runnable.
 pnpm --filter @kavtsya/api demo-shift end
 
-run 10-customer-signup.yaml
-run 20-customer-core.yaml
-run 30-owner.yaml
-run 40-owner-onboarding.yaml
+for theme in $THEMES; do
+  appearance "$theme" default
+  for flow in 10-customer-signup.yaml 20-customer-core.yaml 30-owner.yaml \
+              40-owner-onboarding.yaml "${ERROR_FLOWS[@]}"; do
+    run "$theme" "$flow"
+  done
+done
+if [[ "$LARGE_TEXT" == "1" ]]; then
+  for theme in $THEMES; do
+    appearance "$theme" largest
+    for flow in "${LARGE_TEXT_FLOWS[@]}"; do run "$theme-large-text" "$flow"; done
+  done
+fi
 if [[ "${CAPTURE_SCANNER:-0}" == "1" ]]; then
   # Scanner Mode only exists during an active Зміна — grant one for the barista
   # (idempotent) before signing in as them. Run scanner LAST: it ends signed in
@@ -95,7 +141,10 @@ if [[ "${CAPTURE_SCANNER:-0}" == "1" ]]; then
   # `demo-shift end` above clears it).
   echo "▶ granting active Зміна for barista@kavtsya.test"
   pnpm --filter @kavtsya/api demo-shift start
-  run 50-scanner.yaml
+  for theme in $THEMES; do
+    appearance "$theme" default
+    run "$theme" 50-scanner.yaml
+  done
 else
   echo "⏭  Skipping scanner flow (set CAPTURE_SCANNER=1 to grant a Зміна + capture the kiosk)"
 fi

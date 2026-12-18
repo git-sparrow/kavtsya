@@ -7,7 +7,7 @@ rather than hand-drawn, so they can't quietly drift out of date.
 | Layer | Artifact | Answers | Source of truth |
 | --- | --- | --- | --- |
 | **1 — Map** | [`maps.md`](maps.md) (Mermaid, committed) | *What screens exist and how do you move between them?* | The Expo Router tree + real navigation call-sites |
-| **2 — Gallery** | `shots/<role>/…` (PNG, git-ignored) | *What does each step actually look like, per role?* | Maestro flows replayed on a dev build + seeded demo world |
+| **2 — Gallery** | `shots/<platform>/<pass>/<role>/…` (PNG, git-ignored) | *What does each step actually look like, per role?* | Maestro flows replayed on a dev build + seeded demo world |
 
 The three Role Modes (Customer, CafeOwner, Scanner) are the surfaces `index`
 dispatches to from live account facts — active Зміна → Scanner, else a CafeOwner
@@ -76,11 +76,21 @@ The app requests a code and submits it automatically on the sixth digit
 ([email-otp requests](../../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000)).
 Allow 30 seconds between sends and at most five per rolling hour for each seeded account:
 `demo.customer@kavtsya.test` (Customer), `demo.owner@kavtsya.test` (CafeOwner),
-`barista@kavtsya.test` (Scanner), and `new.customer@kavtsya.test` (the empty-state
-account the on-ramp lens needs — it owns no café and sits on no roster, so Settings
-offers it both «Стати Кавоваром» and «Приєднатися до кав'ярні»). Screenshots land in
-`shots/<role>/` — git-ignored because they're a regenerable local artifact; the
-committed map is the durable reference. Maestro's own per-flow artifacts (step
+`pro.owner@kavtsya.test` (Pro CafeOwner, the error lens), `barista@kavtsya.test`
+(Scanner), and the empty-state accounts `new.customer@kavtsya.test` and
+`new.owner@kavtsya.test`, which own no café and sit on no roster, so Settings offers
+them both «Стати Кавоваром» and «Приєднатися до кав'ярні». A full run sends each
+account at most four codes, so it fits one run per hour; a second run within the
+hour needs `pnpm db:seed-demo-fresh` first, which also clears the send counters.
+
+Every flow runs once per system theme, and the sign-in error lens runs again at the
+largest accessibility text size (the other error lenses follow in #579): `THEMES="light dark"` and `LARGE_TEXT=1` by default; CI runs
+`THEMES=light LARGE_TEXT=0`. `capture.sh` sets the appearance through `xcrun simctl
+ui` on iOS and `adb shell cmd uimode` / `settings put system font_scale` on Android,
+and restores light at the default size on exit. Screenshots land in
+`shots/<platform>/<pass>/<role>/`, where `<pass>` is `light`, `dark`, `light-large-text`
+or `dark-large-text`. They are git-ignored because they're a regenerable local
+artifact; the committed map is the durable reference. Maestro's own per-flow artifacts (step
 log, `commands.json`, a screenshot + view hierarchy for a failing step) go to a
 temp dir printed at the end, or to `ARTIFACTS=<dir>` if you set it — read those
 first when a flow fails. With more than one simulator/emulator attached, name the
@@ -95,10 +105,14 @@ target with `MAESTRO_DEVICE=<udid or adb serial>`.
 | `30-owner` | CafeOwner home + all six operator subscreens, incl. both Pro gates, and Settings |
 | `40-owner-onboarding` | The two Settings on-ramps: register a Café, join one as Barista |
 | `50-scanner` | The Зміна kiosk + its member-code fallback (needs `CAPTURE_SCANNER=1`) |
+| `60-errors-sign-in` | Empty and malformed email, wrong code, too many wrong codes, empty name |
+| `61-errors-onboarding` | A café name over 80 characters; a join code of the wrong shape and an unknown one |
+| `62-errors-owner` | Malformed and unknown member code at the scan fallback, a Reward without details, an empty campaign message |
 
-Nothing in `40` is submitted and the delete confirm in `20` is always cancelled, so
-the suite is re-runnable against one seed without creating a café or losing an
-account per run.
+Nothing in `40` is submitted, the delete confirm in `20` is always cancelled, and every
+error lens is refused before anything is written, so the suite is re-runnable against
+one seed without creating a café or losing an account per run. The sign-up lens and
+the empty-name error create one fresh account per pass, from the run's `RUN_TAG`.
 
 `capture.sh` defaults `APP_ID=com.kavtsya.app` (`app.json` bundle id); verify the
 installed id before a run with `xcrun simctl listapps booted | grep -i kavtsya`.
@@ -220,12 +234,12 @@ Android 15, 2026-09-28.)
   in the #402 session, 2026-11-24). `capture.sh` pins the simulator to `en_US` before
   the first flow; if you drive Maestro (or Argent) by hand, run `pnpm sim:pin-keyboard`
   first.
-- **`hideKeyboard` works on some screens and not others.** It dismisses the keyboard
-  fine on the register-café subscreen, but fails outright on the auth screen
-  (`Couldn't hide the keyboard`), where the flows tap the «Кавця» wordmark instead.
-  Prefer it where it works — the fallback puts a visible string in a selector, and
-  the wordmark is only safe there because a brand mark is not product copy. Test it
-  on the specific screen rather than assuming either way.
+- **Never use `hideKeyboard`.** On iOS 26.5 it can land a tap on the screen's bottom
+  button: it registered the café that `40` promises never to submit, and pressed
+  «Вийти» on the name step (2026-12-18, #576). `scripts/e2e/flows.test.mjs` fails on
+  it. Close the keyboard with `pressKey: Enter`, which also submits a field that has
+  `onSubmitEditing`; on the auth screen the flows tap the «Кавця» wordmark, which is
+  safe because a brand mark is not product copy.
 - **Android needs longer to paint after `clearState`.** The debug build re-fetches
   its bundle from Metro cold: 8–16s per launch on a Pixel 9 AVD, 30.9s at worst
   (#246). The reset subflow waits 60s for that reason; keep first-paint waits

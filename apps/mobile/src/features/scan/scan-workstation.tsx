@@ -161,7 +161,11 @@ export function ScanWorkstation({
             onSubmitEditing={submitTypedCode}
             style={{ minHeight: 48 }}
           />
-          {typedCodeError && <ErrorText>{typedCodeError}</ErrorText>}
+          {typedCodeError && (
+            <ErrorText testID="scan.member-code-error">
+              {typedCodeError}
+            </ErrorText>
+          )}
           {typedCode.length > 0 && (
             <Button
               title="Нарахувати за кодом"
