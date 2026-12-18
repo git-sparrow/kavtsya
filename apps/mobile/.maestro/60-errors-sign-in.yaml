@@ -10,12 +10,23 @@ tags:
 ---
 - runFlow: subflows/reset-to-signed-out.yaml
 # The error renders after the buttons, so at the largest text size it lands under
-# the keyboard: each wait scrolls it into view, which also waits for it.
+# the keyboard. Each wait swipes it into view in the upper half of the screen (a
+# swipe over the keyboard types a letter), bounded rather than scrollUntilVisible,
+# which is unreliable on Android (docs/flows/README.md).
 # 1. Submit with no email.
 - tapOn:
     id: "sign-in.submit"
-- scrollUntilVisible:
-    element:
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "sign-in.error"
+    commands:
+      - swipe:
+          start: 50%, 45%
+          end: 50%, 15%
+- extendedWaitUntil:
+    visible:
       id: "sign-in.error"
     timeout: 10000
 - takeScreenshot: ${SHOTS}/customer/e01-sign-in-empty-email
@@ -26,8 +37,17 @@ tags:
 - tapOn: "Кавця"
 - tapOn:
     id: "sign-in.submit"
-- scrollUntilVisible:
-    element:
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "sign-in.error"
+    commands:
+      - swipe:
+          start: 50%, 45%
+          end: 50%, 15%
+- extendedWaitUntil:
+    visible:
       id: "sign-in.error"
     timeout: 10000
 - takeScreenshot: ${SHOTS}/customer/e02-sign-in-malformed-email
@@ -44,8 +64,17 @@ tags:
       id: "sign-in.code"
     timeout: 20000
 - inputText: ${WRONG_CODE}
-- scrollUntilVisible:
-    element:
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "sign-in.error"
+    commands:
+      - swipe:
+          start: 50%, 45%
+          end: 50%, 15%
+- extendedWaitUntil:
+    visible:
       id: "sign-in.error"
     timeout: 10000
 - takeScreenshot: ${SHOTS}/customer/e03-sign-in-wrong-code
@@ -53,16 +82,30 @@ tags:
 - repeat:
     times: 3
     commands:
-      - scrollUntilVisible:
-          element:
-            id: "sign-in.code"
-          direction: UP
+      - repeat:
+          times: 4
+          while:
+            notVisible:
+              id: "sign-in.code"
+          commands:
+            - swipe:
+                start: 50%, 15%
+                end: 50%, 45%
       - tapOn:
           id: "sign-in.code"
       - eraseText: 6
       - inputText: ${WRONG_CODE}
-      - scrollUntilVisible:
-          element:
+      - repeat:
+          times: 4
+          while:
+            notVisible:
+              id: "sign-in.error"
+          commands:
+            - swipe:
+                start: 50%, 45%
+                end: 50%, 15%
+      - extendedWaitUntil:
+          visible:
             id: "sign-in.error"
           timeout: 10000
 - takeScreenshot: ${SHOTS}/customer/e04-sign-in-too-many-attempts
@@ -85,8 +128,17 @@ tags:
 # Return submits the empty name and closes the keyboard. With the keyboard up at
 # the largest text size, the scroll below would swipe over it and type a letter.
 - pressKey: Enter
-- scrollUntilVisible:
-    element:
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "sign-in.error"
+    commands:
+      - swipe:
+          start: 50%, 45%
+          end: 50%, 15%
+- extendedWaitUntil:
+    visible:
       id: "sign-in.error"
     timeout: 10000
 # No hideKeyboard here: on this step it lands a tap on «Вийти» (iOS 26.5).

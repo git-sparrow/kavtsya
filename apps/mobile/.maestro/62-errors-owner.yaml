@@ -99,9 +99,19 @@ tags:
     visible:
       id: "program-config.reward-param"
     timeout: 10000
-- scrollUntilVisible:
-    element:
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "program-config.save"
+    commands:
+      - swipe:
+          start: 50%, 45%
+          end: 50%, 15%
+- extendedWaitUntil:
+    visible:
       id: "program-config.save"
+    timeout: 10000
 - tapOn:
     id: "program-config.save"
 - extendedWaitUntil:
