@@ -55,7 +55,7 @@ Each verdict states what the mobile sources say: Apple, Material, React Native, 
 | Rule from #576 | Verdict | Evidence |
 | --- | --- | --- |
 | The error differs from the hint in more than colour, by weight, icon, or both. | Confirmed. | [M3-TF][m3-tf]: "Use an error icon when showing an error state. This provides an additional indicator." [HIG-A11Y][hig-a11y]: "Convey information with more than color alone." WCAG 1.4.1 applies directly to mobile apps ([W3C-MOB][w3c-mob-141]). |
-| The hint and the error sit directly under the field, aligned to its leading edge. | Confirmed by Material. | [M3-TF][m3-tf] Specs: supporting text has an inset of 12dp (baseline) or 16dp (expressive), and a top padding of 4dp or 2dp. |
+| The hint and the error sit directly under the field, aligned to its leading edge. | Partly confirmed by Material: under the field, but inset from its edge, and wrapped errors may change the spacing. Phase 3 sets the exact alignment; the large-text capture checks it. | [M3-TF][m3-tf] Specs: supporting text has an inset of 12dp (baseline) or 16dp (expressive), and a top padding of 4dp or 2dp. |
 | Swapping a hint for an error causes no layout jump. | Confirmed by Material. | [M3-TF][m3-tf]: "Replace supporting text with error text when a text field is invalid. This maintains layout height without pushing content down." Longer errors "can wrap to multiple lines as long as spacing between fields adjusts automatically." [MDC-TF][mdc-tf]: "Non-null error text will replace any existing helper text." |
 | At the largest text size, nothing clips or overlaps. | Confirmed. | [HIG-TYPE][hig-type]: "Make sure your app's layout adapts to all font sizes" and "Keep text truncation to a minimum as font size increases." [M3-TF][m3-tf]: "Don't truncate label text." |
 
@@ -93,7 +93,7 @@ The following conclusions are inferred from the sources above, not stated by any
 
 - To read the error with its field on both platforms, put it in the field's `accessibilityLabel`, as the [M3-TF][m3-tf] fallback describes. Do not use `accessibilityHint` alone.
 - Android can announce a new error through a live region. iOS has no live region in React Native, so it needs `announceForAccessibility`. One shared announcement call per screen gives the same result on both platforms.
-- Each new error is spoken once, by exactly one path. When a submit fails field validation, focus moves to the first invalid field, whose `accessibilityLabel` already carries the error, so that move is the announcement and the shared call stays silent. Every other new error goes through the one shared call: an error that appears on blur, and a form-level error with no invalid field to focus, such as a campaign that passes validation and then fails to send.
+- Each new error is spoken once, by exactly one path. When a submit fails field validation, focus moves to the first invalid field, whose `accessibilityLabel` already carries the error, so that move is the announcement and the shared call stays silent. Unverified: whether TalkBack and VoiceOver speak the updated label when focus is already on that field, as after submitting with the keyboard's Go key. Phase 4 checks this on both screen readers; if either stays silent, the shared call speaks the error instead, still once. Every other new error goes through the one shared call: an error that appears on blur, and a form-level error with no invalid field to focus, such as a campaign that passes validation and then fails to send.
 
 ## modern-web-guidance cross-check
 
@@ -101,7 +101,7 @@ The rules carry over to the app. The HTML, CSS, and ARIA mechanisms do not, beca
 
 | modern-web-guidance rule | Carries over | Web mechanism that does not carry over | React Native equivalent |
 | --- | --- | --- | --- |
-| Validate on blur if the field was edited, clear the error on input, and block on submit ([forms.md][mwg-forms] section 4) | Yes | `:user-invalid`, `ValidityState`, `setCustomValidity` | Touched and submitted flags in form state, with `onBlur`, `onChangeText`, and a submit handler. |
+| Validate on blur if the field was edited, clear the error once an edit resolves it, and block on submit ([forms.md][mwg-forms] section 4) | Yes. An edit that leaves the value invalid keeps the error, as #576's tests require. | `:user-invalid`, `ValidityState`, `setCustomValidity` | Touched and submitted flags in form state, with `onBlur`, `onChangeText`, and a submit handler. |
 | Move focus to the first invalid field or an error summary after a failed submit ([forms.md][mwg-forms], [accessible-error-announcement.md][mwg-ann]) | Yes, as the first invalid field, which #576 requires | Native validation focus, and `novalidate` | `TextInput` `.focus()` and `sendAccessibilityEvent(ref, 'focus')`. |
 | Announce an error that appears on blur through one polite live region for the page ([accessible-error-announcement.md][mwg-ann]) | Yes | `aria-live` region | `announceForAccessibility` on iOS. A live region or `announceForAccessibility` on Android. |
 | Mark the field invalid, and link the message to the field only while the field is invalid ([accessible-error-announcement.md][mwg-ann], [required-field-feedback.md][mwg-req]) | Yes | `aria-invalid`, `aria-describedby` | None in React Native 0.86. Put the error in `accessibilityLabel`. |
