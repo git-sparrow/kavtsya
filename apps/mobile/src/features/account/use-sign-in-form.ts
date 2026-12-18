@@ -1,4 +1,8 @@
-import { SIGN_IN_RESEND_SECONDS } from "@kavtsya/shared";
+import {
+  PERSON_NAME_MAX_LENGTH,
+  personNameSchema,
+  SIGN_IN_RESEND_SECONDS,
+} from "@kavtsya/shared";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { authClient } from "@/lib/auth-client";
@@ -187,7 +191,12 @@ export function useNameForm() {
   function save() {
     if (isSubmitting()) return;
     if (!name.trim()) return setState({ error: "Введи своє ім’я." });
-    return submit("save", () => authClient.updateUser({ name: name.trim() }));
+    const parsed = personNameSchema.safeParse(name);
+    if (!parsed.success)
+      return setState({
+        error: `Ім’я має бути одним рядком до ${PERSON_NAME_MAX_LENGTH} символів.`,
+      });
+    return submit("save", () => authClient.updateUser({ name: parsed.data }));
   }
   function leave() {
     return submit("signOut", async () => {

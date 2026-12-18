@@ -84,6 +84,34 @@ test("first sign-in creates a verified account, update-user names it, and a fres
   expect(await db`select id from "user"`).toHaveLength(1);
 });
 
+test("a code request for an address over 254 characters is refused", async () => {
+  const local = "a".repeat(64);
+  const domain = `${"b".repeat(63)}.${"c".repeat(63)}.${"d".repeat(57)}.test`;
+  const address = `${local}@${domain}`;
+  expect(address).toHaveLength(255);
+  expect(
+    (await post(sendPath, { email: address, type: "sign-in" })).status,
+  ).toBe(400);
+  expect(
+    (await post(sendPath, { email: address.slice(1), type: "sign-in" })).status,
+  ).toBe(200);
+});
+
+test("update-user stores a trimmed name and refuses one that breaks the name rule", async () => {
+  const cookie = cookieFrom(await login(await code()));
+  const rename = (name: string) =>
+    post("/api/auth/update-user", { name }, auth, undefined, cookie);
+  for (const name of [
+    "О".repeat(51),
+    "Олена\nКоваль",
+    "Z\u0300\u0301\u0302algo",
+    "   ",
+  ])
+    expect((await rename(name)).status, JSON.stringify(name)).toBe(400);
+  expect((await rename(`  ${"О".repeat(50)}  `)).status).toBe(200);
+  expect(await db`select name from "user"`).toEqual([{ name: "О".repeat(50) }]);
+});
+
 test("three wrong guesses exhaust the code", async () => {
   const otp = await code();
   for (let i = 0; i < 3; i++) {

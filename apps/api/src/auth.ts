@@ -4,6 +4,7 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
 import type { Pool } from "pg";
+import { EMAIL_MAX_LENGTH, personNameSchema } from "@kavtsya/shared";
 import { z } from "zod";
 import { APPLE_BUNDLE_ID, type AppleClient } from "./apple";
 import { socialSignIn, socialPath } from "./social-sign-in";
@@ -101,6 +102,25 @@ export function createAuth({
       }),
     },
     account: { encryptOAuthTokens: true },
+    databaseHooks: {
+      user: {
+        // A provider's name that breaks the rule is dropped, and the app asks for one.
+        create: {
+          async before(user) {
+            const name = personNameSchema.safeParse(user.name);
+            return { data: { ...user, name: name.success ? name.data : "" } };
+          },
+        },
+        update: {
+          async before(user) {
+            if (user.name === undefined) return;
+            const name = personNameSchema.safeParse(user.name);
+            if (!name.success) throw new APIError("BAD_REQUEST");
+            return { data: { ...user, name: name.data } };
+          },
+        },
+      },
+    },
     database,
     secret,
     baseURL,
@@ -118,7 +138,7 @@ export function createAuth({
         if (path !== send && path !== verify) return;
         if (path === send && body?.type !== "sign-in")
           throw new APIError("BAD_REQUEST");
-        const email = z.email().max(254).safeParse(body?.email);
+        const email = z.email().max(EMAIL_MAX_LENGTH).safeParse(body?.email);
         if (!email.success) throw new APIError("BAD_REQUEST");
         const attemptId = await reserveAttempt(
           database,

@@ -93,6 +93,25 @@ export const createCafeBodySchema = z.object({
 });
 export type CreateCafeBody = z.infer<typeof createCafeBodySchema>;
 
+/** RFC 5321 limits a mail path to 256 octets, two of them the angle brackets. */
+export const EMAIL_MAX_LENGTH = 254;
+
+export const PERSON_NAME_MAX_LENGTH = 50;
+
+/**
+ * A person's name as Кавця stores and shows it: one line, at most
+ * {@link PERSON_NAME_MAX_LENGTH} characters after NFC. NFC composes the marks
+ * real alphabets use, so three stacked combining marks only come from «Zalgo»
+ * text, which spills outside its line.
+ */
+export const personNameSchema = z
+  .string()
+  .normalize()
+  .trim()
+  .min(1)
+  .max(PERSON_NAME_MAX_LENGTH)
+  .refine((name) => !/[\p{Cc}\p{Zl}\p{Zp}]|\p{M}{3}/u.test(name));
+
 /**
  * A Café's Plan (#24, ADR 0011 — per-Café pricing, GLOSSARY → Plan). Default
  * `free`; in v1 only the Platform's hand flips it (billing deferred). Read at

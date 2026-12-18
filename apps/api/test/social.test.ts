@@ -184,6 +184,11 @@ test("Apple stores the native name and returns by subject even after an email ch
   expect(await db`select id from "user"`).toHaveLength(1);
 });
 
+test("a provider name that breaks the name rule is dropped, so the app asks for one", async () => {
+  expect((await login("google", { name: "Олена\nКоваль" })).status).toBe(200);
+  expect(await db`select name from "user"`).toEqual([{ name: "" }]);
+});
+
 test("Apple links to the email-code Customer and keeps the Purchase", async () => {
   const app = makeApp({ db, auth });
   await signIn(app, email);

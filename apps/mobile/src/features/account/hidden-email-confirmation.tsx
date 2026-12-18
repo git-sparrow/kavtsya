@@ -1,6 +1,6 @@
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
-import { ErrorText, Heading, Text } from "@/components/text";
+import { Body, ErrorText, Heading } from "@/components/text";
 
 import { appleSignInProgress } from "./social-sign-in";
 import { useAnnounce } from "./use-announce";
@@ -25,10 +25,10 @@ export function HiddenEmailConfirmation({
   return (
     <Card>
       <Heading accessibilityRole="header">{heading}</Heading>
-      <Text>
+      <Body>
         Тож ми не знайдемо акаунт, який ти створив раніше через email. Уже маєш
         акаунт Кавці? Увійди кодом із листа.
-      </Text>
+      </Body>
       <Button
         testID="sign-in.create-hidden-email-account"
         title="Я тут уперше — створити акаунт"
@@ -42,7 +42,7 @@ export function HiddenEmailConfirmation({
         variant="quiet"
         disabled={busy}
       />
-      {progress && <Text>{progress}</Text>}
+      {progress && <Body>{progress}</Body>}
       {error && <ErrorText testID="sign-in.error">{error}</ErrorText>}
     </Card>
   );

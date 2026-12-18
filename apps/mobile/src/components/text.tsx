@@ -90,6 +90,24 @@ export function Title({ style, ...rest }: AppTextProps) {
   );
 }
 
+/** A plain line of body copy in the theme's text colour. */
+export function Body({ style, ...rest }: AppTextProps) {
+  const t = useTheme();
+  return (
+    <Text
+      style={[
+        {
+          fontSize: t.font.size.base,
+          fontFamily: fontFamily.body.regular,
+          color: t.c.foreground,
+        },
+        style,
+      ]}
+      {...rest}
+    />
+  );
+}
+
 /** De-emphasised helper text. */
 export function Muted({ style, ...rest }: AppTextProps) {
   const t = useTheme();

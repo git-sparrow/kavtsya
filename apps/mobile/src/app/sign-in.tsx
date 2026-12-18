@@ -1,10 +1,11 @@
+import { EMAIL_MAX_LENGTH, PERSON_NAME_MAX_LENGTH } from "@kavtsya/shared";
 import { useRef } from "react";
 import { Keyboard, type TextInput } from "react-native";
 
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { Screen } from "@/components/screen";
-import { ErrorText, Heading, Muted, Text } from "@/components/text";
+import { Body, ErrorText, Heading, Muted } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { AppleButton } from "@/features/account/apple-button";
 import { HiddenEmailConfirmation } from "@/features/account/hidden-email-confirmation";
@@ -25,7 +26,7 @@ export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-
 
 function AnnouncedText({ text }: { text: string }) {
   useAnnounce(text);
-  return <Text>{text}</Text>;
+  return <Body>{text}</Body>;
 }
 
 function NameStep() {
@@ -40,6 +41,7 @@ function NameStep() {
         placeholder="Ім’я"
         autoFocus
         autoCapitalize="words"
+        maxLength={PERSON_NAME_MAX_LENGTH}
         value={form.name}
         onChangeText={form.setName}
         editable={!form.busy}
@@ -77,10 +79,10 @@ function WaitingForSession({ method }: { method: "email" | Provider }) {
     ? `${method === "email" ? "Код" : "Вхід"} підтверджено. Перевір з’єднання й спробуй ще раз.`
     : "Готово! Відкриваємо Кавцю…";
   useAnnounce(message);
-  if (!canRetry) return <Text>{message}</Text>;
+  if (!canRetry) return <Body>{message}</Body>;
   return (
     <Card>
-      <Text>{message}</Text>
+      <Body>{message}</Body>
       <Button
         testID="sign-in.retry"
         title="Спробувати ще раз"
@@ -157,6 +159,7 @@ function CustomerSignIn() {
             autoComplete="email"
             autoCorrect={false}
             keyboardType="email-address"
+            maxLength={EMAIL_MAX_LENGTH}
             value={form.email}
             onChangeText={form.setEmail}
             editable={!busy}
