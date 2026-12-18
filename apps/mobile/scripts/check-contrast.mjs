@@ -70,6 +70,28 @@ export const PAIRS = [
     where: "text-field.tsx, register-cafe-form.tsx",
   },
   {
+    role: "foreground text on primary surface",
+    fg: "foreground",
+    bg: "primary-surface",
+    kind: "text",
+    where:
+      "register-cafe-form.tsx promise card, scan-workstation.tsx redeemed heading",
+  },
+  {
+    role: "secondary text on primary surface",
+    fg: "text-secondary",
+    bg: "primary-surface",
+    kind: "text",
+    where: "scan-workstation.tsx redeemed reward and customer",
+  },
+  {
+    role: "muted text on primary surface",
+    fg: "text-muted",
+    bg: "primary-surface",
+    kind: "text",
+    where: "scan-workstation.tsx redeemed balance",
+  },
+  {
     role: "link text",
     fg: "link",
     bg: "background",
@@ -184,6 +206,14 @@ export const PAIRS = [
     where: "status-strip.tsx, notice-banner.tsx",
   },
   {
+    role: "solid success strip checkmark",
+    fg: "success-foreground",
+    bg: "success",
+    kind: "non-text",
+    where:
+      "status-strip.tsx solid success badge in owner/[cafeId].tsx and owner/campaigns.tsx",
+  },
+  {
     role: "info strip icon on screen",
     fg: "text-muted",
     bg: "background",
@@ -270,26 +300,28 @@ export const PAIRS = [
 ];
 
 /**
- * Baseline ratios for failing pairs, keyed `theme:role` and floored to two
- * decimals. Remove an entry once its pair meets the threshold.
+ * Exact baseline ratios for failing pairs, keyed `theme:role`.
+ * Remove an entry once its pair meets the threshold.
  */
 export const KNOWN_FAILURES = new Map([
   // Field and strong borders are decorative-weight today; the form pattern
   // (#576) must pick border tokens that reach 3:1 or rely on another cue.
-  ["light:field border on card", 1.69],
-  ["light:field border on screen", 1.57],
-  ["light:strong border on card", 2.49],
-  ["light:strong border on screen", 2.31],
-  ["dark:field border on card", 1.42],
-  ["dark:field border on screen", 2.29],
-  ["dark:strong border on card", 2.06],
-  ["light:focus border on card", 1.89],
-  ["light:focus border on screen", 1.76],
-  // Dark card surface is lighter than the screen, so muted text and
-  // placeholders lose contrast on it.
-  ["dark:secondary text on card", 4.04],
-  ["dark:muted text on card", 3.04],
-  ["dark:placeholder", 3.04],
+  ["light:field border on card", 1.6919458859148646],
+  ["light:field border on screen", 1.5707202651371408],
+  ["light:strong border on card", 2.491188050276647],
+  ["light:strong border on screen", 2.312697815817677],
+  ["dark:field border on card", 1.4204180913214535],
+  ["dark:field border on screen", 2.2910725152531093],
+  ["dark:strong border on card", 2.069088263014281],
+  ["light:focus border on card", 1.8989836974167753],
+  ["light:focus border on screen", 1.7629240991266977],
+  // Dark card and primary surfaces are lighter than the screen, so
+  // secondary text, muted text and placeholders lose contrast there.
+  ["dark:secondary text on card", 4.042317573903476],
+  ["dark:muted text on card", 3.0416513395777454],
+  ["dark:placeholder", 3.0416513395777454],
+  ["dark:secondary text on primary surface", 4.042317573903476],
+  ["dark:muted text on primary surface", 3.0416513395777454],
 ]);
 
 const hex = (c) => {
