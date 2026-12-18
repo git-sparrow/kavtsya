@@ -86,6 +86,7 @@ test.each([
   ["info strip icon on card", "text-muted", "surface", "non-text"],
   ["focus border on card", "primary", "surface", "non-text"],
   ["focus border on screen", "primary", "background", "non-text"],
+  ["selected option border", "primary", "primary-surface", "non-text"],
 ])("audits %s in both themes", (role, fg, bg, kind) => {
   const audited = PAIRS.find((entry) => entry.role === role);
   expect(audited).toMatchObject({ fg, bg, kind });

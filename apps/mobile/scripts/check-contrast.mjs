@@ -284,6 +284,13 @@ export const PAIRS = [
     where: "register-cafe-form.tsx",
   },
   {
+    role: "selected option border",
+    fg: "primary",
+    bg: "primary-surface",
+    kind: "non-text",
+    where: "radio-card.tsx selected, owner/[cafeId].tsx Reward choice",
+  },
+  {
     role: "focus ring on card",
     fg: "focus",
     bg: "surface",
@@ -315,6 +322,7 @@ export const KNOWN_FAILURES = new Map([
   ["dark:strong border on card", 2.069088263014281],
   ["light:focus border on card", 1.8989836974167753],
   ["light:focus border on screen", 1.7629240991266977],
+  ["light:selected option border", 1.581399290756923],
   // Dark card and primary surfaces are lighter than the screen, so
   // secondary text, muted text and placeholders lose contrast there.
   ["dark:secondary text on card", 4.042317573903476],
