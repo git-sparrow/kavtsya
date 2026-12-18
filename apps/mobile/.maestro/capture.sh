@@ -55,8 +55,10 @@ ARTIFACTS="${ARTIFACTS:-$(mktemp -d "${TMPDIR:-/tmp}/kavtsya-maestro.XXXXXX")}"
 # an absolute path (verified 2.7.0, #246). So the flows get a relative marker
 # ("gallery") as ${SHOTS}, and run() copies what lands under it into the real
 # gallery directory afterwards.
+# The error lens's wrong guess must differ from the code the API accepts.
+WRONG_CODE="$([[ "$DEV_SIGN_IN_CODE" == 000000 ]] && echo 111111 || echo 000000)"
 COMMON_ENV=(--env "APP_ID=$APP_ID" --env "DEV_SIGN_IN_CODE=$DEV_SIGN_IN_CODE"
-            --env "SHOTS=gallery")
+            --env "WRONG_CODE=$WRONG_CODE" --env "SHOTS=gallery")
 
 # Maestro types through whatever keyboard iOS last had up; pin it to en_US first.
 # A nicety, not the job: no simulator (or an Android MAESTRO_DEVICE) must neither

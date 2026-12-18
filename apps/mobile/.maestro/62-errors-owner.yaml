@@ -36,6 +36,8 @@ tags:
 - tapOn:
     id: "scan.member-code-input"
 - eraseText: 3
+# Well-formed, so it reaches the API. No well-formed code is reserved as never
+# issued; a Customer drawing this one is a ~1 in 2^40 chance per account.
 - inputText: "ZZZZ-ZZZZ"
 - pressKey: Enter
 - extendedWaitUntil:

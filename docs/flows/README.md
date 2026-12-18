@@ -79,9 +79,10 @@ Allow 30 seconds between sends and at most five per rolling hour for each seeded
 `pro.owner@kavtsya.test` (Pro CafeOwner, the error lens), `barista@kavtsya.test`
 (Scanner), and the empty-state accounts `new.customer@kavtsya.test` and
 `new.owner@kavtsya.test`, which own no café and sit on no roster, so Settings offers
-them both «Стати Кавоваром» and «Приєднатися до кав'ярні». A full run sends each
-account at most four codes, so it fits one run per hour; a second run within the
-hour needs `pnpm db:seed-demo-fresh` first, which also clears the send counters.
+them both «Стати Кавоваром» and «Приєднатися до кав'ярні». A default run sends each
+seeded account two codes, one per theme, so two runs fit in an hour. A third needs
+the counters cleared: `pnpm db:seed-demo-fresh` does that, but it truncates every
+data table in the local database before reseeding.
 
 Every flow runs once per system theme, and the sign-in error lens runs again at the
 largest accessibility text size (the other error lenses follow in #579): `THEMES="light dark"` and `LARGE_TEXT=1` by default; CI runs
@@ -166,7 +167,7 @@ pnpm db:up && pnpm migrate && pnpm db:seed-demo
 DEV_SIGN_IN_CODE=123456 pnpm dev:api
 pnpm dev:mobile --no-dev --minify
 (cd apps/mobile && npx expo run:android --no-bundler)   # debug build on a booted emulator
-MAESTRO_DEVICE=emulator-5554 CAPTURE_SCANNER=1 DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
+MAESTRO_DEVICE=emulator-5554 THEMES=light LARGE_TEXT=0 CAPTURE_SCANNER=1 DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
 ```
 
 ### Scanner lens

@@ -43,7 +43,7 @@ tags:
     visible:
       id: "sign-in.code"
     timeout: 20000
-- inputText: "000000"
+- inputText: ${WRONG_CODE}
 - scrollUntilVisible:
     element:
       id: "sign-in.error"
@@ -60,7 +60,7 @@ tags:
       - tapOn:
           id: "sign-in.code"
       - eraseText: 6
-      - inputText: "000000"
+      - inputText: ${WRONG_CODE}
       - scrollUntilVisible:
           element:
             id: "sign-in.error"
