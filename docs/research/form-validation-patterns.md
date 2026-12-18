@@ -93,6 +93,7 @@ The following conclusions are inferred from the sources above, not stated by any
 
 - To read the error with its field on both platforms, put it in the field's `accessibilityLabel`, as the [M3-TF][m3-tf] fallback describes. Do not use `accessibilityHint` alone.
 - Android can announce a new error through a live region. iOS has no live region in React Native, so it needs `announceForAccessibility`. One shared announcement call per screen gives the same result on both platforms.
+- A failed submit and an error that appears on blur need separate paths, or the error is spoken twice. After a failed submit, focus moves to the first invalid field, whose `accessibilityLabel` already carries the error, so that move is the one announcement; the shared call stays silent. An error that appears on blur, with no focus move, goes through the shared call.
 
 ## modern-web-guidance cross-check
 
@@ -115,7 +116,7 @@ The rules carry over to the app. The HTML, CSS, and ARIA mechanisms do not, beca
 ## Gaps
 
 - No mobile source addresses these three behaviour rules: focus on the first invalid field after submit, one announcement per screen, and a code-field hint above the field. They rest on modern-web-guidance alone. Phase 3 should treat them as Kavtsya decisions, not platform requirements.
-- Material's per-field Alert role conflicts with one announcement per screen when a submit shows several errors. The spec should pick one rule and give its reason.
+- Material's per-field Alert role conflicts with one announcement per screen when a submit shows several errors. #576 already requires one announcement per screen, so the spec keeps that rule; Material's per-field alert is context, not an option.
 - W3C-MOB has no mobile-specific text yet for 1.4.3, 1.4.4, 1.4.11, 2.5.8, or 3.3.2. Only the WCAG2ICT text that it quotes applies.
 
 [hig-tf]: https://developer.apple.com/design/human-interface-guidelines/text-fields
