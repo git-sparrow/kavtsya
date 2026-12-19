@@ -100,10 +100,9 @@ export function RegisterCafeForm({
           title="Зареєструвати кав'ярню"
           testID="register-cafe.submit"
           onPress={submit}
-
           busy={busy}
         />
-      </View>{" "}
+      </View>
       <Muted>Безкоштовно. Pro-функції — окремо, коли захочеш</Muted>
     </View>
   );

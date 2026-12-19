@@ -5,6 +5,9 @@ import tseslint from "typescript-eslint";
 import expoFlat from "eslint-config-expo/flat.js";
 import prettier from "eslint-config-prettier/flat";
 
+// React Native throws "Text strings must be rendered within a <Text>" at runtime.
+const RAW_TEXT_MESSAGE =
+  "Wrap text in <Text>: a string directly inside a View crashes at runtime.";
 const SET_ITEM_MESSAGE =
   "use setAccountEntry and add the entry to ACCOUNT_ENTRIES";
 
@@ -135,6 +138,16 @@ export default tseslint.config(
           selector:
             "ImportDeclaration[source.value='expo-secure-store'] > ImportSpecifier[imported.name='setItemAsync']",
           message: SET_ITEM_MESSAGE,
+        },
+        {
+          selector:
+            "JSXElement[openingElement.name.name=/^(View|Pressable|ScrollView)$/] > JSXExpressionContainer > Literal[raw=/^[\"']/]",
+          message: RAW_TEXT_MESSAGE,
+        },
+        {
+          selector:
+            "JSXElement[openingElement.name.name=/^(View|Pressable|ScrollView)$/] > JSXText[value=/\\S/]",
+          message: RAW_TEXT_MESSAGE,
         },
       ],
     },
