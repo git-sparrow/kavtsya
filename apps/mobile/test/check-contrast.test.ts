@@ -84,9 +84,9 @@ test.each([
   ["muted text on primary surface", "text-muted", "primary-surface", "text"],
   ["info strip icon on screen", "text-muted", "background", "non-text"],
   ["info strip icon on card", "text-muted", "surface", "non-text"],
-  ["focus border on card", "primary", "surface", "non-text"],
-  ["focus border on screen", "primary", "background", "non-text"],
-  ["selected option border", "primary", "primary-surface", "non-text"],
+  ["field label", "foreground", "background", "text"],
+  ["field border on card", "border-strong", "surface", "non-text"],
+  ["field border on screen", "border-strong", "background", "non-text"],
 ])("audits %s in both themes", (role, fg, bg, kind) => {
   const audited = PAIRS.find((entry) => entry.role === role);
   expect(audited).toMatchObject({ fg, bg, kind });
@@ -101,4 +101,19 @@ test("the CLI reports the audit for the shipped theme tokens", () => {
   );
   const output = execFileSync("node", [script], { encoding: "utf8" });
   expect(output.trimEnd()).toBe(renderTable(rows));
+});
+
+test.each([
+  ["light", "link"],
+  ["dark", "primary"],
+])("audits the selected radio dot in %s", (only, fg) => {
+  expect(PAIRS).toContainEqual(
+    expect.objectContaining({
+      role: "selected radio dot",
+      only,
+      fg,
+      bg: "primary-surface",
+      kind: "non-text",
+    }),
+  );
 });
