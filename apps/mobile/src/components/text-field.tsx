@@ -106,7 +106,7 @@ export function TextField({
         <TextInput
           {...input}
           testID={testID}
-          editable={!busy && input.editable !== false}
+          onChangeText={busy ? undefined : input.onChangeText}
           accessibilityState={{
             busy,
             disabled: busy,

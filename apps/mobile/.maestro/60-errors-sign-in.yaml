@@ -87,11 +87,22 @@ tags:
 - assertVisible:
     text: ".*Забагато спроб.*"
 - assertVisible:
-    id: '^sign-in\.code$'
-    text: "${WRONG_CODE}"
-- assertVisible:
     text: ".*Зачекай хвилину й надішли запит на новий код[.].*"
 - takeScreenshot: ${SHOTS}/customer/e04-sign-in-too-many-attempts
+# At large text the strip's top is aligned above the keyboard, so the field sits
+# above it. Swipe in the strip's area, clear of the keyboard.
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: '^sign-in\.code$'
+    commands:
+      - swipe:
+          start: 50%, 20%
+          end: 50%, 50%
+- assertVisible:
+    id: '^sign-in\.code$'
+    text: "${WRONG_CODE}"
 - runFlow: subflows/reset-to-signed-out.yaml
 - runFlow:
     file: subflows/sign-in.yaml

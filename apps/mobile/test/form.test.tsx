@@ -141,3 +141,25 @@ it("announces a form failure once and clears it as soon as retry starts", async 
   retry.resolve({ ok: true });
   await act(() => pending);
 });
+
+it("keeps a busy field focusable and drops what is typed meanwhile", () => {
+  const root = createRoot();
+  const onChangeText = vi.fn();
+  act(() =>
+    root.render(
+      <TextField
+        testID="code"
+        label="Код"
+        value="123456"
+        busy
+        busyText="Перевіряємо код…"
+        onChangeText={onChangeText}
+      />,
+    ),
+  );
+  const input = root.container.queryAll((n) => n.type === "input")[0].props;
+  expect(input.editable).not.toBe(false);
+  expect(input.onChangeText).toBeUndefined();
+  expect(input.accessibilityLabel).toBe("Код. Перевіряємо код…");
+  act(() => root.unmount());
+});
