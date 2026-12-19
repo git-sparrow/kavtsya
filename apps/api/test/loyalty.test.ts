@@ -154,6 +154,61 @@ test("a non-positive threshold is rejected", async () => {
   expect(res.status).toBe(400);
 });
 
+test("a threshold of 1000 is accepted and 1001 is rejected", async () => {
+  const cookie = await signUp(app(), "owner@example.com");
+  const cafeId = await registerCafe("Кавця", cookie);
+
+  const program = { threshold: 1000, reward: null };
+  const accepted = await putProgram(cafeId, program, cookie);
+  expect(accepted.status).toBe(200);
+  expect(await accepted.json()).toEqual(program);
+
+  const rejected = await putProgram(
+    cafeId,
+    { ...program, threshold: 1001 },
+    cookie,
+  );
+  expect(rejected.status).toBe(400);
+  expect(await rejected.json()).toEqual({ error: "invalid_program" });
+});
+
+test.each([
+  ["fixed discount of 1 UAH", { type: "fixed_discount", amountUah: 1 }],
+  ["discount of 1%", { type: "percent_discount", percent: 1 }],
+  ["discount of 100%", { type: "percent_discount", percent: 100 }],
+  [
+    "drink item of 80 characters",
+    { type: "free_specific_drink", item: "А".repeat(80) },
+  ],
+])("a Reward with a %s is accepted", async (_case, reward) => {
+  const cookie = await signUp(app(), "owner@example.com");
+  const cafeId = await registerCafe("Кавця", cookie);
+
+  const program = { threshold: 10, reward };
+  const res = await putProgram(cafeId, program, cookie);
+
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual(program);
+});
+
+test.each([
+  ["fixed discount of 0 UAH", { type: "fixed_discount", amountUah: 0 }],
+  ["discount of 0%", { type: "percent_discount", percent: 0 }],
+  ["discount of 101%", { type: "percent_discount", percent: 101 }],
+  [
+    "drink item of 81 characters",
+    { type: "free_specific_drink", item: "А".repeat(81) },
+  ],
+])("a Reward with a %s is rejected", async (_case, reward) => {
+  const cookie = await signUp(app(), "owner@example.com");
+  const cafeId = await registerCafe("Кавця", cookie);
+
+  const res = await putProgram(cafeId, { threshold: 10, reward }, cookie);
+
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ error: "invalid_program" });
+});
+
 test("a free_specific_drink Reward without an item is rejected", async () => {
   const cookie = await signUp(app(), "owner@example.com");
   const cafeId = await registerCafe("Кавця", cookie);

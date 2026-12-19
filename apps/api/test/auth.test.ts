@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { PERSON_NAME_MAX_LENGTH } from "@kavtsya/shared";
 import { createAuth, type Auth } from "../src/auth";
 import type { Database } from "../src/db";
 import { loadEnv } from "../src/env";
@@ -97,19 +98,23 @@ test("a code request for an address over 254 characters is refused", async () =>
   ).toBe(200);
 });
 
-test("update-user stores a trimmed name and refuses one that breaks the name rule", async () => {
+test("update-user stores a trimmed NFC name and enforces the name rule", async () => {
   const cookie = cookieFrom(await login(await code()));
   const rename = (name: string) =>
     post("/api/auth/update-user", { name }, auth, undefined, cookie);
+  const decomposedLetter = "І\u0308";
+  const nameAtLimit = decomposedLetter.repeat(PERSON_NAME_MAX_LENGTH);
   for (const name of [
-    "О".repeat(51),
+    nameAtLimit + decomposedLetter,
     "Олена\nКоваль",
     "Z\u0300\u0301\u0302algo",
     "   ",
   ])
     expect((await rename(name)).status, JSON.stringify(name)).toBe(400);
-  expect((await rename(`  ${"О".repeat(50)}  `)).status).toBe(200);
-  expect(await db`select name from "user"`).toEqual([{ name: "О".repeat(50) }]);
+  expect((await rename(`  ${nameAtLimit}  `)).status).toBe(200);
+  expect(await db`select name from "user"`).toEqual([
+    { name: "Ї".repeat(PERSON_NAME_MAX_LENGTH) },
+  ]);
 });
 
 test("three wrong guesses exhaust the code", async () => {

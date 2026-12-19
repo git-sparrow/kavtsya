@@ -93,12 +93,26 @@ test("registering a Café unlocks the cafe_owner role on the same account", asyn
   ]);
 });
 
-test("an empty Café name is rejected", async () => {
+test("an 80-character Café name is accepted", async () => {
+  const cookie = await signUp(app(), "owner@example.com");
+  const name = "А".repeat(80);
+
+  const res = await registerCafe(name, cookie);
+
+  expect(res.status).toBe(201);
+  expect(cafeSchema.parse(await res.json()).name).toBe(name);
+});
+
+test.each([
+  ["whitespace-only", "   "],
+  ["81-character", "А".repeat(81)],
+])("a %s Café name is rejected", async (_case, name) => {
   const cookie = await signUp(app(), "owner@example.com");
 
-  const res = await registerCafe("   ", cookie);
+  const res = await registerCafe(name, cookie);
 
   expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ error: "invalid_cafe" });
 });
 
 test("ownership is isolated: each owner sees only their own Café", async () => {
