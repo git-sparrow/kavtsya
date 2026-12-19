@@ -37,11 +37,41 @@ appId: ${APP_ID}
           id: '(customer|owner)-home\.settings'
       - extendedWaitUntil:
           visible:
-            id: "settings.sign-out"
+            id: "settings.back"
           timeout: 10000
+      # An account offered both on-ramps has a РОЛІ section that pushes «Вийти»
+      # below the fold. Bounded swipe, not scrollUntilVisible (see 20-customer-core).
+      - repeat:
+          times: 4
+          while:
+            notVisible:
+              id: "settings.sign-out"
+          commands:
+            - swipe:
+                direction: UP
       - tapOn:
           id: "settings.sign-out"
+# A new account that never saved its name reopens on the name step, which also
+# shows `sign-in.submit` but is signed in. Its «Вийти» signs it out. At large
+# text sizes the keyboard covers «Вийти»: Return closes it (submitting the empty
+# name only shows an error), then a bounded swipe brings «Вийти» into view.
+- runFlow:
+    when:
+      visible:
+        id: "sign-in.name"
+    commands:
+      - pressKey: Enter
+      - repeat:
+          times: 4
+          while:
+            notVisible:
+              id: "sign-in.sign-out"
+          commands:
+            - swipe:
+                direction: UP
+      - tapOn:
+          id: "sign-in.sign-out"
 - extendedWaitUntil:
     visible:
-      id: "sign-in.submit"
+      id: "sign-in.email"
     timeout: 30000

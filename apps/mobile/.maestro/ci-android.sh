@@ -106,8 +106,9 @@ adb reverse tcp:8081 tcp:8081 && adb reverse tcp:3000 tcp:3000 \
 # capture.sh stops at the first failed flow, so a transport error in its output
 # belongs to the command that failed. A device gone only afterwards proves
 # nothing about that failure, so it is not checked.
+# One light pass keeps the pilot's runtime; the theme and large-text passes are local.
 status=0
-CAPTURE_SCANNER=1 "$HERE/capture.sh" 2>&1 | tee "$SUITE_LOG" || status=$?
+THEMES=light LARGE_TEXT=0 CAPTURE_SCANNER=1 "$HERE/capture.sh" 2>&1 | tee "$SUITE_LOG" || status=$?
 if (( status != 0 )) \
   && grep -qE "DeviceServerDiedException|device offline|device '[^']*' not found" "$SUITE_LOG"; then
   infra_failure "adb lost the emulator during the suite; see suite.log in the e2e-android artifact"

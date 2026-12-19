@@ -1,0 +1,157 @@
+# Errors — the CafeOwner forms' validation states (#576), as the seeded
+# pro.owner@kavtsya.test, whose Pro café unlocks Campaigns: a malformed and an
+# unknown member code on the scan fallback, a Reward with no details, an empty
+# campaign message. Every state is refused before anything is written, so the
+# flow is re-runnable against one seed.
+appId: ${APP_ID}
+tags:
+  - errors
+---
+- runFlow: subflows/reset-to-signed-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: "pro.owner@kavtsya.test"
+- extendedWaitUntil:
+    visible:
+      id: "owner-home.settings"
+    timeout: 20000
+# 1. Scan fallback: a code of the wrong shape, then a well-formed unknown one.
+- tapOn:
+    id: "owner-home.scan"
+- extendedWaitUntil:
+    visible:
+      id: "scan.member-code-input"
+    timeout: 20000
+- tapOn:
+    id: "scan.member-code-input"
+- inputText: "K7Q"
+# The field submits on Return.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "scan.member-code-error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/owner/e20-scan-malformed-code
+- tapOn:
+    id: "scan.member-code-input"
+- eraseText: 3
+# Well-formed, so it reaches the API. No well-formed code is reserved as never
+# issued; a Customer drawing this one is a ~1 in 2^40 chance per account.
+- inputText: "ZZZZ-ZZZZ"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "scan.rejected"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/owner/e21-scan-unknown-code
+# The rejection fills the screen with no back control; return to the scanner
+# first. Taps on this screen can be dropped, so loop as for scan.back (#249).
+- repeat:
+    times: 3
+    while:
+      visible:
+        id: "scan.next"
+    commands:
+      - tapOn:
+          id: "scan.next"
+      - extendedWaitUntil:
+          visible:
+            id: "scan.back"
+          timeout: 6000
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "scan.back"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+# The bounded loop lands the back tap on this screen; see 30-owner.yaml (#249).
+- repeat:
+    times: 3
+    while:
+      visible:
+        id: "scan.back"
+    commands:
+      - tapOn:
+          id: "scan.back"
+      - extendedWaitUntil:
+          visible:
+            id: "owner-home.settings"
+          timeout: 6000
+          optional: true
+- extendedWaitUntil:
+    visible:
+      id: "owner-home.settings"
+    timeout: 20000
+# 2. Program: a Reward that needs details, saved without them.
+- tapOn:
+    id: "owner-home.program"
+- extendedWaitUntil:
+    visible:
+      id: "program-config.reward.fixed_discount"
+    timeout: 20000
+- tapOn:
+    id: "program-config.reward.fixed_discount"
+# The details field appears only once the tap lands; without it, Save would
+# write the seeded Reward back.
+- extendedWaitUntil:
+    visible:
+      id: "program-config.reward-param"
+    timeout: 10000
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "program-config.save"
+    commands:
+      - swipe:
+          start: 50%, 45%
+          end: 50%, 15%
+- extendedWaitUntil:
+    visible:
+      id: "program-config.save"
+    timeout: 10000
+- tapOn:
+    id: "program-config.save"
+- extendedWaitUntil:
+    visible:
+      id: "program-config.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/owner/e22-program-reward-details-missing
+# A zero discount passes the client but not the shared schema (a positive
+# amount), so the API refuses it before writing. A dropped keystroke leaves the
+# field empty, which the client refuses: no path here saves.
+- tapOn:
+    id: "program-config.reward-param"
+- inputText: "0"
+- pressKey: Enter
+- tapOn:
+    id: "program-config.save"
+- extendedWaitUntil:
+    visible:
+      id: "program-config.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/owner/e24-program-reward-rejected
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "program-config.back"
+- extendedWaitUntil:
+    visible:
+      id: "owner-home.settings"
+    timeout: 20000
+# 3. Campaigns: send with no message.
+- tapOn:
+    id: "owner-home.campaigns"
+- extendedWaitUntil:
+    visible:
+      id: "campaigns.send"
+    timeout: 20000
+- tapOn:
+    id: "campaigns.send"
+- extendedWaitUntil:
+    visible:
+      id: "campaigns.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/owner/e23-campaign-empty-message

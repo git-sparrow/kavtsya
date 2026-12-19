@@ -1,6 +1,6 @@
 # Customer — first run: sign-up → member identity. The one flow that creates a
-# new account, so it uses a fresh ${SIGNUP_EMAIL} each run (capture.sh generates
-# a unique one) to stay re-runnable without a DB reset.
+# new account, so it signs up with an address built from capture.sh's RUN_TAG,
+# unique per run and pass, to stay re-runnable without a DB reset.
 appId: ${APP_ID}
 tags:
   - gallery
@@ -11,7 +11,7 @@ tags:
 - runFlow:
     file: subflows/sign-in.yaml
     env:
-      EMAIL: ${SIGNUP_EMAIL}
+      EMAIL: signup+${RUN_TAG}@kavtsya.test
 - tapOn:
     id: "sign-in.name"
 - inputText: "Олена"

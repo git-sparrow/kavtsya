@@ -1,0 +1,88 @@
+# Errors — the two on-ramp forms' validation states (#576), as the seeded
+# new.owner@kavtsya.test (no café, no roster): a café name the API refuses, and
+# a join code of the wrong shape and one no poster carries. Every state is
+# refused before anything is written, so the flow is re-runnable against one seed.
+appId: ${APP_ID}
+tags:
+  - errors
+---
+- runFlow: subflows/reset-to-signed-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: "new.owner@kavtsya.test"
+- extendedWaitUntil:
+    visible:
+      id: "customer-home.settings"
+    timeout: 30000
+- tapOn:
+    id: "customer-home.settings"
+- extendedWaitUntil:
+    visible:
+      id: "settings.become-owner"
+    timeout: 20000
+# 1. Register a Café: 120 characters against createCafeBodySchema's limit of 80,
+# so keystrokes the driver drops cannot bring it under the limit and create a café.
+- tapOn:
+    id: "settings.become-owner"
+- extendedWaitUntil:
+    visible:
+      id: "register-cafe.name"
+    timeout: 20000
+- tapOn:
+    id: "register-cafe.name"
+- inputText: "Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarni"
+# hideKeyboard fails here once the name overflows the field; Return closes it.
+- pressKey: Enter
+- tapOn:
+    id: "register-cafe.submit"
+- extendedWaitUntil:
+    visible:
+      id: "register-cafe.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/owner/e10-register-cafe-name-too-long
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "register-cafe.back"
+- extendedWaitUntil:
+    visible:
+      id: "settings.become-owner"
+    timeout: 20000
+# 2. Join a Café: the manual poster code. Bounded swipe as in 40-owner-onboarding.
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "settings.join-cafe"
+    commands:
+      - swipe:
+          direction: UP
+- tapOn:
+    id: "settings.join-cafe"
+- extendedWaitUntil:
+    visible:
+      id: "request.manual"
+    timeout: 20000
+- tapOn:
+    id: "request.manual"
+- tapOn:
+    id: "request.code"
+- inputText: "K7Q"
+# The field submits on Return; its button sits under the keyboard.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "request.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/owner/e11-join-code-malformed
+- tapOn:
+    id: "request.code"
+- eraseText: 3
+- inputText: "ZZZZ-ZZZZ"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: "request.error"
+    timeout: 10000
+- takeScreenshot: ${SHOTS}/owner/e12-join-code-unknown

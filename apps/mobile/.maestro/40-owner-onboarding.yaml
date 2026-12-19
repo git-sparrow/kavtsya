@@ -37,12 +37,10 @@ tags:
 - tapOn:
     id: "register-cafe.name"
 - inputText: "Кавярня «Проба»"
-# `hideKeyboard` DOES work on this screen (Maestro 2.6.1 / iOS 26.5) — the old
-# trick here was tapping the screen's own heading, which put a Ukrainian product
-# string in a selector, exactly what #125 removes. It is not a blanket
-# replacement: on the sign-up screen the same command fails outright ("Couldn't
-# hide the keyboard"), which is why the auth flows still tap the wordmark.
-- hideKeyboard
+# Return closes the keyboard here. `hideKeyboard` must not: on iOS 26.5 it can
+# land a tap on «Зареєструвати кав'ярню» and register the café this flow promises
+# never to submit (seen 2026-12-18, iPhone 17 Pro simulator, #576).
+- pressKey: Enter
 - takeScreenshot: ${SHOTS}/owner/42-register-cafe-filled
 # Backed out, not submitted — see the header note.
 - waitForAnimationToEnd:
