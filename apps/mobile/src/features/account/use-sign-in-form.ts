@@ -3,8 +3,10 @@ import {
   personNameSchema,
   SIGN_IN_RESEND_SECONDS,
 } from "@kavtsya/shared";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
+import { formMessage } from "@/features/form/form-state";
+import { useForm } from "@/features/form/use-form";
 import { authClient } from "@/lib/auth-client";
 
 import { signOut } from "./sign-out";
@@ -45,7 +47,7 @@ function remainingSeconds(resendAt: number) {
   return Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
 }
 
-export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
+export function useSignInForm() {
   const { state, setState, run, isSubmitting } = useSubmission<SignInState>({
     step: "email",
   });
@@ -55,10 +57,11 @@ export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
   const resendAt = state.step === "code" ? state.resendAt : 0;
   const seconds = remainingSeconds(resendAt);
 
-  useEffect(() => {
-    if (state.step === "code" && state.error && !state.busy)
-      codeInput.current?.focus();
-  }, [codeInput, state]);
+  const form = useForm<"email" | "code">({
+    values: { email, code },
+    labels: { email: "Email", code: "Код із листа" },
+    rules: { email: (value) => (value.trim() ? undefined : "Введи email.") },
+  });
 
   useEffect(() => {
     if (!resendAt) return;
@@ -74,137 +77,181 @@ export function useSignInForm(codeInput: RefObject<{ focus(): void } | null>) {
       return;
     if (state.step === "code" && remainingSeconds(state.resendAt) > 0) return;
     const address = state.step === "email" ? email.trim() : state.email;
-    const failure = (error: string): SignInState => ({
-      ...state,
-      busy: undefined,
-      error,
+    return form.submit(async () => {
+      let refusal: SignInFailure | undefined;
+      let sent = false;
+      await run(
+        { ...state, busy: "send" },
+        async () => {
+          const { error } = await authClient.emailOtp.sendVerificationOtp({
+            email: address,
+            type: "sign-in",
+          });
+          if (error) {
+            refusal = error;
+            return state;
+          }
+          sent = true;
+          setCode("");
+          return {
+            step: "code",
+            email: address,
+            resendAt: Date.now() + SIGN_IN_RESEND_SECONDS * 1000,
+          };
+        },
+        () => state,
+      );
+      if (sent) return { ok: true };
+      const message = failureMessage("send", refusal);
+      if (
+        state.step === "email" &&
+        refusal?.status === 400 &&
+        ![
+          "SIGN_IN_ADDRESS_LOCKED",
+          "SIGN_IN_HOURLY_LIMIT",
+          "TOO_MANY_ATTEMPTS",
+        ].includes(refusal.code ?? "")
+      )
+        return { field: "email", error: message };
+      return { form: formMessage(message) };
     });
-    if (!address) return setState(failure("Введи email."));
-
-    return run(
-      { ...state, busy: "send", error: undefined },
-      async () => {
-        const { error } = await authClient.emailOtp.sendVerificationOtp({
-          email: address,
-          type: "sign-in",
-        });
-        if (error) return failure(failureMessage("send", error));
-        setCode("");
-        return {
-          step: "code",
-          email: address,
-          resendAt: Date.now() + SIGN_IN_RESEND_SECONDS * 1000,
-        };
-      },
-      () => failure(failureMessage("send")),
-    );
   }
 
   function enterCode(value: string) {
     if (state.step !== "code" || isSubmitting()) return;
     const otp = value.replace(/\D/g, "").slice(0, 6);
     setCode(otp);
-    if (otp.length !== 6) {
-      if (state.error) setState({ ...state, error: undefined });
-      return;
+    if (otp.length !== 6) return;
+    form.start();
+    function failure(error?: SignInFailure) {
+      const message = failureMessage("verify", error);
+      if (error?.code === "INVALID_OTP" || error?.code === "OTP_EXPIRED") {
+        form.apply({ field: "code", error: message, selectAll: true });
+      } else form.apply({ form: formMessage(message) });
+      return state;
     }
-    const failure = (error: string): SignInState => ({
-      ...state,
-      busy: undefined,
-      error,
-    });
     return run(
-      { ...state, busy: "verify", error: undefined },
+      { ...state, busy: "verify" },
       async () => {
-        try {
-          const { error } = await authClient.signIn.emailOtp({
-            email: state.email,
-            otp,
-          });
-          return error
-            ? failure(failureMessage("verify", error))
-            : { step: "verified", method: "email" };
-        } finally {
-          setCode("");
-        }
+        const { error } = await authClient.signIn.emailOtp({
+          email: state.email,
+          otp,
+        });
+        if (error) return failure(error);
+        form.apply({ ok: true });
+        return { step: "verified", method: "email" };
       },
-      () => failure(failureMessage("verify")),
+      failure,
     );
   }
 
   function changeEmail() {
     if (isSubmitting()) return;
     if (state.step !== "code" && state.step !== "confirmation") return;
+    form.apply({ ok: true });
     setState({ step: "email" });
     setCode("");
   }
 
-  function startSocial(provider: Provider) {
-    if (state.step !== "email") return;
-    return run({ step: "email", busy: provider }, () =>
-      submitSocialSignIn(provider),
-    );
-  }
-
-  function confirmHiddenEmail() {
-    if (state.step !== "confirmation") return;
-    return run({ ...state, busy: true, error: undefined }, () =>
-      submitSocialSignIn("apple", state),
+  function social(provider: Provider) {
+    if (
+      isSubmitting() ||
+      (state.step !== "email" && state.step !== "confirmation")
+    )
+      return;
+    const confirmation = state.step === "confirmation" ? state : undefined;
+    form.start();
+    return run(
+      confirmation
+        ? { ...confirmation, busy: true }
+        : { step: "email", busy: provider },
+      async () => {
+        const next = await submitSocialSignIn(provider, confirmation);
+        if (next.step === "email" || next.step === "confirmation") {
+          const { error, ...step } = next;
+          if (error) form.apply({ form: formMessage(error) });
+          else if (next.step !== state.step) form.apply({ ok: true });
+          return step;
+        }
+        form.apply({ ok: true });
+        return next;
+      },
     );
   }
 
   return {
     state,
-    email,
-    setEmail,
-    code,
-    enterCode,
+    email: form.field("email", setEmail),
+    code: form.field("code", enterCode),
+    formError: form.formError,
     seconds,
     send,
     changeEmail,
-    startSocial,
-    confirmHiddenEmail,
+    startSocial: social,
+    confirmHiddenEmail: () => social("apple"),
   };
+}
+
+export function personNameError(value: string) {
+  if (!value.trim()) return "Введи своє ім’я.";
+  if (!personNameSchema.safeParse(value).success)
+    return `Ім’я має бути одним рядком до ${PERSON_NAME_MAX_LENGTH} символів.`;
 }
 
 export function useNameForm() {
   const [name, setName] = useState("");
-  const { state, setState, run, isSubmitting } = useSubmission<{
+  const form = useForm({
+    values: { name },
+    labels: { name: "Ім’я" },
+    rules: { name: personNameError },
+  });
+  const { state, run, isSubmitting } = useSubmission<{
     busy?: "save" | "signOut";
-    error?: string;
   }>({});
-
-  function submit(
-    action: "save" | "signOut",
-    request: () => Promise<{ error: SignInFailure | null }>,
-  ) {
-    return run(
-      { busy: action },
-      async () => {
-        const { error } = await request();
-        return error ? { error: failureMessage(action, error) } : {};
-      },
-      () => ({ error: failureMessage(action) }),
-    );
-  }
-
   function save() {
     if (isSubmitting()) return;
-    if (!name.trim()) return setState({ error: "Введи своє ім’я." });
-    const parsed = personNameSchema.safeParse(name);
-    if (!parsed.success)
-      return setState({
-        error: `Ім’я має бути одним рядком до ${PERSON_NAME_MAX_LENGTH} символів.`,
-      });
-    return submit("save", () => authClient.updateUser({ name: parsed.data }));
-  }
-  function leave() {
-    return submit("signOut", async () => {
-      await signOut();
-      return { error: null };
+    return form.submit(async () => {
+      let failure: string | undefined;
+      await run(
+        { busy: "save" },
+        async () => {
+          const { error } = await authClient.updateUser({
+            name: personNameSchema.parse(name),
+          });
+          if (error) failure = failureMessage("save", error);
+          return {};
+        },
+        () => {
+          failure = failureMessage("save");
+          return {};
+        },
+      );
+      return failure ? { form: formMessage(failure) } : { ok: true };
     });
   }
-  return { name, setName, ...state, save, leave };
+  function leave() {
+    if (isSubmitting()) return;
+    form.start();
+    return run(
+      { busy: "signOut" },
+      async () => {
+        await signOut();
+        form.apply({ ok: true });
+        return {};
+      },
+      () => {
+        form.apply({ form: formMessage(failureMessage("signOut")) });
+        return {};
+      },
+    );
+  }
+  return {
+    name: form.field("name", setName),
+    busy: state.busy,
+    formError: form.formError,
+    save,
+    leave,
+  };
 }
 
 export function useSessionRecovery() {

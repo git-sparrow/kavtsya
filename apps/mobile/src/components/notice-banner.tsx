@@ -1,3 +1,4 @@
+import { announce } from "@/lib/announce";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -104,7 +105,7 @@ function NoticeCard({
 
   const announcement = detail ? `${title} ${detail}` : title;
   useEffect(() => {
-    AccessibilityInfo.announceForAccessibility(announcement);
+    announce(announcement);
   }, [announcement]);
 
   const tint = statusBackground(t, intent);
@@ -139,7 +140,7 @@ function NoticeCard({
     >
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         <View style={{ flex: 1 }}>
-          <StatusStrip intent={intent} title={title} detail={detail} />
+          <StatusStrip silent intent={intent} title={title} detail={detail} />
         </View>
         <Pressable
           testID={testID ? `${testID}.dismiss` : undefined}

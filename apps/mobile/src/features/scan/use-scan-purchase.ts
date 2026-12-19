@@ -1,3 +1,8 @@
+import { normalizeMemberCode } from "@kavtsya/shared";
+import { useForm } from "@/features/form/use-form";
+import { codeError } from "@/features/form/rules";
+import { formMessage } from "@/features/form/form-state";
+import { memberCodeFailure } from "./scan-copy";
 import { useRef, useState } from "react";
 
 import type {
@@ -15,15 +20,14 @@ import {
 } from "@/lib/api";
 
 export type ScanState =
-  | { phase: "scanning" }
+  | { phase: "scanning"; sendingCode?: boolean }
   | { phase: "sending" }
-  | { phase: "issued"; result: PurchaseResult; confirmError?: string }
-  | { phase: "confirming"; result: PurchaseResult }
+  | { phase: "issued"; result: PurchaseResult; confirming?: boolean }
   | {
       phase: "redeemed";
       result: PurchaseResult;
       redemption: RedemptionResult;
-      confirmError?: string;
+      confirming?: boolean;
     }
   // `code` is the #50 taxonomy reason when the API named one (keys the two-line
   // recovery copy, 2f); null for a transport failure the barista can only retry.
@@ -42,8 +46,7 @@ export type ScanState =
  * balance still covers the threshold.
  *
  * The typed member code (#21) enters the same machine through the same gate:
- * one manual submission behaves exactly like one recognised QR, so the
- * counter flow is one habit, not two.
+ * a refusal releases the gate for another attempt without dropping the camera.
  */
 export function useScanPurchase(cafeId: string) {
   const [state, setState] = useState<ScanState>({ phase: "scanning" });
@@ -53,12 +56,19 @@ export function useScanPurchase(cafeId: string) {
   // success or a key collision; transport failures keep it for safe replay.
   const confirmKey = useRef<string | null>(null);
 
-  async function send(request: () => Promise<PurchaseResult>) {
+  const [typedCode, setTypedCode] = useState("");
+  const form = useForm({
+    values: { code: typedCode },
+    labels: { code: "Код гостя" },
+    rules: { code: (value) => codeError(value, "member") },
+  });
+  async function onScanned(qrToken: string) {
     if (inFlight.current) return;
     inFlight.current = true;
     setState({ phase: "sending" });
+    form.apply({ ok: true });
     try {
-      const result = await request();
+      const result = await issuePurchase(cafeId, qrToken);
       setState({ phase: "issued", result });
     } catch (e) {
       setState({
@@ -70,22 +80,41 @@ export function useScanPurchase(cafeId: string) {
     }
   }
 
-  function onScanned(qrToken: string) {
-    return send(() => issuePurchase(cafeId, qrToken));
-  }
-
-  /** The offline fallback (#21): the code is already normalized and well-formed. */
-  function onMemberCode(memberCode: string) {
-    return send(() => issuePurchaseByMemberCode(cafeId, memberCode));
+  function submitTypedCode() {
+    if (inFlight.current) return;
+    return form.submit(async () => {
+      inFlight.current = true;
+      setState({ phase: "scanning", sendingCode: true });
+      try {
+        const result = await issuePurchaseByMemberCode(
+          cafeId,
+          normalizeMemberCode(typedCode),
+        );
+        setState({ phase: "issued", result });
+        return { ok: true };
+      } catch (e) {
+        inFlight.current = false;
+        setState({ phase: "scanning" });
+        return memberCodeFailure(
+          e instanceof ScanRejectionError ? e.code : null,
+          e instanceof Error ? e.message : "Не вдалося нарахувати зернятко",
+        );
+      }
+    });
   }
 
   async function confirmRedemption() {
-    if (state.phase !== "issued" && state.phase !== "redeemed") return;
+    if (
+      (state.phase !== "issued" && state.phase !== "redeemed") ||
+      state.confirming
+    )
+      return;
     const before = state;
+    form.start();
     // Uniqueness is all the key needs (it guards a retry, not a secret), so
     // no crypto dependency: the clock plus two random suffixes.
     confirmKey.current ??= `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
-    setState({ phase: "confirming", result: before.result });
+    setState({ ...before, confirming: true });
     try {
       const redemption = await confirmRedemptionRequest(
         cafeId,
@@ -105,19 +134,30 @@ export function useScanPurchase(cafeId: string) {
       ) {
         confirmKey.current = null;
       }
-      setState({
-        ...before,
-        confirmError:
+      setState(before);
+      form.apply({
+        form: formMessage(
           e instanceof Error ? e.message : "Не вдалося видати винагороду",
+        ),
       });
     }
   }
 
   function scanNext() {
+    setTypedCode("");
+    form.apply({ ok: true });
     inFlight.current = false;
     confirmKey.current = null;
     setState({ phase: "scanning" });
   }
 
-  return { state, onScanned, onMemberCode, confirmRedemption, scanNext };
+  return {
+    state,
+    onScanned,
+    code: form.field("code", setTypedCode),
+    formError: form.formError,
+    submitTypedCode,
+    confirmRedemption,
+    scanNext,
+  };
 }

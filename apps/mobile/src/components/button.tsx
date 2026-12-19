@@ -87,7 +87,6 @@ export function Button({
         isPrimary && { backgroundColor: t.c.primary },
         isDanger && { backgroundColor: t.c.danger },
         variant === "secondary" && {
-          marginTop: t.space[2],
           borderWidth: 1,
           borderColor: t.c["border-strong"],
         },

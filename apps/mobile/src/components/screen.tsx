@@ -1,11 +1,21 @@
 import type { ReactNode } from "react";
-import { KeyboardAvoidingView, ScrollView, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  ScrollView,
+  View,
+  useWindowDimensions,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Text } from "@/components/text";
 import { useKeyboardVisible } from "@/lib/use-keyboard-visible";
 import { fontFamily, useTheme } from "@/theme";
 
+import {
+  ACCESSIBILITY_FONT_SCALE,
+  ScreenProvider,
+  useScreenScroll,
+} from "./screen-context";
 import { EdgeFade } from "./edge-fade";
 
 /**
@@ -35,7 +45,12 @@ export function Screen({
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const hasHeader = header !== undefined;
-  const headerIsFixed = hasHeader && fixedHeader;
+  const { fontScale } = useWindowDimensions();
+  const headerIsFixed =
+    hasHeader && fixedHeader && fontScale < ACCESSIBILITY_FONT_SCALE;
+  const { screen, scroll, content, resize, recordOffset } = useScreenScroll(
+    t.space[4],
+  );
   const keyboardVisible = useKeyboardVisible();
   const bottomInset = keyboardVisible ? 0 : insets.bottom;
   return (
@@ -58,51 +73,68 @@ export function Screen({
         </View>
       )}
       <View style={{ flex: 1 }}>
-        <ScrollView
-          contentContainerStyle={{
-            flexGrow: 1,
-            alignItems: hasHeader ? "stretch" : "center",
-            justifyContent: hasHeader ? "flex-start" : "center",
-            gap: t.space[4],
-            paddingHorizontal: t.space[6],
-            paddingTop: headerIsFixed ? t.space[4] : t.space[6],
-            paddingBottom: bottomInset + t.space[6],
-          }}
-          // `automatic` would re-add the safe area on top of the padding above and
-          // push every screen down twice.
-          contentInsetAdjustmentBehavior="never"
-          scrollIndicatorInsets={{ bottom: bottomInset }}
-          keyboardShouldPersistTaps="handled"
-        >
-          {headerIsFixed ? null : hasHeader ? (
-            header
-          ) : (
+        <ScreenProvider value={screen}>
+          <ScrollView
+            ref={scroll}
+            onLayout={(e) => {
+              resize(e.nativeEvent.layout.height);
+            }}
+            onScroll={(e) => {
+              recordOffset(e.nativeEvent.contentOffset.y);
+            }}
+            scrollEventThrottle={16}
+            contentContainerStyle={{ flexGrow: 1 }}
+            // `automatic` would re-add the safe area on top of the padding above and
+            // push every screen down twice.
+            contentInsetAdjustmentBehavior="never"
+            scrollIndicatorInsets={{ bottom: bottomInset }}
+            keyboardShouldPersistTaps="handled"
+          >
             <View
+              ref={content}
+              collapsable={false}
               style={{
-                flexDirection: "row",
-                alignItems: "center",
-                gap: t.space[3],
+                flexGrow: 1,
+                alignItems: hasHeader ? "stretch" : "center",
+                justifyContent:
+                  hasHeader || keyboardVisible ? "flex-start" : "center",
+                gap: t.space[4],
+                paddingHorizontal: t.space[6],
+                paddingTop: headerIsFixed ? t.space[4] : t.space[6],
+                paddingBottom: bottomInset + t.space[6],
               }}
             >
-              <Text style={{ fontSize: t.font.size.xl, color: t.c.accent }}>
-                ✦
-              </Text>
-              <Text
-                style={{
-                  fontSize: t.font.size.display,
-                  fontFamily: fontFamily.display.bold,
-                  color: t.c.foreground,
-                }}
-              >
-                Кавця
-              </Text>
-              <Text style={{ fontSize: t.font.size.xl, color: t.c.accent }}>
-                ✦
-              </Text>
+              {headerIsFixed ? null : hasHeader ? (
+                header
+              ) : (
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: t.space[3],
+                  }}
+                >
+                  <Text style={{ fontSize: t.font.size.xl, color: t.c.accent }}>
+                    ✦
+                  </Text>
+                  <Text
+                    style={{
+                      fontSize: t.font.size.display,
+                      fontFamily: fontFamily.display.bold,
+                      color: t.c.foreground,
+                    }}
+                  >
+                    Кавця
+                  </Text>
+                  <Text style={{ fontSize: t.font.size.xl, color: t.c.accent }}>
+                    ✦
+                  </Text>
+                </View>
+              )}
+              {children}
             </View>
-          )}
-          {children}
-        </ScrollView>
+          </ScrollView>
+        </ScreenProvider>
         <EdgeFade edge="top" inset={0} />
         {!keyboardVisible && <EdgeFade edge="bottom" />}
       </View>

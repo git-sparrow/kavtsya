@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 
 import { BeanRow } from "@/components/bean-row";
+import { FormErrorStrip } from "@/components/form-error";
 import { Button } from "@/components/button";
 import { RadioCard, RadioGroup } from "@/components/radio-card";
 import { RoleHeader } from "@/components/role-header";
@@ -165,34 +166,27 @@ export default function CafeProgram() {
         ))}
       </RadioGroup>
 
-      {editor.paramSpec && (
-        <View style={{ alignSelf: "stretch", gap: t.space[2] }}>
-          <Muted style={{ textAlign: "left" }}>{editor.paramSpec.label}</Muted>
+      <View style={{ gap: t.space[6] }}>
+        {editor.paramField && (
           <TextField
             testID="program-config.reward-param"
-            placeholder={editor.paramSpec.placeholder}
-            keyboardType={editor.paramSpec.numeric ? "number-pad" : "default"}
-            value={editor.param}
-            onChangeText={editor.editParam}
+            {...editor.paramField}
+            busy={editor.saving}
+          />
+        )}
+        <View>
+          <FormErrorStrip
+            testID="program-config.error"
+            error={editor.formError}
+          />
+          <Button
+            title="Зберегти"
+            testID="program-config.save"
+            onPress={editor.save}
+            busy={editor.saving}
           />
         </View>
-      )}
-
-      {editor.error && (
-        <StatusStrip
-          testID="program-config.error"
-          intent="danger"
-          title={editor.error}
-        />
-      )}
-
-      <View style={{ flex: 1 }} />
-      <Button
-        title="Зберегти"
-        testID="program-config.save"
-        onPress={editor.save}
-        busy={editor.saving}
-      />
+      </View>
     </Screen>
   );
 }

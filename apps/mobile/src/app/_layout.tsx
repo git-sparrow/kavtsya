@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from "@/components/live-announcer";
 import { useFonts } from "expo-font";
 import { Stack, type ErrorBoundaryProps } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -84,6 +85,7 @@ function RootShell() {
   return (
     <SafeAreaProvider>
       <ThemedStatusBar />
+      <LiveAnnouncer />
       <SignedInAccountProvider userId={signedIn ? session.userId : null}>
         {/* Stack.Protected gates routes on the session: when a group's guard is
           false the router redirects to the first available screen, so signing

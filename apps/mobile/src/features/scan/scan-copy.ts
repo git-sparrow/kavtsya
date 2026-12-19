@@ -1,3 +1,4 @@
+import { formMessage, type SubmitOutcome } from "@/features/form/form-state";
 import type { ScanRejection } from "@kavtsya/shared";
 
 /** A rejected scan's counter-facing copy: a bold title + an optional recovery line. */
@@ -57,4 +58,13 @@ export function rejectionCopy(
   message: string,
 ): RejectionCopy {
   return code ? SCAN_REJECTION_COPY[code] : { title: message };
+}
+
+export function memberCodeFailure(
+  code: ScanRejection | null,
+  message: string,
+): SubmitOutcome<"code"> {
+  if (code === "unknown_member_code" || code === "self_scan")
+    return { field: "code", error: message };
+  return { form: code ? rejectionCopy(code, message) : formMessage(message) };
 }

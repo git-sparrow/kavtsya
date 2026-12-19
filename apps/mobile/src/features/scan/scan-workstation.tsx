@@ -1,16 +1,13 @@
 import type { PurchaseResult, Reward } from "@kavtsya/shared";
-import {
-  isRedemptionReady,
-  isWellFormedMemberCode,
-  normalizeMemberCode,
-} from "@kavtsya/shared";
+import { isRedemptionReady } from "@kavtsya/shared";
 import {
   CameraView as CameraViewBase,
   type CameraViewProps,
   useCameraPermissions,
 } from "expo-camera";
 import type { ComponentType, ReactNode } from "react";
-import { useState } from "react";
+import { FormErrorStrip } from "@/components/form-error";
+import type { FormError } from "@/features/form/form-state";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 
 import { BeanRow } from "@/components/bean-row";
@@ -18,13 +15,7 @@ import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
 import { Screen } from "@/components/screen";
 import { StatusStrip } from "@/components/status-strip";
-import {
-  ErrorText,
-  Heading,
-  Muted,
-  SectionLabel,
-  Text,
-} from "@/components/text";
+import { Heading, Muted, SectionLabel, Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { rewardLabel } from "@/features/loyalty/reward";
 import { rejectionCopy } from "@/features/scan/scan-copy";
@@ -99,25 +90,15 @@ export function ScanWorkstation({
 }: ScanWorkstationProps) {
   const t = useTheme();
   const [permission, requestPermission] = useCameraPermissions();
-  const { state, onScanned, onMemberCode, confirmRedemption, scanNext } =
-    useScanPurchase(cafeId);
-  // The offline fallback (#21): what has been typed of the Customer's member
-  // code, and the local malformed-input message (server rejections take the
-  // same "rejected" path a bad scan does).
-  const [typedCode, setTypedCode] = useState("");
-  const [typedCodeError, setTypedCodeError] = useState<string | null>(null);
-
-  function submitTypedCode() {
-    const normalized = normalizeMemberCode(typedCode);
-    if (!isWellFormedMemberCode(normalized)) {
-      setTypedCodeError("Код — 8 літер і цифр, наприклад K7Q4-M2ZX");
-      return;
-    }
-    setTypedCodeError(null);
-    setTypedCode("");
-    void onMemberCode(normalized);
-  }
-
+  const {
+    state,
+    onScanned,
+    code,
+    submitTypedCode,
+    formError,
+    confirmRedemption,
+    scanNext,
+  } = useScanPurchase(cafeId);
   if (!permission) {
     return (
       <Screen header={header}>
@@ -151,40 +132,41 @@ export function ScanWorkstation({
           <Viewfinder onBarcodeScanned={(data) => void onScanned(data)} />
           {/* The offline fallback (#21): a failed scan never dead-ends the
               sale — type the member code from beneath the Customer's QR. */}
-          <TextField
-            testID="scan.member-code-input"
-            value={typedCode}
-            onChangeText={setTypedCode}
-            placeholder="Або введи код гостя"
-            autoCapitalize="characters"
-            autoCorrect={false}
-            onSubmitEditing={submitTypedCode}
-            style={{ minHeight: 48 }}
-          />
-          {typedCodeError && (
-            <ErrorText testID="scan.member-code-error">
-              {typedCodeError}
-            </ErrorText>
-          )}
-          {typedCode.length > 0 && (
-            <Button
-              title="Нарахувати за кодом"
-              variant="secondary"
-              testID="scan.accrue-by-code"
-              onPress={submitTypedCode}
+          <View style={{ gap: t.space[6] }}>
+            <TextField
+              testID="scan.member-code-input"
+              {...code}
+              hint="Наприклад K7Q4-M2ZX"
+              autoCapitalize="characters"
+              autoCorrect={false}
+              returnKeyType="go"
+              submitBehavior="submit"
+              busy={state.sendingCode}
+              onSubmitEditing={submitTypedCode}
             />
-          )}
+            <View>
+              <FormErrorStrip testID="scan.error" error={formError} />
+              <Button
+                title="Нарахувати за кодом"
+                variant="secondary"
+                testID="scan.accrue-by-code"
+                onPress={submitTypedCode}
+                busy={state.sendingCode}
+              />
+            </View>
+          </View>
         </>
       )}
 
-      {(state.phase === "sending" || state.phase === "confirming") && (
+      {state.phase === "sending" && (
         <ActivityIndicator color={t.c.foreground} />
       )}
 
       {state.phase === "issued" && (
         <IssuedOutcome
           result={state.result}
-          confirmError={state.confirmError}
+          confirmError={formError}
+          confirming={state.confirming}
           onConfirm={() => void confirmRedemption()}
         />
       )}
@@ -194,7 +176,8 @@ export function ScanWorkstation({
           result={state.result}
           beansSpent={state.redemption.beansSpent}
           reward={state.redemption.reward}
-          confirmError={state.confirmError}
+          confirmError={formError}
+          confirming={state.confirming}
           onConfirmAgain={() => void confirmRedemption()}
         />
       )}
@@ -221,6 +204,7 @@ export function ScanWorkstation({
           // one primary CTA. Otherwise (2c/2e/2f) it is the primary action.
           variant={hasInCardConfirm(state) ? "secondary" : "primary"}
           testID="scan.next"
+          disabled={state.phase !== "rejected" && state.confirming}
           onPress={scanNext}
         />
       ) : null}
@@ -393,10 +377,12 @@ function ProgressCard({ children }: { children: ReactNode }) {
 function IssuedOutcome({
   result,
   confirmError,
+  confirming,
   onConfirm,
 }: {
   result: PurchaseResult;
-  confirmError?: string;
+  confirmError?: FormError;
+  confirming?: boolean;
   onConfirm: () => void;
 }) {
   const t = useTheme();
@@ -421,6 +407,7 @@ function IssuedOutcome({
         <RewardConfirmCard
           result={result}
           confirmError={confirmError}
+          confirming={confirming}
           onConfirm={onConfirm}
         />
       ) : (
@@ -466,10 +453,12 @@ function IssuedOutcome({
 function RewardConfirmCard({
   result,
   confirmError,
+  confirming,
   onConfirm,
 }: {
   result: PurchaseResult & { reward: Reward };
-  confirmError?: string;
+  confirmError?: FormError;
+  confirming?: boolean;
   onConfirm: () => void;
 }) {
   const t = useTheme();
@@ -507,12 +496,18 @@ function RewardConfirmCard({
         Підтверди — спишеться {result.threshold}{" "}
         {pluralizeUk(result.threshold, BEAN_FORMS)}, {saved} збережеться
       </Text>
-      <Button
-        title="Видати Винагороду"
-        testID="scan.confirm-redemption"
-        onPress={onConfirm}
-      />
-      {confirmError && <ErrorText>{confirmError}</ErrorText>}
+      <View>
+        <FormErrorStrip
+          testID="scan.confirm-redemption.error"
+          error={confirmError}
+        />
+        <Button
+          busy={confirming}
+          title="Видати Винагороду"
+          testID="scan.confirm-redemption"
+          onPress={onConfirm}
+        />
+      </View>
     </View>
   );
 }
@@ -527,12 +522,14 @@ function RedeemedOutcome({
   beansSpent,
   reward,
   confirmError,
+  confirming,
   onConfirmAgain,
 }: {
   result: PurchaseResult;
   beansSpent: number;
   reward: Reward;
-  confirmError?: string;
+  confirmError?: FormError;
+  confirming?: boolean;
   onConfirmAgain: () => void;
 }) {
   const t = useTheme();
@@ -581,13 +578,19 @@ function RedeemedOutcome({
         </Text>
       </View>
       {canRedeem(result) && (
-        <Button
-          title="Видати ще одну"
-          testID="scan.confirm-redemption-again"
-          onPress={onConfirmAgain}
-        />
+        <View>
+          <FormErrorStrip
+            testID="scan.confirm-redemption.error"
+            error={confirmError}
+          />
+          <Button
+            busy={confirming}
+            title="Видати ще одну"
+            testID="scan.confirm-redemption-again"
+            onPress={onConfirmAgain}
+          />
+        </View>
       )}
-      {confirmError && <ErrorText>{confirmError}</ErrorText>}
     </>
   );
 }

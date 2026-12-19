@@ -1,3 +1,4 @@
+import { loyaltyProgramSchema } from "@kavtsya/shared";
 /**
  * Loyalty-program editor logic that doesn't need React — kept pure so the
  * threshold stepper and its unit tests share one rule.
@@ -12,5 +13,8 @@
  */
 export function clampThreshold(current: number, delta: number): number {
   const base = Number.isFinite(current) ? Math.trunc(current) : 1;
-  return Math.max(1, base + delta);
+  return Math.min(
+    loyaltyProgramSchema.shape.threshold.maxValue!,
+    Math.max(1, base + delta),
+  );
 }

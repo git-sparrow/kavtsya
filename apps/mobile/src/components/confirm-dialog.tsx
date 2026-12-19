@@ -1,3 +1,4 @@
+import { announce } from "@/lib/announce";
 import { useCallback, useRef } from "react";
 import {
   AccessibilityInfo,
@@ -91,7 +92,7 @@ export function ConfirmDialog({
   // the confirm (neutral). Both happen in `onShow` — before the modal is mounted
   // there is no node to focus.
   const onShow = useCallback(() => {
-    AccessibilityInfo.announceForAccessibility(`${title}. ${body}`);
+    announce(`${title}. ${body}`);
     const target = tone === "danger" ? cancelRef.current : confirmRef.current;
     const node = target && findNodeHandle(target);
     if (node) AccessibilityInfo.setAccessibilityFocus(node);

@@ -1,22 +1,22 @@
-import type { Reward, RewardType } from "@kavtsya/shared";
+import { rewardSchema, type Reward, type RewardType } from "@kavtsya/shared";
 
-/** Reward types that carry a parameter, and the keyboard/placeholder to collect it. */
+/** Reward types that carry a parameter, and the keyboard/hint to collect it. */
 export const REWARD_PARAM: Partial<
-  Record<RewardType, { label: string; placeholder: string; numeric: boolean }>
+  Record<RewardType, { label: string; hint: string; numeric: boolean }>
 > = {
   free_specific_drink: {
     label: "Напій",
-    placeholder: "Напр. Капучино",
+    hint: "Наприклад Капучино",
     numeric: false,
   },
   fixed_discount: {
     label: "Знижка, ₴",
-    placeholder: "Напр. 30",
+    hint: "Наприклад 30",
     numeric: true,
   },
   percent_discount: {
     label: "Знижка, %",
-    placeholder: "Напр. 10",
+    hint: "Наприклад 10",
     numeric: true,
   },
 };
@@ -72,4 +72,31 @@ export function buildReward(
       if (!trimmed) throw new Error("missing percent");
       return { type, percent: Number(trimmed) };
   }
+}
+
+export function rewardRefusal(type: RewardType) {
+  switch (type) {
+    case "free_specific_drink":
+      return "Назва напою — до 80 символів.";
+    case "fixed_discount":
+      return "Знижка має бути більшою за 0 ₴.";
+    case "percent_discount":
+      return "Знижка — від 1 до 100 %.";
+  }
+}
+
+export function rewardParamError(type: RewardType | null, value: string) {
+  if (!type || !REWARD_PARAM[type]) return;
+  if (!value.trim())
+    return type === "free_specific_drink"
+      ? "Введи назву напою."
+      : "Введи знижку.";
+  const result = rewardSchema.safeParse(buildReward(type, value));
+  if (result.success) return;
+  if (
+    type === "fixed_discount" &&
+    (Number.isNaN(Number(value)) || Number(value) > 0)
+  )
+    return "Знижка — ціле число до 100000 ₴.";
+  return rewardRefusal(type);
 }

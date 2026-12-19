@@ -3,6 +3,10 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Linking, View } from "react-native";
 
+import { FormErrorStrip } from "@/components/form-error";
+import { useForm } from "@/features/form/use-form";
+import { formMessage } from "@/features/form/form-state";
+import { campaignError, messageLimit } from "@/features/form/rules";
 import { Button } from "@/components/button";
 import { OfferCard, PriceStrip } from "@/components/offer-card";
 import { RoleHeader } from "@/components/role-header";
@@ -11,7 +15,7 @@ import { StatusStrip } from "@/components/status-strip";
 import { Muted } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { useMe } from "@/features/account/me-context";
-import { sendCampaign } from "@/lib/api";
+import { InvalidRequestError, sendCampaign } from "@/lib/api";
 import { CUSTOMER_FORMS, pluralizeUk } from "@/lib/plural";
 import { useTheme } from "@/theme";
 
@@ -19,9 +23,6 @@ export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-
 
 /** Where a Free owner reaches Kavtsya about Pro — Telegram-first (grilling 2026-07-10). */
 const KAVTSYA_TELEGRAM_URL = "https://t.me/kavtsya";
-
-/** The API caps the message at 200 — mirror it so the counter is honest. */
-const MESSAGE_LIMIT = 200;
 
 /** «1 гість отримає …» / «37 гостей отримають …»: the verb agrees with the count. */
 function recipientsLine(n: number): string {
@@ -56,7 +57,11 @@ export default function OwnerCampaigns() {
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<CampaignResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const form = useForm({
+    values: { message },
+    labels: { message: "Повідомлення" },
+    rules: { message: campaignError },
+  });
 
   const header = (
     <RoleHeader
@@ -71,23 +76,28 @@ export default function OwnerCampaigns() {
     />
   );
 
-  async function send() {
-    if (!message.trim()) {
-      setError("Напиши повідомлення");
-      return;
-    }
-    setSending(true);
-    setError(null);
-    try {
-      setSent(await sendCampaign(cafeId, message.trim()));
-      setMessage("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Не вдалося надіслати");
-    } finally {
-      setSending(false);
-    }
+  function send() {
+    if (sending) return;
+    return form.submit(async () => {
+      setSending(true);
+      try {
+        setSent(await sendCampaign(cafeId, message.trim()));
+        setMessage("");
+        return { ok: true };
+      } catch (e) {
+        const refused =
+          e instanceof InvalidRequestError && campaignError(message);
+        if (refused) return { field: "message", error: refused };
+        return {
+          form: formMessage(
+            e instanceof Error ? e.message : "Не вдалося надіслати розсилку",
+          ),
+        };
+      } finally {
+        setSending(false);
+      }
+    });
   }
-
   // Free (5a): the pitch — headline, benefits, price, and the contact CTA.
   if (cafe?.plan !== "pro") {
     return (
@@ -152,28 +162,26 @@ export default function OwnerCampaigns() {
         Коротке повідомлення твоїм гостям — тим, хто був у тебе за останні 90
         днів і хоче новин. Одна розсилка на день.
       </Muted>
-      <TextField
-        testID="campaigns.message"
-        value={message}
-        onChangeText={setMessage}
-        placeholder="Напр.: Сьогодні новий сезонний напій!"
-        maxLength={MESSAGE_LIMIT}
-        multiline
-        style={{ minHeight: 96, textAlignVertical: "top" }}
-      />
-      <Muted style={{ textAlign: "right" }}>
-        {message.length} / {MESSAGE_LIMIT}
-      </Muted>
-      {error && (
-        <StatusStrip testID="campaigns.error" intent="danger" title={error} />
-      )}
-      <View style={{ flex: 1 }} />
-      <Button
-        title="Надіслати розсилку"
-        testID="campaigns.send"
-        busy={sending}
-        onPress={() => void send()}
-      />
+      <View style={{ gap: t.space[6] }}>
+        <TextField
+          testID="campaigns.message"
+          {...form.field("message", setMessage)}
+          hint="Наприклад, про новий напій"
+          multiline
+          maxLength={messageLimit}
+          busy={sending}
+          trailing={`${message.length} / ${messageLimit}`}
+        />
+        <View>
+          <FormErrorStrip testID="campaigns.error" error={form.formError} />
+          <Button
+            title="Надіслати розсилку"
+            testID="campaigns.send"
+            busy={sending}
+            onPress={send}
+          />
+        </View>
+      </View>
     </Screen>
   );
 }

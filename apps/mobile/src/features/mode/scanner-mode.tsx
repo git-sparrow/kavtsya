@@ -1,10 +1,13 @@
+import { FormErrorStrip } from "@/components/form-error";
+import { useForm } from "@/features/form/use-form";
+import { formMessage } from "@/features/form/form-state";
 import type { Shift } from "@kavtsya/shared";
 import { useState } from "react";
 import { View } from "react-native";
 
 import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
-import { ErrorText, SectionLabel, Text } from "@/components/text";
+import { SectionLabel, Text } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
 import { ScanWorkstation } from "@/features/scan/scan-workstation";
 import { endMyShift } from "@/lib/api";
@@ -74,7 +77,7 @@ export function ScannerMode() {
   const { me } = useMe();
   const { shift, reloadShift } = useMode();
   const [ending, setEnding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const form = useForm({ values: {}, labels: {}, rules: {} });
 
   // Guard: the dispatcher only shows this Mode when a shift is active, but keep
   // the type honest.
@@ -82,13 +85,17 @@ export function ScannerMode() {
 
   async function endShift() {
     setEnding(true);
-    setError(null);
+    form.start();
     try {
       await endMyShift();
       // Re-derive: with no active shift the app drops out of the kiosk on its own.
       await reloadShift();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не вдалося завершити зміну");
+      form.apply({
+        form: formMessage(
+          e instanceof Error ? e.message : "Не вдалося завершити зміну",
+        ),
+      });
       setEnding(false);
     }
   }
@@ -98,7 +105,8 @@ export function ScannerMode() {
       cafeId={shift.cafeId}
       header={<ShiftBanner shift={shift} name={me?.name || me?.email || ""} />}
       exit={
-        <>
+        <View>
+          <FormErrorStrip testID="scanner.error" error={form.formError} />
           <Button
             title="Завершити зміну"
             variant="secondary"
@@ -106,8 +114,7 @@ export function ScannerMode() {
             busy={ending}
             onPress={() => void endShift()}
           />
-          {error && <ErrorText testID="scanner.error">{error}</ErrorText>}
-        </>
+        </View>
       }
     />
   );

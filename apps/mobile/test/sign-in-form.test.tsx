@@ -1,5 +1,10 @@
+import type { TextInput } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "./support/render-hook";
+vi.mock("react-native", () => ({
+  AccessibilityInfo: { sendAccessibilityEvent: vi.fn() },
+}));
+vi.mock("@/lib/announce", () => ({ announce: vi.fn() }));
 
 const signOut = vi.fn();
 const refetch = vi.fn();
@@ -34,11 +39,9 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function begin(focus = vi.fn()) {
-  const { result } = renderHook(useSignInForm, {
-    initialProps: { current: { focus } },
-  });
-  act(() => result.current.setEmail(" " + email + " "));
+async function begin() {
+  const { result } = renderHook(useSignInForm);
+  act(() => result.current.email.onChangeText(" " + email + " "));
   await act(async () => {
     await Promise.all([result.current.send(), result.current.send()]);
   });
@@ -49,9 +52,9 @@ it("sends once and submits the sixth digit automatically", async () => {
   const result = await begin();
   expect(send).toHaveBeenCalledExactlyOnceWith({ email, type: "sign-in" });
   expect(result.current.state).toMatchObject({ step: "code", email });
-  await act(() => result.current.enterCode("01a234"));
+  await act(() => result.current.code.onChangeText("01a234"));
   expect(verify).not.toHaveBeenCalled();
-  await act(() => result.current.enterCode("012345"));
+  await act(() => result.current.code.onChangeText("012345"));
   expect(verify).toHaveBeenCalledExactlyOnceWith({ email, otp: "012345" });
   expect(result.current.state).toEqual({ step: "verified", method: "email" });
 });
@@ -79,14 +82,14 @@ it.each([
   ["INVALID_OTP", "не підходить"],
   ["OTP_EXPIRED", "минув"],
   ["TOO_MANY_ATTEMPTS", "Забагато"],
-])("explains %s and clears the field", async (code, copy) => {
+])("explains %s and keeps the digits", async (code, copy) => {
   const result = await begin();
   verify.mockResolvedValueOnce({ error: { code, status: 400 } });
-  await act(() => result.current.enterCode("123456"));
-  expect(result.current.state).toMatchObject({
-    error: expect.stringContaining(copy),
-  });
-  expect(result.current.code).toBe("");
+  await act(() => result.current.code.onChangeText("123456"));
+  expect(
+    result.current.code.error ?? result.current.formError?.title,
+  ).toContain(copy);
+  expect(result.current.code.value).toBe("123456");
 });
 
 it("keeps the address editable when offline", async () => {
@@ -94,19 +97,17 @@ it("keeps the address editable when offline", async () => {
   const result = await begin();
   expect(result.current.state).toMatchObject({
     step: "email",
-    error: expect.stringContaining("інтернет"),
   });
+  expect(result.current.formError?.title).toContain("інтернет");
   await act(() => result.current.send());
   expect(result.current.state.step).toBe("code");
 });
 
 it("blocks another sign-in while the social sheet is open, then lets email proceed after cancellation", async () => {
-  const { result } = renderHook(useSignInForm, {
-    initialProps: { current: null },
-  });
+  const { result } = renderHook(useSignInForm);
   const sheet = Promise.withResolvers<null>();
   authorizeSocialSignIn.mockReturnValueOnce(sheet.promise);
-  act(() => result.current.setEmail(email));
+  act(() => result.current.email.onChangeText(email));
   let cancelled: Promise<void> | undefined;
   act(() => {
     cancelled = result.current.startSocial("apple");
@@ -128,23 +129,32 @@ it("blocks another sign-in while the social sheet is open, then lets email proce
 
 it("saves a trimmed, nonempty name", async () => {
   const { result } = renderHook(useNameForm);
-  act(() => result.current.save());
+  await act(async () => {
+    await result.current.save();
+  });
   expect(updateUser).not.toHaveBeenCalled();
-  act(() => result.current.setName(" Оля "));
+  act(() => result.current.name.onChangeText(" Оля "));
   await act(async () => {
     await result.current.save();
   });
   expect(updateUser).toHaveBeenCalledExactlyOnceWith({ name: "Оля" });
 });
 
-it("returns focus to the empty code field after a failed verification", async () => {
+it("selects the retained digits after a failed verification", async () => {
   const focus = vi.fn();
-  const result = await begin(focus);
+  const result = await begin();
+  const setSelection = vi.fn();
+  result.current.code.ref.current = {
+    focus,
+    setSelection,
+    isFocused: () => false,
+  } as unknown as TextInput;
   verify.mockResolvedValueOnce({ error: { code: "INVALID_OTP", status: 400 } });
-  await act(() => result.current.enterCode("123456"));
-  expect(result.current.code).toBe("");
+  await act(() => result.current.code.onChangeText("123456"));
+  expect(result.current.code.value).toBe("123456");
   expect(focus).toHaveBeenCalledOnce();
-  await act(() => result.current.enterCode("654321"));
+  expect(setSelection).toHaveBeenCalledExactlyOnceWith(0, 6);
+  await act(() => result.current.code.onChangeText("654321"));
   expect(result.current.state).toEqual({ step: "verified", method: "email" });
 });
 
@@ -172,4 +182,40 @@ it("offers another session fetch after five seconds, even if a retry stalls", ()
   expect(result.current.canRetry).toBe(false);
   act(() => vi.advanceTimersByTime(5000));
   expect(result.current.canRetry).toBe(true);
+});
+
+it("keeps a refused email and clears the field error on edit", async () => {
+  send.mockResolvedValueOnce({ error: { status: 400 } });
+  const result = await begin();
+  expect(result.current.email.error).toBe("Перевір адресу email.");
+  expect(result.current.email.value.trim()).toBe(email);
+  act(() => result.current.email.onChangeText("new"));
+  expect(result.current.email.error).toBeUndefined();
+});
+
+it("requires an email before sending", async () => {
+  const { result } = renderHook(useSignInForm);
+  await act(async () => {
+    await result.current.send();
+  });
+  expect(result.current.email.error).toBe("Введи email.");
+  expect(send).not.toHaveBeenCalled();
+});
+it("accepts one line up to 50 characters for the person's name", async () => {
+  const { result } = renderHook(useNameForm);
+  for (const value of ["а".repeat(51), "Оля\nОля"]) {
+    act(() => result.current.name.onChangeText(value));
+    await act(async () => {
+      await result.current.save();
+    });
+    expect(result.current.name.error).toBe(
+      "Ім’я має бути одним рядком до 50 символів.",
+    );
+  }
+  expect(updateUser).not.toHaveBeenCalled();
+  act(() => result.current.name.onChangeText("а".repeat(50)));
+  await act(async () => {
+    await result.current.save();
+  });
+  expect(updateUser).toHaveBeenCalledExactlyOnceWith({ name: "а".repeat(50) });
 });

@@ -87,6 +87,8 @@ type RequestOptions = {
   fallback: string;
   /** The rejections this endpoint distinguishes, if any. */
   rejections?: RejectionMapper;
+  /** The code this route answers when its body schema refuses a value. */
+  refusal?: string;
 };
 
 /**
@@ -97,7 +99,7 @@ type RequestOptions = {
 async function request<T>(
   path: string,
   schema: Parser<T>,
-  { method, body, fallback, rejections }: RequestOptions,
+  { method, body, fallback, rejections, refusal }: RequestOptions,
 ): Promise<T> {
   // Only the keys that are actually set — better-fetch reads the absence of
   // `method`/`body` (a plain GET), not an explicit `undefined`.
@@ -109,9 +111,11 @@ async function request<T>(
     // No answer at all: the device's own fetch error is not screen copy.
     throw new Error(NO_CONNECTION, { cause });
   });
-  if (error) throw toError(error, fallback, rejections);
+  if (error) throw toError(error, fallback, rejections, refusal);
   return schema.parse(data);
 }
+
+export class InvalidRequestError extends Error {}
 
 /**
  * The error an endpoint throws for a failed call. Our API's failure bodies are
@@ -122,10 +126,11 @@ function toError(
   error: { message?: string },
   fallback: string,
   rejections?: RejectionMapper,
+  refusal?: string,
 ): Error {
   const code = (error as { error?: string }).error;
-  if (code === "invalid_request") {
-    return new Error("Перевір введені дані та спробуй ще раз");
+  if (code === "invalid_request" || (code && code === refusal)) {
+    return new InvalidRequestError("Перевір введені дані та спробуй ще раз");
   }
   const named = code ? rejections?.(code) : undefined;
   return named ?? new Error(error.message ?? fallback);
@@ -155,6 +160,7 @@ export async function registerCafe(name: string): Promise<Cafe> {
     method: "POST",
     body: { name },
     fallback: "Не вдалося зареєструвати кав'ярню",
+    refusal: "invalid_cafe",
   });
 }
 
@@ -430,6 +436,7 @@ export async function sendCampaign(
     body: { message },
     fallback: "Не вдалося надіслати розсилку",
     rejections: mapRejections(isCampaignRejection, CAMPAIGN_REJECTIONS),
+    refusal: "invalid_campaign",
   });
 }
 
@@ -485,6 +492,8 @@ export async function registerPushToken(
   });
 }
 
+export class UnknownPosterError extends Error {}
+
 /**
  * The barista scans a Café's wall poster (#98/#99, ADR 0013) by presenting the
  * scanned (or typed) non-secret code. One call, three outcomes (the parsed
@@ -504,7 +513,9 @@ export async function scanPoster(
     fallback: "Не вдалося обробити скан",
     rejections: (code) =>
       code === "unknown_poster"
-        ? new Error("Такого коду немає — перевір код на постері кав'ярні")
+        ? new UnknownPosterError(
+            "Такого коду немає — перевір код на постері кав'ярні",
+          )
         : undefined,
   });
 }
@@ -548,5 +559,6 @@ export async function updateProgram(
     method: "PUT",
     body: program,
     fallback: "Не вдалося зберегти програму",
+    refusal: "invalid_program",
   });
 }

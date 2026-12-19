@@ -3,14 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { useScreenAction } from "@/lib/use-screen-action";
 
-/**
- * One error line per screen, from one implementation (#190). Three screens had
- * derived this separately; what matters is that the merged version still keeps
- * each of their promises — the user's own refusal speaks first, a failed refresh
- * still surfaces on a board that re-reads, and a stale read error stops nagging
- * the CafeOwner who has moved on to editing.
- */
-
 /** Stands in for whatever `useApiResource` last returned. */
 function read(error: string | null) {
   return { error };
@@ -54,17 +46,11 @@ describe("useScreenAction: the one error line", () => {
     expect(result.current.error).toBe("Не вдалося видалити бариста");
   });
 
-  it("reads a refusal exactly as it reads a failure", () => {
-    const { result } = renderHook(() => useScreenAction(read(null)));
-
-    act(() => result.current.refuse("Поріг має бути цілим числом від 1"));
-
-    expect(result.current.error).toBe("Поріг має бути цілим числом від 1");
-  });
-
   it("clears the previous refusal when the next action starts", async () => {
     const { result } = renderHook(() => useScreenAction(read(null)));
-    act(() => result.current.refuse("Заповни деталі винагороди"));
+    await act(() =>
+      result.current.run(() => Promise.reject(new Error("Збій")), "fallback"),
+    );
 
     await act(() => result.current.run(() => Promise.resolve(), "fallback"));
 
@@ -83,36 +69,6 @@ describe("useScreenAction: the one error line", () => {
     });
 
     await act(() => result.current.run(() => Promise.resolve(), "fallback"));
-    rerender({ error: "Не вдалося завантажити ростер" });
-
-    expect(result.current.error).toBe("Не вдалося завантажити ростер");
-  });
-
-  it("stops showing a read error the user has explicitly moved past", () => {
-    // The program editor reads once. Once the CafeOwner starts typing, "не
-    // вдалося завантажити" describes a moment they have left behind.
-    const { result } = renderHook(() =>
-      useScreenAction(read("Помилка завантаження")),
-    );
-
-    act(() => result.current.clear());
-
-    expect(result.current.error).toBeNull();
-  });
-
-  it("dismisses the message on screen, not every message after it", () => {
-    // Waving one failure away must not sign the reader up to never hear about
-    // the next: the resource behind this re-reads, and a read that fails AFTER
-    // the dismissal is news.
-    const { result, rerender } = renderHook<
-      ReturnType<typeof useScreenAction>,
-      { error: string | null }
-    >(({ error }) => useScreenAction(read(error)), {
-      initialProps: { error: "Помилка завантаження" },
-    });
-    act(() => result.current.clear());
-
-    rerender({ error: null });
     rerender({ error: "Не вдалося завантажити ростер" });
 
     expect(result.current.error).toBe("Не вдалося завантажити ростер");

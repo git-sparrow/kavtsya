@@ -1,19 +1,16 @@
 import { act, cleanup, renderHook, waitFor } from "./support/render-hook";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-/**
- * The program editor (#18) now reads its café through `useApiResource` (#53),
- * which owns the read's error separately from the CafeOwner's own validation and
- * save failures. The screen still shows ONE error line, so these tests pin how
- * the two fold back together — in particular that a failed read is dismissed by
- * touching the form, the way it was when a single error slot held both.
- */
-
+vi.mock("react-native", () => ({
+  AccessibilityInfo: { sendAccessibilityEvent: vi.fn() },
+}));
+vi.mock("@/lib/announce", () => ({ announce: vi.fn(), useAnnounce: vi.fn() }));
 const fetchProgram = vi.fn();
 const fetchRewardDefaults = vi.fn();
 const updateProgram = vi.fn();
 
 vi.mock("@/lib/api", () => ({
+  InvalidRequestError: class extends Error {},
   fetchProgram,
   fetchRewardDefaults,
   updateProgram,
@@ -62,14 +59,14 @@ describe("loading the café's program", () => {
     loads(7);
     const { result, rerender } = await open();
 
-    act(() => result.current.editThreshold("12"));
+    act(() => result.current.stepThreshold(5));
     rerender();
 
     expect(result.current.threshold).toBe("12");
   });
 });
 
-describe("the one error line", () => {
+describe("read, field and save failures", () => {
   it("shows a failed read", async () => {
     fetchProgram.mockRejectedValue(
       new Error("Не вдалося завантажити програму"),
@@ -77,7 +74,9 @@ describe("the one error line", () => {
     fetchRewardDefaults.mockResolvedValue(DEFAULTS);
     const { result } = await open();
 
-    expect(result.current.error).toBe("Не вдалося завантажити програму");
+    expect(result.current.formError?.title).toBe(
+      "Не вдалося завантажити програму",
+    );
   });
 
   it("dismisses a failed read as soon as the CafeOwner touches the form", async () => {
@@ -91,31 +90,31 @@ describe("the one error line", () => {
 
     act(() => result.current.stepThreshold(1));
 
-    expect(result.current.error).toBeNull();
+    expect(result.current.formError).toBeUndefined();
   });
 
-  it("shows a validation refusal instead of saving", async () => {
+  it("marks a missing discount and clears it on a valid edit", async () => {
     loads(5);
     const { result } = await open();
-
-    act(() => result.current.editThreshold("0"));
+    act(() => result.current.selectReward("fixed_discount"));
     await act(() => result.current.save());
-
-    expect(result.current.error).toBe("Поріг має бути цілим числом від 1");
+    expect(result.current.paramField?.error).toBe("Введи знижку.");
     expect(updateProgram).not.toHaveBeenCalled();
+    act(() => result.current.paramField?.onChangeText("0"));
+    expect(result.current.paramField?.error).toBe(
+      "Знижка має бути більшою за 0 ₴.",
+    );
+    act(() => result.current.paramField?.onChangeText("1"));
+    expect(result.current.paramField?.error).toBeUndefined();
   });
-
-  it("clears a validation refusal on the next edit", async () => {
+  it("does not carry a discount error to a different Reward", async () => {
     loads(5);
     const { result } = await open();
-
-    act(() => result.current.editThreshold("0"));
+    act(() => result.current.selectReward("fixed_discount"));
     await act(() => result.current.save());
-    act(() => result.current.editThreshold("6"));
-
-    expect(result.current.error).toBeNull();
+    act(() => result.current.selectReward("free_specific_drink"));
+    expect(result.current.paramField?.error).toBeUndefined();
   });
-
   it("shows why a save failed", async () => {
     loads(5);
     updateProgram.mockRejectedValue(new Error("Не вдалося зберегти програму"));
@@ -123,7 +122,9 @@ describe("the one error line", () => {
 
     await act(() => result.current.save());
 
-    expect(result.current.error).toBe("Не вдалося зберегти програму");
+    expect(result.current.formError?.title).toBe(
+      "Не вдалося зберегти програму",
+    );
     expect(result.current.saved).toBe(false);
   });
 });
@@ -134,7 +135,7 @@ describe("saving", () => {
     updateProgram.mockResolvedValue({ threshold: 8, reward: null });
     const { result } = await open();
 
-    act(() => result.current.editThreshold("8"));
+    act(() => result.current.stepThreshold(3));
     await act(() => result.current.save());
 
     expect(updateProgram).toHaveBeenCalledWith("cafe-1", {
@@ -151,7 +152,7 @@ describe("saving", () => {
     const { result } = await open();
 
     await act(() => result.current.save());
-    act(() => result.current.editThreshold("9"));
+    act(() => result.current.stepThreshold(4));
 
     expect(result.current.saved).toBe(false);
   });
