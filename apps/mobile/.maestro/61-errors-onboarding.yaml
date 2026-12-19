@@ -1,5 +1,5 @@
 # Errors — the two on-ramp forms' validation states (#576), as the seeded
-# new.owner@kavtsya.test (no café, no roster): a café name the API refuses, and
+# new.owner@kavtsya.test (no café, no roster): an empty café name, and
 # a join code of the wrong shape and one no poster carries. Every state is
 # refused before anything is written, so the flow is re-runnable against one seed.
 appId: ${APP_ID}
@@ -21,8 +21,6 @@ tags:
     visible:
       id: "settings.become-owner"
     timeout: 20000
-# 1. Register a Café: 120 characters against createCafeBodySchema's limit of 80,
-# so keystrokes the driver drops cannot bring it under the limit and create a café.
 - tapOn:
     id: "settings.become-owner"
 - extendedWaitUntil:
@@ -30,16 +28,34 @@ tags:
       id: "register-cafe.name"
     timeout: 20000
 - tapOn:
-    id: "register-cafe.name"
-- inputText: "Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarnia Proba Kavyarni"
-# hideKeyboard fails here once the name overflows the field; Return closes it.
-- pressKey: Enter
-- tapOn:
     id: "register-cafe.submit"
 - extendedWaitUntil:
     visible:
-      id: "register-cafe.error"
+      id: '^register-cafe\.name$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^register-cafe\.name$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Введи назву кав'ярні[.].*"
+- assertVisible:
+    id: '^register-cafe\.name$'
+- takeScreenshot: ${SHOTS}/owner/e13-register-cafe-empty-name
+# The native length cap makes the old 81-character refusal unreachable.
+# Never submit the truncated, valid name against the shared seed.
+- tapOn:
+    id: '^register-cafe\.name$'
+- inputText: "12345678901234567890123456789012345678901234567890123456789012345678901234567890x"
+- pressKey: Enter
+- assertVisible:
+    id: '^register-cafe\.name$'
+    text: "12345678901234567890123456789012345678901234567890123456789012345678901234567890"
+- assertVisible:
+    text: ".*Як на вивісці, до 80 символів.*"
+- assertNotVisible:
+    id: '^register-cafe\.name$'
+    text: ".*Помилка: .*"
 - takeScreenshot: ${SHOTS}/owner/e10-register-cafe-name-too-long
 - waitForAnimationToEnd:
     timeout: 5000
@@ -67,22 +83,40 @@ tags:
 - tapOn:
     id: "request.manual"
 - tapOn:
-    id: "request.code"
+    id: '^request\.code$'
 - inputText: "K7Q"
 # The field submits on Return; its button sits under the keyboard.
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
-      id: "request.error"
+      id: '^request\.code$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^request\.code$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Код — 8 літер і цифр, наприклад K7Q4-M2ZX.*"
+- assertVisible:
+    id: '^request\.code$'
+    text: "K7Q"
 - takeScreenshot: ${SHOTS}/owner/e11-join-code-malformed
 - tapOn:
-    id: "request.code"
+    id: '^request\.code$'
 - eraseText: 3
 - inputText: "ZZZZ-ZZZZ"
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
-      id: "request.error"
+      id: '^request\.code$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^request\.code$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Такого коду немає — перевір код на постері кав'ярні.*"
+- assertVisible:
+    id: '^request\.code$'
+    text: "ZZZZ-ZZZZ"
 - takeScreenshot: ${SHOTS}/owner/e12-join-code-unknown
