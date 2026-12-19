@@ -44,9 +44,6 @@ export type ScanState =
  * Off the held outcome the CafeOwner can also confirm a Redemption (#22) — a
  * distinct action, no second scan. Banking works by confirming again while the
  * balance still covers the threshold.
- *
- * The typed member code (#21) enters the same machine through the same gate:
- * a refusal releases the gate for another attempt without dropping the camera.
  */
 export function useScanPurchase(cafeId: string) {
   const [state, setState] = useState<ScanState>({ phase: "scanning" });

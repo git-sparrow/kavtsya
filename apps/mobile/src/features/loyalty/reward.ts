@@ -1,6 +1,5 @@
 import { rewardSchema, type Reward, type RewardType } from "@kavtsya/shared";
 
-/** Reward types that carry a parameter, and the keyboard/hint to collect it. */
 export const REWARD_PARAM: Partial<
   Record<RewardType, { label: string; hint: string; numeric: boolean }>
 > = {

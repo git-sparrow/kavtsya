@@ -5,7 +5,6 @@ import tseslint from "typescript-eslint";
 import expoFlat from "eslint-config-expo/flat.js";
 import prettier from "eslint-config-prettier/flat";
 
-// React Native throws "Text strings must be rendered within a <Text>" at runtime.
 const RAW_TEXT_MESSAGE =
   "Wrap text in <Text>: a string directly inside a View crashes at runtime.";
 const SET_ITEM_MESSAGE =

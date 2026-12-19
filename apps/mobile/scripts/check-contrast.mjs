@@ -1,6 +1,5 @@
 // WCAG 2.x contrast audit for the semantic theme tokens (#576). Each pair is a
-// foreground/background combination the app
-// uses; the ratio must meet the threshold for its `kind` in BOTH themes.
+// foreground/background combination the app uses; the ratio must meet the threshold for its `kind` in BOTH themes.
 // Run: `pnpm --filter @kavtsya/mobile contrast:check` (part of `pnpm verify`).
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -306,8 +305,6 @@ export const PAIRS = [
  * Remove an entry once its pair meets the threshold.
  */
 export const KNOWN_FAILURES = new Map([
-  // Dark card and primary surfaces are lighter than the screen, so
-  // secondary and muted text lose contrast there.
   ["dark:secondary text on card", 4.042317573903476],
   ["dark:muted text on card", 3.0416513395777454],
   ["dark:secondary text on primary surface", 4.042317573903476],

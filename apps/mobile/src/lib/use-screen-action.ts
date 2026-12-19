@@ -2,11 +2,6 @@ import { useCallback, useState } from "react";
 
 import type { ApiResource } from "./use-api-resource";
 
-/**
- * A screen's own doing, next to what it read. A screen that both reads
- * something and lets the user act on it can fail two ways (the read never
- * landed, or the user's tap was refused) and has one place to say so.
- */
 export type ScreenAction = {
   /**
    * The single line the screen shows. The user's own action speaks first: they

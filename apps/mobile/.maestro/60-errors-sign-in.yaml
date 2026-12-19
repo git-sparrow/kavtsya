@@ -66,7 +66,7 @@ tags:
     id: '^sign-in\.code$'
     text: "${WRONG_CODE}"
 - takeScreenshot: ${SHOTS}/customer/e03-sign-in-wrong-code
-# The fourth attempt exhausts the code. Tap again if large text closed the keyboard.
+# allowedAttempts: 3 in apps/api/src/auth.ts; the fourth guess spends the code.
 - repeat:
     times: 3
     commands:

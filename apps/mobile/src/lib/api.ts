@@ -87,8 +87,7 @@ type RequestOptions = {
   fallback: string;
   /** The rejections this endpoint distinguishes, if any. */
   rejections?: RejectionMapper;
-  /** The code this route answers when its body schema refuses a value. */
-  refusal?: string;
+  invalidBodyCode?: string;
 };
 
 /**
@@ -99,7 +98,7 @@ type RequestOptions = {
 async function request<T>(
   path: string,
   schema: Parser<T>,
-  { method, body, fallback, rejections, refusal }: RequestOptions,
+  { method, body, fallback, rejections, invalidBodyCode }: RequestOptions,
 ): Promise<T> {
   // Only the keys that are actually set — better-fetch reads the absence of
   // `method`/`body` (a plain GET), not an explicit `undefined`.
@@ -111,7 +110,7 @@ async function request<T>(
     // No answer at all: the device's own fetch error is not screen copy.
     throw new Error(NO_CONNECTION, { cause });
   });
-  if (error) throw toError(error, fallback, rejections, refusal);
+  if (error) throw toError(error, fallback, rejections, invalidBodyCode);
   return schema.parse(data);
 }
 
@@ -126,10 +125,10 @@ function toError(
   error: { message?: string },
   fallback: string,
   rejections?: RejectionMapper,
-  refusal?: string,
+  invalidBodyCode?: string,
 ): Error {
   const code = (error as { error?: string }).error;
-  if (code === "invalid_request" || (code && code === refusal)) {
+  if (code === "invalid_request" || (code && code === invalidBodyCode)) {
     return new InvalidRequestError("Перевір введені дані та спробуй ще раз");
   }
   const named = code ? rejections?.(code) : undefined;
@@ -160,7 +159,7 @@ export async function registerCafe(name: string): Promise<Cafe> {
     method: "POST",
     body: { name },
     fallback: "Не вдалося зареєструвати кав'ярню",
-    refusal: "invalid_cafe",
+    invalidBodyCode: "invalid_cafe",
   });
 }
 
@@ -436,7 +435,7 @@ export async function sendCampaign(
     body: { message },
     fallback: "Не вдалося надіслати розсилку",
     rejections: mapRejections(isCampaignRejection, CAMPAIGN_REJECTIONS),
-    refusal: "invalid_campaign",
+    invalidBodyCode: "invalid_campaign",
   });
 }
 
@@ -559,6 +558,6 @@ export async function updateProgram(
     method: "PUT",
     body: program,
     fallback: "Не вдалося зберегти програму",
-    refusal: "invalid_program",
+    invalidBodyCode: "invalid_program",
   });
 }

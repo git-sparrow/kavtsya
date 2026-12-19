@@ -63,8 +63,7 @@ tags:
     id: '^scan\.member-code-input$'
     text: "ZZZZ-ZZZZ"
 - takeScreenshot: ${SHOTS}/owner/e21-scan-unknown-code
-# The refused code keeps focus and the keyboard, so the header has scrolled away.
-# A tap on the viewfinder closes the keyboard; hideKeyboard is flaky on iOS.
+# hideKeyboard on iOS swipes mid-screen; Maestro docs recommend tapOn instead.
 - tapOn:
     point: "50%, 20%"
 - repeat:
@@ -143,7 +142,6 @@ tags:
 - assertVisible:
     id: '^program-config\.reward-param$'
 - takeScreenshot: ${SHOTS}/owner/e22-program-reward-details-missing
-# The displayed error updates as soon as zero is entered.
 - tapOn:
     id: '^program-config\.reward-param$'
 - inputText: "0"
@@ -161,8 +159,8 @@ tags:
     id: '^program-config\.reward-param$'
     text: "0"
 - takeScreenshot: ${SHOTS}/owner/e24-program-reward-rejected
-# The header can sit half under the top fade, visible yet not tappable, so scroll
-# to the top unconditionally.
+# Maestro taps an element's centre, which lies outside the viewport while the
+# header is half scrolled away, so scroll to the top unconditionally.
 - repeat:
     times: 3
     commands:

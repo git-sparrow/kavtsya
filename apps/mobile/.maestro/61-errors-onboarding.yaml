@@ -1,7 +1,5 @@
 # Errors — the two on-ramp forms' validation states (#576), as the seeded
-# new.owner@kavtsya.test (no café, no roster): an empty café name, and
-# a join code of the wrong shape and one no poster carries. Every state is
-# refused before anything is written, so the flow is re-runnable against one seed.
+# new.owner@kavtsya.test (no café, no roster). Every state is refused before anything is written, so the flow is re-runnable against one seed.
 appId: ${APP_ID}
 tags:
   - errors
@@ -42,8 +40,6 @@ tags:
 - assertVisible:
     id: '^register-cafe\.name$'
 - takeScreenshot: ${SHOTS}/owner/e13-register-cafe-empty-name
-# The native length cap makes the old 81-character refusal unreachable.
-# Never submit the truncated, valid name against the shared seed.
 - tapOn:
     id: '^register-cafe\.name$'
 - inputText: "12345678901234567890123456789012345678901234567890123456789012345678901234567890x"

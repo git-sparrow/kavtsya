@@ -49,7 +49,7 @@ export function useForm<K extends string>({
     return state.server[k] ?? (state.shown.has(k) ? validate(k) : undefined);
   }
 
-  // The native label and editable state must commit before the focus event.
+  // Focus only after the native label holds the error, so the move speaks it.
   useLayoutEffect(() => {
     const request = pending.current;
     if (!request) return;
