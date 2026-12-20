@@ -9,6 +9,7 @@
 #   APP_ID=<bundle-id> ./capture.sh          # customer + owner flows
 #   APP_ID=<bundle-id> CAPTURE_SCANNER=1 ./capture.sh   # + scanner (needs an active shift)
 #   THEMES=light LARGE_TEXT=0 ./capture.sh   # one pass, no large-text pass (CI)
+#   KEEP_GOING=1 ./capture.sh                # run every flow past a failure, fail at the end
 #
 # Prereqs (see docs/flows/README.md):
 #   - Maestro installed:  curl -Ls https://get.maestro.mobile.dev | bash
@@ -45,6 +46,7 @@ DEV_SIGN_IN_CODE="${DEV_SIGN_IN_CODE:?Set the same six-digit DEV_SIGN_IN_CODE as
 SHOTS="${SHOTS:-$REPO/docs/flows/shots}"
 THEMES="${THEMES:-light dark}"
 LARGE_TEXT="${LARGE_TEXT:-1}"
+KEEP_GOING="${KEEP_GOING:-0}"
 
 # Every run's Maestro artifacts (commands.json, logs, failure screenshots + view
 # hierarchy) go to one directory per flow under ARTIFACTS — the thing to read, or
@@ -110,6 +112,15 @@ run() { # <pass> <flow>
   cp -R "$gallery/." "$SHOTS/$PLATFORM/$pass/"
 }
 
+# A before-and-after gallery needs every flow's screenshots even when one flow
+# fails, so KEEP_GOING=1 records the failure and moves on; the run still fails.
+FAILED=()
+capture() { # <pass> <flow>
+  run "$1" "$2" && return
+  [[ "$KEEP_GOING" == "1" ]] || exit 1
+  FAILED+=("$1: $2")
+}
+
 # Every validation and error state the forms can reach on demand.
 ERROR_FLOWS=(60-errors-sign-in.yaml 61-errors-onboarding.yaml 62-errors-owner.yaml)
 # At the largest text size 61 and 62 lose targets below the fold (#579).
@@ -127,13 +138,13 @@ for theme in $THEMES; do
   appearance "$theme" default
   for flow in 10-customer-signup.yaml 20-customer-core.yaml 30-owner.yaml \
               40-owner-onboarding.yaml "${ERROR_FLOWS[@]}"; do
-    run "$theme" "$flow"
+    capture "$theme" "$flow"
   done
 done
 if [[ "$LARGE_TEXT" == "1" ]]; then
   for theme in $THEMES; do
     appearance "$theme" largest
-    for flow in "${LARGE_TEXT_FLOWS[@]}"; do run "$theme-large-text" "$flow"; done
+    for flow in "${LARGE_TEXT_FLOWS[@]}"; do capture "$theme-large-text" "$flow"; done
   done
 fi
 if [[ "${CAPTURE_SCANNER:-0}" == "1" ]]; then
@@ -145,7 +156,7 @@ if [[ "${CAPTURE_SCANNER:-0}" == "1" ]]; then
     appearance "$theme" default
     echo "▶ granting active Зміна for barista@kavtsya.test"
     pnpm --filter @kavtsya/api demo-shift start
-    run "$theme" 50-scanner.yaml
+    capture "$theme" 50-scanner.yaml
     pnpm --filter @kavtsya/api demo-shift end
     maestro ${MAESTRO_DEVICE:+--device "$MAESTRO_DEVICE"} test "$HERE/subflows/reset-to-signed-out.yaml" \
       --test-output-dir "$ARTIFACTS/$theme/50-scanner-sign-out" "${COMMON_ENV[@]}"
@@ -154,4 +165,9 @@ else
   echo "⏭  Skipping scanner flow (set CAPTURE_SCANNER=1 to grant a Зміна + capture the kiosk)"
 fi
 
+if (( ${#FAILED[@]} )); then
+  printf '✗ failed: %s\n' "${FAILED[@]}" >&2
+  echo "  Gallery partly captured → $SHOTS (Maestro artifacts: $ARTIFACTS)" >&2
+  exit 1
+fi
 echo "✓ Gallery captured → $SHOTS (Maestro artifacts: $ARTIFACTS)"

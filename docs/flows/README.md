@@ -88,7 +88,9 @@ Every flow runs once per system theme, and the sign-in error lens runs again at 
 largest accessibility text size (the other error lenses follow in #579): `THEMES="light dark"` and `LARGE_TEXT=1` by default; CI runs
 `THEMES=light LARGE_TEXT=0`. `capture.sh` sets the appearance through `xcrun simctl
 ui` on iOS and `adb shell cmd uimode` / `settings put system font_scale` on Android,
-and restores light at the default size on exit. Screenshots land in
+and restores light at the default size on exit. A run stops at the first failed
+flow; for a before-and-after gallery set `KEEP_GOING=1`, which runs every flow,
+lists the failures at the end and still exits non-zero. Screenshots land in
 `shots/<platform>/<pass>/<role>/`, where `<pass>` is `light`, `dark`, `light-large-text`
 or `dark-large-text`. They are git-ignored because they're a regenerable local
 artifact; the committed map is the durable reference. Maestro's own per-flow artifacts (step
@@ -241,6 +243,22 @@ Android 15, 2026-09-28.)
   it. Close the keyboard with `pressKey: Enter`, which also submits a field that has
   `onSubmitEditing`; on the auth screen the flows tap the «Кавця» wordmark, which is
   safe because a brand mark is not product copy.
+- **Assert a field error through the field.** The message under a field is hidden
+  from assistive technology: the field's accessibility label carries it instead
+  (`Email. Помилка: Введи email.`), so Maestro cannot see the slot's
+  `<field>.error` testID. Match the field by an anchored id and the label's error
+  marker, then the message text:
+
+  ```yaml
+  - assertVisible:
+      id: '^sign-in\.email$'
+      text: ".*Помилка: .*"
+  - assertVisible:
+      text: ".*Введи email[.].*"
+  ```
+
+  A form-level `FormErrorStrip` (`sign-in.error`) stays visible to assistive
+  technology, so assert it by its testID.
 - **Android needs longer to paint after `clearState`.** The debug build re-fetches
   its bundle from Metro cold: 8–16s per launch on a Pixel 9 AVD, 30.9s at worst
   (#246). The reset subflow waits 60s for that reason; keep first-paint waits
