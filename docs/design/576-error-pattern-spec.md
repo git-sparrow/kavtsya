@@ -91,7 +91,7 @@ The gaps around the field are 8, not 4, because the focus ring reaches `t.space[
 | Focus | 1 pt `c["border-strong"]` | 2 pt `c.focus` | hint | while the field has input focus |
 | Error | 2 pt `c.danger` | none | icon and error | after the person leaves an edited field, or after a submit |
 | Error + focus | 2 pt `c.danger` | 2 pt `c.focus` | icon and error | while the person fixes the value |
-| Busy | unchanged, not editable | unchanged | a progress line in the hint style, such as «Перевіряємо код…» | while the submit request runs |
+| Busy | unchanged; typing is ignored | unchanged | a progress line in the hint style, such as «Перевіряємо код…» | while the submit request runs |
 
 **How error differs from focus.** Focus is a ring outside the field, in `c.focus`. Error is the field's own border, in `c.danger` and twice as wide, plus the icon and text below. Focus never changes the border, and error never draws a ring. A field being fixed shows both.
 
@@ -105,6 +105,8 @@ The gaps around the field are 8, not 4, because the focus ring reaches `t.space[
 The negative margin pulls the ring into the surrounding gaps, so focus moves nothing and the field's border stays on the column edge. Wider margins (the screen's 24 pt side padding, the 8 pt gaps) leave room for it.
 
 **The busy line.** «Перевіряємо код…» moves into the slot. Today it is a new row under the field, which pushes the buttons down (F13).
+
+**A busy field keeps focus.** It stays editable and drops what is typed until the request ends. On iOS, `editable={false}` takes focus away from the field, which breaks §1.6: focus must stay on a code field while it submits itself. At the largest text size that left a refused code's error cut off under the keyboard (#586).
 
 ### 1.5 Behaviour
 

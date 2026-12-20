@@ -39,6 +39,19 @@ simulators, emulators and Metro it started, and cleans up only those
   testing, Google sign-in), boot writable and only when no one else runs the
   AVD. Receipt: Argent's `boot-device` description says a read-only emulator
   "saves no snapshot and loses its changes when it exits" (read 2026-12-17).
+  If `boot-device` fails with "did not register within 60s" and names
+  `-check-snapshot-loadable`, boot the AVD yourself on a free even port, then
+  stop it with `adb -s emulator-<port> emu kill`:
+
+  ```sh
+  emulator -avd Pixel_9 -read-only -no-snapshot-load -no-window -noaudio -port 5562 &
+  adb -s emulator-5562 wait-for-device
+  ```
+
+  It still keeps the apps installed in the AVD's image. When installing a debug
+  build fails with `INSTALL_FAILED_VERSION_DOWNGRADE`, run
+  `adb -s emulator-<port> uninstall com.kavtsya.app` first. Observed 2026-12-20:
+  Argent 0.35.0, emulator 37.3.10, booted in 19 s.
 - **Metro.** Run your own on a port no other checkout uses, through the script
   that records it: `pnpm dev:mobile --port 8082`. Stop it with `pnpm dev:stop`.
   Do not use Argent's `stop-metro`: it signals whatever listens on the port,
@@ -76,7 +89,9 @@ simulators, emulators and Metro it started, and cleans up only those
   React Native uses by default. Confirm your Metro logs the device's bundle
   request. Checked 2026-12-10: the iOS command built, installed and loaded the
   bundle from Metro on 8082 (iPhone 17 Pro simulator). Whether the Xcode config
-  is needed on top of the URL Expo opens is not isolated; Android is unverified.
+  is needed on top of the URL Expo opens is not isolated. Checked 2026-12-20 on
+  Android: the command built and installed on an API 35 emulator, and the app
+  loaded its bundle from Metro on 8085 (the debugger connected there).
 
   Receipts (2026-12-10): Expo CLI 57.0.30 `build/src/run/resolveBundlerProps.js`
   (flag conflict, port reuse), `run/ios/XcodeBuild.js` and React Native's
