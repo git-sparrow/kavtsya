@@ -163,3 +163,23 @@ it("keeps a busy field focusable and drops what is typed meanwhile", () => {
   expect(input.accessibilityLabel).toBe("Код. Перевіряємо код…");
   act(() => root.unmount());
 });
+
+it("speaks the slot's trailing counter with the label", () => {
+  const root = createRoot();
+  act(() =>
+    root.render(
+      <TextField
+        testID="message"
+        label="Повідомлення"
+        hint="Наприклад, про новий напій"
+        trailing="12 / 200"
+        value="Новий напій!"
+      />,
+    ),
+  );
+  const input = root.container.queryAll((n) => n.type === "input")[0].props;
+  expect(input.accessibilityLabel).toBe(
+    "Повідомлення. Наприклад, про новий напій. 12 / 200",
+  );
+  act(() => root.unmount());
+});

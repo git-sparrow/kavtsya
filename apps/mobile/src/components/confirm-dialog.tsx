@@ -176,9 +176,8 @@ export function ConfirmDialog({
               </Text>
             </View>
 
-            {/* Confirm on top, the safe action below it — `secondary` carries its
-              own `space-2` top margin, which completes the gap. */}
-            <View style={{ gap: t.space[1] }}>
+            {/* Confirm on top, the safe action below it. */}
+            <View style={{ gap: t.space[3] }}>
               <Button
                 ref={confirmRef}
                 title={confirmLabel}

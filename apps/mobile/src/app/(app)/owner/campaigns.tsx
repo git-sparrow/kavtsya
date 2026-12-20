@@ -15,7 +15,7 @@ import { StatusStrip } from "@/components/status-strip";
 import { Muted } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { useMe } from "@/features/account/me-context";
-import { InvalidRequestError, sendCampaign } from "@/lib/api";
+import { sendCampaign } from "@/lib/api";
 import { CUSTOMER_FORMS, pluralizeUk } from "@/lib/plural";
 import { useTheme } from "@/theme";
 
@@ -85,9 +85,6 @@ export default function OwnerCampaigns() {
         setMessage("");
         return { ok: true };
       } catch (e) {
-        const refused =
-          e instanceof InvalidRequestError && campaignError(message);
-        if (refused) return { field: "message", error: refused };
         return {
           form: formMessage(
             e instanceof Error ? e.message : "Не вдалося надіслати розсилку",

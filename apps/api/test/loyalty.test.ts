@@ -174,6 +174,10 @@ test("a threshold of 1000 is accepted and 1001 is rejected", async () => {
 
 test.each([
   ["fixed discount of 1 UAH", { type: "fixed_discount", amountUah: 1 }],
+  [
+    "fixed discount of 100000 UAH",
+    { type: "fixed_discount", amountUah: 100000 },
+  ],
   ["discount of 1%", { type: "percent_discount", percent: 1 }],
   ["discount of 100%", { type: "percent_discount", percent: 100 }],
   [
@@ -193,6 +197,10 @@ test.each([
 
 test.each([
   ["fixed discount of 0 UAH", { type: "fixed_discount", amountUah: 0 }],
+  [
+    "fixed discount of 100001 UAH",
+    { type: "fixed_discount", amountUah: 100001 },
+  ],
   ["discount of 0%", { type: "percent_discount", percent: 0 }],
   ["discount of 101%", { type: "percent_discount", percent: 101 }],
   [

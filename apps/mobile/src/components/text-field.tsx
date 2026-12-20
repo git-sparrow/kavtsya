@@ -38,6 +38,11 @@ const hidden = {
   importantForAccessibility: "no-hide-descendants",
 } as const;
 
+function withTrailing(spoken: string, trailing?: string) {
+  if (!trailing) return spoken;
+  return `${spoken}${/[.!?…]$/.test(spoken) ? "" : "."} ${trailing}`;
+}
+
 export function TextField({
   label,
   hint,
@@ -112,13 +117,14 @@ export function TextField({
             disabled: busy,
             ...input.accessibilityState,
           }}
-          accessibilityLabel={
+          accessibilityLabel={withTrailing(
             invalid
               ? fieldErrorLabel(label, error)
               : message
                 ? `${label}. ${message}`
-                : label
-          }
+                : label,
+            trailing,
+          )}
           onFocus={(e) => {
             setFocused(true);
             onFocus?.(e);
