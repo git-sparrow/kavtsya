@@ -412,7 +412,7 @@
         "$type": "color"
       },
       "border-strong": {
-        "$value": "{color.neutral.300}",
+        "$value": "{color.neutral.400}",
         "$type": "color"
       },
       "primary": {
@@ -556,7 +556,7 @@
         "$type": "color"
       },
       "border-strong": {
-        "$value": "{color.secondary.600}",
+        "$value": "{color.secondary.400}",
         "$type": "color"
       },
       "primary": {

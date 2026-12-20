@@ -1,17 +1,29 @@
 import type {
   LoyaltyProgram,
-  Reward,
   RewardDefaults,
   RewardType,
 } from "@kavtsya/shared";
 import { useCallback, useState } from "react";
 
-import { fetchProgram, fetchRewardDefaults, updateProgram } from "@/lib/api";
+import {
+  InvalidRequestError,
+  fetchProgram,
+  fetchRewardDefaults,
+  updateProgram,
+} from "@/lib/api";
 import { useApiResource } from "@/lib/use-api-resource";
-import { useScreenAction } from "@/lib/use-screen-action";
+import { useForm } from "@/features/form/use-form";
+import { formMessage } from "@/features/form/form-state";
+import { useAnnounce } from "@/lib/announce";
 
 import { clampThreshold } from "./program";
-import { buildReward, REWARD_PARAM, rewardParamValue } from "./reward";
+import {
+  buildReward,
+  rewardParamError,
+  rewardRefusal,
+  REWARD_PARAM,
+  rewardParamValue,
+} from "./reward";
 
 /** Everything the editor needs before it can render a form: read as one resource. */
 type ProgramSetup = LoyaltyProgram & { defaults: RewardDefaults };
@@ -49,7 +61,7 @@ export function useProgramEditor(cafeId: string) {
       ]);
       return { ...program, defaults };
     }, [cafeId]),
-    "Помилка завантаження",
+    "Не вдалося завантажити програму",
   );
 
   const [form, setForm] = useState<Form>(EMPTY_FORM);
@@ -64,69 +76,84 @@ export function useProgramEditor(cafeId: string) {
     setForm(formFor(setup.data));
   }
 
-  // The CafeOwner's own doing — a validation refusal or a failed write — folded
-  // with the read that never landed into the one line the screen shows.
-  const action = useScreenAction(setup);
   const [saved, setSaved] = useState(false);
-
-  // Any edit clears the lingering "saved" confirmation and every stale error, so
-  // nothing hangs over input the user has since changed. The read happens once
-  // here, so a failed one is genuinely behind them by the time they type.
-  function clearOutcome() {
-    setSaved(false);
-    action.clear();
-  }
+  const [saving, setSaving] = useState(false);
+  const [edited, setEdited] = useState(false);
+  const readError = edited ? null : setup.error;
+  useAnnounce(readError ?? undefined);
+  const paramSpec = form.rewardType ? REWARD_PARAM[form.rewardType] : undefined;
+  const validation = useForm({
+    labels: { param: paramSpec?.label ?? "" },
+    values: { param: form.param },
+    rules: { param: (value) => rewardParamError(form.rewardType, value) },
+  });
 
   function edit(change: Partial<Form>) {
+    if (saving) return;
     setForm((current) => ({ ...current, ...change }));
-    clearOutcome();
+    setSaved(false);
+    setEdited(true);
   }
-
-  /** Nudge the threshold by ±1 from the stepper, clamped to the floor of 1. */
   function stepThreshold(delta: number) {
     edit({ threshold: String(clampThreshold(Number(form.threshold), delta)) });
   }
-
-  async function save() {
-    clearOutcome();
-    const thresholdNum = Number(form.threshold);
-    if (!Number.isInteger(thresholdNum) || thresholdNum < 1) {
-      action.refuse("Поріг має бути цілим числом від 1");
-      return;
-    }
-    let reward: Reward | null;
-    try {
-      reward = buildReward(form.rewardType, form.param);
-    } catch {
-      action.refuse("Заповни деталі винагороди");
-      return;
-    }
-
-    await action.run(async () => {
-      const written = await updateProgram(cafeId, {
-        threshold: thresholdNum,
-        reward,
-      });
-      setForm(formFor(written));
-      setSaved(true);
-    }, "Не вдалося зберегти");
+  function selectReward(type: RewardType | null) {
+    if (saving || type === form.rewardType) return;
+    validation.resetField("param");
+    edit({ rewardType: type, param: "" });
   }
-
+  async function save() {
+    if (saving) return;
+    setSaved(false);
+    setEdited(true);
+    await validation.submit(async () => {
+      setSaving(true);
+      try {
+        const written = await updateProgram(cafeId, {
+          threshold: Number(form.threshold),
+          reward: buildReward(form.rewardType, form.param),
+        });
+        setForm(formFor(written));
+        setSaved(true);
+        return { ok: true };
+      } catch (error) {
+        if (error instanceof InvalidRequestError && form.rewardType) {
+          const reason = rewardRefusal(form.rewardType);
+          if (reason) return { field: "param", error: reason };
+        }
+        return {
+          form: formMessage(
+            error instanceof Error
+              ? error.message
+              : "Не вдалося зберегти програму",
+          ),
+        };
+      } finally {
+        setSaving(false);
+      }
+    });
+  }
   return {
     loading: setup.loading,
-    error: action.error,
-    saving: action.busy,
+    formError:
+      validation.formError ?? (readError ? formMessage(readError) : undefined),
+    saving,
     saved,
     defaults: setup.data?.defaults ?? [],
     threshold: form.threshold,
-    editThreshold: (value: string) => edit({ threshold: value }),
     stepThreshold,
     rewardType: form.rewardType,
-    selectReward: (type: RewardType | null) =>
-      edit({ rewardType: type, param: "" }),
+    selectReward,
     param: form.param,
-    editParam: (value: string) => edit({ param: value }),
-    paramSpec: form.rewardType ? REWARD_PARAM[form.rewardType] : undefined,
+    paramField: paramSpec
+      ? {
+          ...validation.field("param", (param) => edit({ param })),
+          hint: paramSpec.hint,
+          keyboardType: paramSpec.numeric
+            ? ("number-pad" as const)
+            : ("default" as const),
+        }
+      : undefined,
     save,
   };
 }

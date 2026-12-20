@@ -1,5 +1,5 @@
 import type { PosterScanResult } from "@kavtsya/shared";
-import { isWellFormedMemberCode, normalizeMemberCode } from "@kavtsya/shared";
+import { normalizeMemberCode } from "@kavtsya/shared";
 import {
   CameraView as CameraViewBase,
   type CameraViewProps,
@@ -19,7 +19,11 @@ import { Muted, Text } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { WaitingState } from "@/components/waiting-state";
 import { useMode } from "@/features/mode/mode-context";
-import { scanPoster } from "@/lib/api";
+import { FormErrorStrip } from "@/components/form-error";
+import { formMessage, type SubmitOutcome } from "@/features/form/form-state";
+import { useForm } from "@/features/form/use-form";
+import { codeError } from "@/features/form/rules";
+import { scanPoster, UnknownPosterError } from "@/lib/api";
 import { fontFamily, useTheme } from "@/theme";
 
 export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
@@ -100,9 +104,14 @@ export default function ScanPosterScreen() {
   const { reloadShift } = useMode();
   const [permission, requestPermission] = useCameraPermissions();
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+
   const [manual, setManual] = useState(false);
   const [typedCode, setTypedCode] = useState("");
+  const form = useForm({
+    values: { code: typedCode },
+    labels: { code: "Код з постера" },
+    rules: { code: (value) => codeError(value, "poster") },
+  });
   // A terminal state: a landed request (5f waiting) or "this is your café" (info).
   const [terminal, setTerminal] = useState<{
     kind: "pending" | "owner_cafe";
@@ -152,30 +161,37 @@ export default function ScanPosterScreen() {
     });
   }
 
-  async function submit(posterCode: string, confirmSwitch?: boolean) {
-    if (inFlight.current) return;
+  async function submit(
+    posterCode: string,
+    source: "typed" | "camera" | "switch",
+  ): Promise<SubmitOutcome<"code">> {
     inFlight.current = true;
     setSending(true);
     try {
-      const result = await scanPoster(posterCode, confirmSwitch);
-      setError(null);
+      const result = await scanPoster(posterCode, source === "switch");
       await handleResult(result, posterCode);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Не вдалося обробити скан");
+      return { ok: true };
+    } catch (error) {
+      if (source === "typed" && error instanceof UnknownPosterError)
+        return { field: "code", error: error.message };
+      return {
+        form: formMessage(
+          error instanceof Error ? error.message : "Не вдалося обробити скан",
+        ),
+      };
     } finally {
       inFlight.current = false;
       setSending(false);
     }
   }
-
   function submitTypedCode() {
-    const normalized = normalizeMemberCode(typedCode);
-    if (!isWellFormedMemberCode(normalized)) {
-      setError("Код — 8 літер і цифр, наприклад K7Q4-M2ZX");
-      return;
-    }
-    setError(null);
-    void submit(normalized);
+    if (!inFlight.current)
+      return form.submit(() => submit(normalizeMemberCode(typedCode), "typed"));
+  }
+  async function scan(code: string, source: "camera" | "switch") {
+    if (inFlight.current) return;
+    form.start();
+    form.apply(await submit(code, source));
   }
 
   // Terminal: the request landed (5f waiting-state) — the owner takes it from
@@ -241,21 +257,24 @@ export default function ScanPosterScreen() {
             почати зміну в «{switchTo.cafeName}»?
           </Text>
         </Surface>
-        {error && (
-          <StatusStrip testID="request.error" intent="danger" title={error} />
-        )}
         <View style={{ flex: 1 }} />
-        <Button
-          title={`Перейти в «${switchTo.cafeName}»`}
-          testID="request.switch-confirm"
-          busy={sending}
-          onPress={() => void submit(switchTo.posterCode, true)}
-        />
+        <View>
+          <FormErrorStrip testID="request.error" error={form.formError} />
+          <Button
+            title={`Перейти в «${switchTo.cafeName}»`}
+            testID="request.switch-confirm"
+            busy={sending}
+            onPress={() => void scan(switchTo.posterCode, "switch")}
+          />
+        </View>
         <Button
           title="Скасувати"
           variant="quiet"
           disabled={sending}
-          onPress={() => setSwitchTo(null)}
+          onPress={() => {
+            form.apply({ ok: true });
+            setSwitchTo(null);
+          }}
         />
       </Screen>
     );
@@ -295,7 +314,7 @@ export default function ScanPosterScreen() {
             style={StyleSheet.absoluteFill}
             barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
             onBarcodeScanned={
-              sending ? undefined : ({ data }) => void submit(data)
+              sending ? undefined : ({ data }) => void scan(data, "camera")
             }
           />
         ) : null}
@@ -342,39 +361,46 @@ export default function ScanPosterScreen() {
 
       {/* Manual entry — hidden until asked (camera-first). */}
       {manual ? (
-        <View style={{ gap: t.space[2] }}>
+        <View style={{ gap: t.space[6] }}>
           <TextField
             testID="request.code"
-            value={typedCode}
-            onChangeText={setTypedCode}
-            placeholder="Код з постера, напр. K7Q4-M2ZX"
+            {...form.field("code", setTypedCode)}
+            hint="Наприклад K7Q4-M2ZX"
             autoCapitalize="characters"
             autoCorrect={false}
             autoFocus
+            busy={sending}
+            returnKeyType="go"
+            submitBehavior="submit"
             onSubmitEditing={submitTypedCode}
           />
-          <Button
-            title="Продовжити за кодом"
-            testID="request.code-submit"
-            disabled={typedCode.length === 0}
-            onPress={submitTypedCode}
-          />
+          <View>
+            <FormErrorStrip testID="request.error" error={form.formError} />
+            <Button
+              title="Продовжити за кодом"
+              testID="request.code-submit"
+              busy={sending}
+              onPress={submitTypedCode}
+            />
+          </View>
         </View>
       ) : null}
-
-      {error && (
-        <StatusStrip testID="request.error" intent="danger" title={error} />
-      )}
 
       {!manual && (
         <>
           <View style={{ flex: 1 }} />
-          <Button
-            title="Ввести код вручну"
-            variant="secondary"
-            testID="request.manual"
-            onPress={() => setManual(true)}
-          />
+          <View>
+            <FormErrorStrip testID="request.error" error={form.formError} />
+            <Button
+              title="Ввести код вручну"
+              variant="secondary"
+              testID="request.manual"
+              onPress={() => {
+                form.apply({ ok: true });
+                setManual(true);
+              }}
+            />
+          </View>
         </>
       )}
     </Screen>

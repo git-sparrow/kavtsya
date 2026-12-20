@@ -53,14 +53,16 @@ appId: ${APP_ID}
           id: "settings.sign-out"
 # A new account that never saved its name reopens on the name step, which also
 # shows `sign-in.submit` but is signed in. Its «Вийти» signs it out. At large
-# text sizes the keyboard covers «Вийти»: Return closes it (submitting the empty
-# name only shows an error), then a bounded swipe brings «Вийти» into view.
+# text sizes the keyboard covers «Вийти». A tap on the heading closes it (a
+# failed submit would keep focus and the keyboard on the field), then a bounded
+# swipe brings «Вийти» into view.
 - runFlow:
     when:
       visible:
         id: "sign-in.name"
     commands:
-      - pressKey: Enter
+      - tapOn:
+          point: "50%, 10%"
       - repeat:
           times: 4
           while:

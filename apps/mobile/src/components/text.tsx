@@ -127,26 +127,6 @@ export function Muted({ style, ...rest }: AppTextProps) {
   );
 }
 
-/** An error message; selectable so the user can copy it. */
-export function ErrorText({ style, ...rest }: AppTextProps) {
-  const t = useTheme();
-  return (
-    <Text
-      selectable
-      style={[
-        {
-          fontSize: t.font.size.sm,
-          fontFamily: fontFamily.body.medium,
-          color: t.c.danger,
-          textAlign: "center",
-        },
-        style,
-      ]}
-      {...rest}
-    />
-  );
-}
-
 /** The uppercase "Режим Кавовара" mode label. */
 export function OwnerBadge({ style, ...rest }: AppTextProps) {
   const t = useTheme();

@@ -259,3 +259,23 @@ it("shows a shared validation message for invalid_request", async () => {
     "Перевір введені дані та спробуй ще раз",
   );
 });
+
+it.each([
+  ["registerCafe", "invalid_cafe", () => api.registerCafe("Кавця")],
+  [
+    "updateProgram",
+    "invalid_program",
+    () => api.updateProgram("cafe-1", { threshold: 10, reward: null }),
+  ],
+  [
+    "sendCampaign",
+    "invalid_campaign",
+    () => api.sendCampaign("cafe-1", "Вітаємо!"),
+  ],
+] as const)(
+  "%s reads the route's %s refusal as a refused value",
+  async (_endpoint, code, call) => {
+    apiFetch.mockResolvedValueOnce(fail({ error: code }));
+    await expect(call()).rejects.toBeInstanceOf(api.InvalidRequestError);
+  },
+);

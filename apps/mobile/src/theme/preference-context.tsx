@@ -1,3 +1,4 @@
+import { announce } from "@/lib/announce";
 import * as SecureStore from "expo-secure-store";
 import {
   createContext,
@@ -8,7 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { AccessibilityInfo, useColorScheme } from "react-native";
+import { useColorScheme } from "react-native";
 
 import {
   DEFAULT_THEME_PREFERENCE,
@@ -88,7 +89,7 @@ export function ThemePreferenceProvider({ children }: { children: ReactNode }) {
       // Otherwise it applies on tap: no confirm, no restart — the Settings
       // screen repaints under the finger and is its own live preview.
       setStored(next);
-      AccessibilityInfo.announceForAccessibility(themeChangeAnnouncement(next));
+      announce(themeChangeAnnouncement(next));
       // Persisting is best-effort: the choice is already live either way, so a
       // failed write costs the *next* launch, never this tap.
       void SecureStore.setItemAsync(STORAGE_KEY, next).catch(() => {});

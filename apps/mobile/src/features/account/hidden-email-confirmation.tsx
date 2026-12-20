@@ -1,9 +1,12 @@
+import { View } from "react-native";
+import { FormErrorStrip } from "@/components/form-error";
+import type { FormError } from "@/features/form/form-state";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
-import { Body, ErrorText, Heading } from "@/components/text";
+import { Body, Heading } from "@/components/text";
 
 import { appleSignInProgress } from "./social-sign-in";
-import { useAnnounce } from "./use-announce";
+import { useAnnounce } from "@/lib/announce";
 
 export function HiddenEmailConfirmation({
   busy,
@@ -12,7 +15,7 @@ export function HiddenEmailConfirmation({
   useEmail,
 }: {
   busy: boolean;
-  error?: string;
+  error?: FormError;
   confirm: () => void;
   useEmail: () => void;
 }) {
@@ -20,7 +23,6 @@ export function HiddenEmailConfirmation({
   const progress = busy ? appleSignInProgress : undefined;
   useAnnounce(heading);
   useAnnounce(progress);
-  useAnnounce(error);
 
   return (
     <Card>
@@ -29,12 +31,15 @@ export function HiddenEmailConfirmation({
         Тож ми не знайдемо акаунт, який ти створив раніше через email. Уже маєш
         акаунт Кавці? Увійди кодом із листа.
       </Body>
-      <Button
-        testID="sign-in.create-hidden-email-account"
-        title="Я тут уперше — створити акаунт"
-        onPress={confirm}
-        busy={busy}
-      />
+      <View>
+        <FormErrorStrip testID="sign-in.error" error={error} />
+        <Button
+          testID="sign-in.create-hidden-email-account"
+          title="Я тут уперше — створити акаунт"
+          onPress={confirm}
+          busy={busy}
+        />
+      </View>
       <Button
         testID="sign-in.use-email"
         title="У мене вже є акаунт"
@@ -43,7 +48,6 @@ export function HiddenEmailConfirmation({
         disabled={busy}
       />
       {progress && <Body>{progress}</Body>}
-      {error && <ErrorText testID="sign-in.error">{error}</ErrorText>}
     </Card>
   );
 }

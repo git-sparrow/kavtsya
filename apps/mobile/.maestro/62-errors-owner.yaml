@@ -21,20 +21,29 @@ tags:
     id: "owner-home.scan"
 - extendedWaitUntil:
     visible:
-      id: "scan.member-code-input"
+      id: '^scan\.member-code-input$'
     timeout: 20000
 - tapOn:
-    id: "scan.member-code-input"
+    id: '^scan\.member-code-input$'
 - inputText: "K7Q"
 # The field submits on Return.
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
-      id: "scan.member-code-error"
+      id: '^scan\.member-code-input$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^scan\.member-code-input$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Код — 8 літер і цифр, наприклад K7Q4-M2ZX.*"
+- assertVisible:
+    id: '^scan\.member-code-input$'
+    text: "K7Q"
 - takeScreenshot: ${SHOTS}/owner/e20-scan-malformed-code
 - tapOn:
-    id: "scan.member-code-input"
+    id: '^scan\.member-code-input$'
 - eraseText: 3
 # Well-formed, so it reaches the API. No well-formed code is reserved as never
 # issued; a Customer drawing this one is a ~1 in 2^40 chance per account.
@@ -42,24 +51,30 @@ tags:
 - pressKey: Enter
 - extendedWaitUntil:
     visible:
-      id: "scan.rejected"
+      id: '^scan\.member-code-input$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^scan\.member-code-input$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Такого коду немає — попроси гостя перевірити код у застосунку.*"
+- assertVisible:
+    id: '^scan\.member-code-input$'
+    text: "ZZZZ-ZZZZ"
 - takeScreenshot: ${SHOTS}/owner/e21-scan-unknown-code
-# The rejection fills the screen with no back control; return to the scanner
-# first. Taps on this screen can be dropped, so loop as for scan.back (#249).
+# hideKeyboard on iOS swipes mid-screen; Maestro docs recommend tapOn instead.
+- tapOn:
+    point: "50%, 20%"
 - repeat:
-    times: 3
+    times: 4
     while:
-      visible:
-        id: "scan.next"
+      notVisible:
+        id: "scan.back"
     commands:
-      - tapOn:
-          id: "scan.next"
-      - extendedWaitUntil:
-          visible:
-            id: "scan.back"
-          timeout: 6000
-          optional: true
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 70%
 - extendedWaitUntil:
     visible:
       id: "scan.back"
@@ -97,7 +112,7 @@ tags:
 # write the seeded Reward back.
 - extendedWaitUntil:
     visible:
-      id: "program-config.reward-param"
+      id: '^program-config\.reward-param$'
     timeout: 10000
 - repeat:
     times: 4
@@ -116,23 +131,41 @@ tags:
     id: "program-config.save"
 - extendedWaitUntil:
     visible:
-      id: "program-config.error"
+      id: '^program-config\.reward-param$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^program-config\.reward-param$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Введи знижку[.].*"
+- assertVisible:
+    id: '^program-config\.reward-param$'
 - takeScreenshot: ${SHOTS}/owner/e22-program-reward-details-missing
-# A zero discount passes the client but not the shared schema (a positive
-# amount), so the API refuses it before writing. A dropped keystroke leaves the
-# field empty, which the client refuses: no path here saves.
 - tapOn:
-    id: "program-config.reward-param"
+    id: '^program-config\.reward-param$'
 - inputText: "0"
-- pressKey: Enter
-- tapOn:
-    id: "program-config.save"
 - extendedWaitUntil:
     visible:
-      id: "program-config.error"
+      id: '^program-config\.reward-param$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^program-config\.reward-param$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Знижка має бути більшою за 0 ₴[.].*"
+- assertVisible:
+    id: '^program-config\.reward-param$'
+    text: "0"
 - takeScreenshot: ${SHOTS}/owner/e24-program-reward-rejected
+# Maestro taps an element's centre, which lies outside the viewport while the
+# header is half scrolled away, so scroll to the top unconditionally.
+- repeat:
+    times: 3
+    commands:
+      - swipe:
+          direction: DOWN
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
@@ -152,6 +185,14 @@ tags:
     id: "campaigns.send"
 - extendedWaitUntil:
     visible:
-      id: "campaigns.error"
+      id: '^campaigns\.message$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^campaigns\.message$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Напиши повідомлення[.].*"
+- assertVisible:
+    id: '^campaigns\.message$'
 - takeScreenshot: ${SHOTS}/owner/e23-campaign-empty-message

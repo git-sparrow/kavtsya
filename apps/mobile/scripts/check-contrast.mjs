@@ -1,6 +1,5 @@
 // WCAG 2.x contrast audit for the semantic theme tokens (#576). Each pair is a
-// foreground/background combination the app (or the coming form-error pattern)
-// uses; the ratio must meet the threshold for its `kind` in BOTH themes.
+// foreground/background combination the app uses; the ratio must meet the threshold for its `kind` in BOTH themes.
 // Run: `pnpm --filter @kavtsya/mobile contrast:check` (part of `pnpm verify`).
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -10,7 +9,7 @@ import { tokens } from "../src/theme/theme.generated.ts";
 /** WCAG 2.x minimum contrast ratio per kind: 1.4.3 text, 1.4.11 non-text. */
 export const THRESHOLD = { text: 4.5, "non-text": 3 };
 
-/** `only` limits a pair to one theme when the code picks the token per theme. `where` names the file that uses the pair, or "planned" for the coming error pattern. */
+/** `only` limits a pair to one theme when the code picks the token per theme. `where` names the file that uses the pair. */
 export const PAIRS = [
   {
     role: "body text",
@@ -63,11 +62,11 @@ export const PAIRS = [
     where: "cafe-balances.tsx, scan-workstation.tsx",
   },
   {
-    role: "placeholder",
-    fg: "text-muted",
-    bg: "surface",
+    role: "field label",
+    fg: "foreground",
+    bg: "background",
     kind: "text",
-    where: "text-field.tsx, register-cafe-form.tsx",
+    where: "text-field.tsx",
   },
   {
     role: "foreground text on primary surface",
@@ -110,14 +109,14 @@ export const PAIRS = [
     fg: "danger",
     bg: "background",
     kind: "text",
-    where: "text.tsx ErrorText; planned field error",
+    where: "text-field.tsx",
   },
   {
     role: "error text on card",
     fg: "danger",
     bg: "surface",
     kind: "text",
-    where: "text.tsx ErrorText; planned field error",
+    where: "text-field.tsx",
   },
   {
     role: "primary button label",
@@ -229,80 +228,75 @@ export const PAIRS = [
   },
   {
     role: "field border on card",
-    fg: "border",
+    fg: "border-strong",
     bg: "surface",
     kind: "non-text",
     where: "text-field.tsx",
   },
   {
     role: "field border on screen",
-    fg: "border",
+    fg: "border-strong",
     bg: "background",
     kind: "non-text",
-    where: "text-field.tsx on background; planned",
+    where: "text-field.tsx on background",
   },
   {
     role: "strong border on card",
     fg: "border-strong",
     bg: "surface",
     kind: "non-text",
-    where: "button.tsx secondary, notice-banner.tsx; planned",
+    where: "button.tsx secondary, notice-banner.tsx",
   },
   {
     role: "strong border on screen",
     fg: "border-strong",
     bg: "background",
     kind: "non-text",
-    where: "button.tsx secondary; planned",
+    where: "button.tsx secondary",
   },
   {
     role: "error border on card",
     fg: "danger",
     bg: "surface",
     kind: "non-text",
-    where: "planned field error border",
+    where: "text-field.tsx error border",
   },
   {
     role: "error border on screen",
     fg: "danger",
     bg: "background",
     kind: "non-text",
-    where: "planned field error border",
+    where: "text-field.tsx error border",
   },
   {
-    role: "focus border on card",
-    fg: "primary",
-    bg: "surface",
+    role: "selected radio dot",
+    only: "light",
+    fg: "link",
+    bg: "primary-surface",
     kind: "non-text",
-    where: "register-cafe-form.tsx",
+    where: "radio-card.tsx",
   },
   {
-    role: "focus border on screen",
-    fg: "primary",
-    bg: "background",
-    kind: "non-text",
-    where: "register-cafe-form.tsx",
-  },
-  {
-    role: "selected option border",
+    role: "selected radio dot",
+    only: "dark",
     fg: "primary",
     bg: "primary-surface",
     kind: "non-text",
-    where: "radio-card.tsx selected, owner/[cafeId].tsx Reward choice",
+    where: "radio-card.tsx",
   },
   {
     role: "focus ring on card",
     fg: "focus",
     bg: "surface",
     kind: "non-text",
-    where: "planned field focus ring",
+    where: "text-field.tsx focus ring",
   },
   {
     role: "focus ring on screen",
     fg: "focus",
     bg: "background",
     kind: "non-text",
-    where: "planned field focus ring",
+    where: "text-field.tsx focus ring",
   },
 ];
 
@@ -311,23 +305,8 @@ export const PAIRS = [
  * Remove an entry once its pair meets the threshold.
  */
 export const KNOWN_FAILURES = new Map([
-  // Field and strong borders are decorative-weight today; the form pattern
-  // (#576) must pick border tokens that reach 3:1 or rely on another cue.
-  ["light:field border on card", 1.6919458859148646],
-  ["light:field border on screen", 1.5707202651371408],
-  ["light:strong border on card", 2.491188050276647],
-  ["light:strong border on screen", 2.312697815817677],
-  ["dark:field border on card", 1.4204180913214535],
-  ["dark:field border on screen", 2.2910725152531093],
-  ["dark:strong border on card", 2.069088263014281],
-  ["light:focus border on card", 1.8989836974167753],
-  ["light:focus border on screen", 1.7629240991266977],
-  ["light:selected option border", 1.581399290756923],
-  // Dark card and primary surfaces are lighter than the screen, so
-  // secondary text, muted text and placeholders lose contrast there.
   ["dark:secondary text on card", 4.042317573903476],
   ["dark:muted text on card", 3.0416513395777454],
-  ["dark:placeholder", 3.0416513395777454],
   ["dark:secondary text on primary surface", 4.042317573903476],
   ["dark:muted text on primary surface", 3.0416513395777454],
 ]);

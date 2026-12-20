@@ -9,137 +9,120 @@ tags:
   - errors
 ---
 - runFlow: subflows/reset-to-signed-out.yaml
-# The error renders after the buttons, so at the largest text size it lands under
-# the keyboard. Each wait swipes it into view in the upper half of the screen (a
-# swipe over the keyboard types a letter), bounded rather than scrollUntilVisible,
-# which is unreliable on Android (docs/flows/README.md).
-# 1. Submit with no email.
 - tapOn:
     id: "sign-in.submit"
-- repeat:
-    times: 4
-    while:
-      notVisible:
-        id: "sign-in.error"
-    commands:
-      - swipe:
-          start: 50%, 45%
-          end: 50%, 15%
 - extendedWaitUntil:
     visible:
-      id: "sign-in.error"
+      id: '^sign-in\.email$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^sign-in\.email$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Введи email[.].*"
+- assertVisible:
+    id: '^sign-in\.email$'
 - takeScreenshot: ${SHOTS}/customer/e01-sign-in-empty-email
-# 2. An address the API refuses.
 - tapOn:
-    id: "sign-in.email"
+    id: '^sign-in\.email$'
 - inputText: "olena@"
-- tapOn: "Кавця"
-- tapOn:
-    id: "sign-in.submit"
-- repeat:
-    times: 4
-    while:
-      notVisible:
-        id: "sign-in.error"
-    commands:
-      - swipe:
-          start: 50%, 45%
-          end: 50%, 15%
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
-      id: "sign-in.error"
+      id: '^sign-in\.email$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^sign-in\.email$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Перевір адресу email[.].*"
+- assertVisible:
+    id: '^sign-in\.email$'
+    text: "olena@"
 - takeScreenshot: ${SHOTS}/customer/e02-sign-in-malformed-email
-# 3. A code that does not match. The field submits on the sixth digit.
 - tapOn:
-    id: "sign-in.email"
+    id: '^sign-in\.email$'
 - eraseText: 20
 - inputText: "errors.code+${RUN_TAG}@kavtsya.test"
-- tapOn: "Кавця"
-- tapOn:
-    id: "sign-in.submit"
+- pressKey: Enter
 - extendedWaitUntil:
     visible:
-      id: "sign-in.code"
+      id: '^sign-in\.code$'
     timeout: 20000
 - inputText: ${WRONG_CODE}
-- repeat:
-    times: 4
-    while:
-      notVisible:
-        id: "sign-in.error"
-    commands:
-      - swipe:
-          start: 50%, 45%
-          end: 50%, 15%
 - extendedWaitUntil:
     visible:
-      id: "sign-in.error"
+      id: '^sign-in\.code$'
+      text: ".*Помилка: .*"
     timeout: 10000
+- assertVisible:
+    id: '^sign-in\.code$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Код не підходить[.] Перевір цифри або запроси новий код[.].*"
+- assertVisible:
+    id: '^sign-in\.code$'
+    text: "${WRONG_CODE}"
 - takeScreenshot: ${SHOTS}/customer/e03-sign-in-wrong-code
-# 4. Keep guessing until the code is spent (allowedAttempts: 3 in apps/api/src/auth.ts).
+# allowedAttempts: 3 in apps/api/src/auth.ts; the fourth guess spends the code.
 - repeat:
     times: 3
     commands:
-      - repeat:
-          times: 4
-          while:
-            notVisible:
-              id: "sign-in.code"
-          commands:
-            - swipe:
-                start: 50%, 15%
-                end: 50%, 45%
       - tapOn:
-          id: "sign-in.code"
+          id: '^sign-in\.code$'
       - eraseText: 6
       - inputText: ${WRONG_CODE}
-      - repeat:
-          times: 4
-          while:
-            notVisible:
-              id: "sign-in.error"
-          commands:
-            - swipe:
-                start: 50%, 45%
-                end: 50%, 15%
       - extendedWaitUntil:
           visible:
-            id: "sign-in.error"
+            text: ".*(Помилка: |Забагато спроб).*"
           timeout: 10000
-- takeScreenshot: ${SHOTS}/customer/e04-sign-in-too-many-attempts
-# 5. A new account submitting no name. A relaunch empties the email field:
-# erasing it is unreliable, because a tap can land the cursor mid-address.
-- runFlow: subflows/reset-to-signed-out.yaml
-- tapOn:
-    id: "sign-in.email"
-- inputText: "errors.name+${RUN_TAG}@kavtsya.test"
-- tapOn: "Кавця"
-- tapOn:
-    id: "sign-in.submit"
-- tapOn:
-    id: "sign-in.code"
-- inputText: ${DEV_SIGN_IN_CODE}
 - extendedWaitUntil:
     visible:
-      id: "sign-in.name"
-    timeout: 20000
-# Return submits the empty name and closes the keyboard. With the keyboard up at
-# the largest text size, the scroll below would swipe over it and type a letter.
-- pressKey: Enter
+      id: '^sign-in\.error$'
+    timeout: 10000
+- assertVisible:
+    id: '^sign-in\.error$'
+- assertVisible:
+    text: ".*Забагато спроб.*"
+- assertVisible:
+    text: ".*Зачекай хвилину й надішли запит на новий код[.].*"
+- takeScreenshot: ${SHOTS}/customer/e04-sign-in-too-many-attempts
+# At large text the strip's top is aligned above the keyboard, so the field sits
+# above it. Swipe in the strip's area, clear of the keyboard.
 - repeat:
     times: 4
     while:
       notVisible:
-        id: "sign-in.error"
+        id: '^sign-in\.code$'
     commands:
       - swipe:
-          start: 50%, 45%
-          end: 50%, 15%
+          start: 50%, 20%
+          end: 50%, 50%
+- assertVisible:
+    id: '^sign-in\.code$'
+    text: "${WRONG_CODE}"
+- runFlow: subflows/reset-to-signed-out.yaml
+- runFlow:
+    file: subflows/sign-in.yaml
+    env:
+      EMAIL: "errors.name+${RUN_TAG}@kavtsya.test"
 - extendedWaitUntil:
     visible:
-      id: "sign-in.error"
+      id: '^sign-in\.name$'
+    timeout: 20000
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: '^sign-in\.name$'
+      text: ".*Помилка: .*"
     timeout: 10000
-# No hideKeyboard here: on this step it lands a tap on «Вийти» (iOS 26.5).
+- assertVisible:
+    id: '^sign-in\.name$'
+    text: ".*Помилка: .*"
+- assertVisible:
+    text: ".*Введи своє ім’я[.].*"
+- assertVisible:
+    id: '^sign-in\.name$'
 - takeScreenshot: ${SHOTS}/customer/e05-sign-in-empty-name

@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import {
+  MEMBER_CODE_LENGTH,
   memberCodeResponseSchema,
   purchaseResultSchema,
 } from "@kavtsya/shared";
@@ -114,6 +115,17 @@ test("a well-formed code nobody holds asks the CafeOwner to re-read it", async (
   // Valid alphabet, valid length — just not minted (~40 bits make a lucky
   // guess implausible enough for a fixed literal).
   const res = await issueManual({ cafeId, memberCode: "AAAA-2222" }, owner);
+
+  expect(res.status).toBe(404);
+  expect(await res.json()).toEqual({ error: "unknown_member_code" });
+});
+
+test("a member code one character short returns unknown_member_code", async () => {
+  const owner = await signUp(app(), "owner@example.com");
+  const cafeId = await registerCafe("Кавця", owner);
+  const memberCode = "A".repeat(MEMBER_CODE_LENGTH - 1);
+
+  const res = await issueManual({ cafeId, memberCode }, owner);
 
   expect(res.status).toBe(404);
   expect(await res.json()).toEqual({ error: "unknown_member_code" });

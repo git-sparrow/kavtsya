@@ -1,11 +1,12 @@
 import { EMAIL_MAX_LENGTH, PERSON_NAME_MAX_LENGTH } from "@kavtsya/shared";
-import { useRef } from "react";
-import { Keyboard, type TextInput } from "react-native";
+import { FormErrorStrip } from "@/components/form-error";
+import { useTheme } from "@/theme";
+import { Keyboard, View } from "react-native";
 
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { Screen } from "@/components/screen";
-import { Body, ErrorText, Heading, Muted } from "@/components/text";
+import { Body, Heading, Muted } from "@/components/text";
 import { TextField } from "@/components/text-field";
 import { AppleButton } from "@/features/account/apple-button";
 import { HiddenEmailConfirmation } from "@/features/account/hidden-email-confirmation";
@@ -15,7 +16,7 @@ import {
   type Provider,
   useSignInProviders,
 } from "@/features/account/social-sign-in-native";
-import { useAnnounce } from "@/features/account/use-announce";
+import { useAnnounce } from "@/lib/announce";
 import {
   useNameForm,
   useSessionRecovery,
@@ -31,36 +32,33 @@ function AnnouncedText({ text }: { text: string }) {
 
 function NameStep() {
   const form = useNameForm();
-  useAnnounce(form.error);
+  const t = useTheme();
   return (
     <Card>
       <Heading>Як тебе звати?</Heading>
-      <TextField
-        testID="sign-in.name"
-        accessibilityLabel="Ім’я"
-        placeholder="Ім’я"
-        autoFocus
-        autoCapitalize="words"
-        maxLength={PERSON_NAME_MAX_LENGTH}
-        value={form.name}
-        onChangeText={form.setName}
-        editable={!form.busy}
-        accessibilityState={{
-          busy: form.busy === "save",
-          disabled: !!form.busy,
-        }}
-        style={{ minHeight: 44 }}
-        returnKeyType="done"
-        onSubmitEditing={form.save}
-      />
-      {form.error && <ErrorText testID="sign-in.error">{form.error}</ErrorText>}
-      <Button
-        testID="sign-in.submit"
-        title="Зберегти ім’я"
-        onPress={form.save}
-        busy={form.busy === "save"}
-        disabled={!!form.busy}
-      />
+      <View style={{ gap: t.space[6] }}>
+        <TextField
+          testID="sign-in.name"
+          {...form.name}
+          autoFocus
+          autoCapitalize="words"
+          maxLength={PERSON_NAME_MAX_LENGTH}
+          busy={!!form.busy}
+          returnKeyType="done"
+          submitBehavior="submit"
+          onSubmitEditing={form.save}
+        />
+        <View>
+          <FormErrorStrip error={form.formError} testID="sign-in.error" />
+          <Button
+            testID="sign-in.submit"
+            title="Зберегти ім’я"
+            onPress={form.save}
+            busy={form.busy === "save"}
+            disabled={!!form.busy}
+          />
+        </View>
+      </View>
       <Button
         testID="sign-in.sign-out"
         title="Вийти"
@@ -93,12 +91,14 @@ function WaitingForSession({ method }: { method: "email" | Provider }) {
 }
 
 function CustomerSignIn() {
-  const codeInput = useRef<TextInput>(null);
-  const form = useSignInForm(codeInput);
+  const t = useTheme();
+  const form = useSignInForm();
   const providers = useSignInProviders();
   const { state } = form;
   useAnnounce(
-    state.step === "email" || state.step === "code" ? state.error : undefined,
+    state.step === "code" && state.busy === "verify"
+      ? "Перевіряємо код…"
+      : undefined,
   );
 
   function startSocial(provider: Provider) {
@@ -113,7 +113,7 @@ function CustomerSignIn() {
       return (
         <HiddenEmailConfirmation
           busy={state.busy === true}
-          error={state.error}
+          error={form.formError}
           confirm={form.confirmHiddenEmail}
           useEmail={form.changeEmail}
         />
@@ -146,36 +146,31 @@ function CustomerSignIn() {
             <AnnouncedText text="Входимо через Google…" />
           )}
           {(providers?.apple || providers?.google) && <Muted>або</Muted>}
-          <TextField
-            testID="sign-in.email"
-            accessibilityLabel="Email"
-            accessibilityState={{
-              disabled: busy,
-              busy,
-            }}
-            style={{ minHeight: 44 }}
-            placeholder="Email"
-            autoCapitalize="none"
-            autoComplete="email"
-            autoCorrect={false}
-            keyboardType="email-address"
-            maxLength={EMAIL_MAX_LENGTH}
-            value={form.email}
-            onChangeText={form.setEmail}
-            editable={!busy}
-            returnKeyType="go"
-            onSubmitEditing={form.send}
-          />
-          <Button
-            testID="sign-in.submit"
-            title="Продовжити з email"
-            onPress={form.send}
-            busy={state.busy === "send"}
-            disabled={busy}
-          />
-          {state.error && (
-            <ErrorText testID="sign-in.error">{state.error}</ErrorText>
-          )}
+          <View style={{ gap: t.space[6] }}>
+            <TextField
+              testID="sign-in.email"
+              {...form.email}
+              autoCapitalize="none"
+              autoComplete="email"
+              autoCorrect={false}
+              keyboardType="email-address"
+              maxLength={EMAIL_MAX_LENGTH}
+              returnKeyType="go"
+              submitBehavior="submit"
+              onSubmitEditing={form.send}
+              busy={busy}
+            />
+            <View>
+              <FormErrorStrip error={form.formError} testID="sign-in.error" />
+              <Button
+                testID="sign-in.submit"
+                title="Продовжити з email"
+                onPress={form.send}
+                busy={state.busy === "send"}
+                disabled={busy}
+              />
+            </View>
+          </View>
         </Card>
       );
     }
@@ -184,41 +179,38 @@ function CustomerSignIn() {
       return (
         <Card>
           <Heading>Введи код із листа</Heading>
-          <AnnouncedText
-            text={`Надіслали 6 цифр на ${state.email}. Код діє 5 хвилин.`}
-          />
-          <TextField
-            ref={codeInput}
-            testID="sign-in.code"
-            accessibilityLabel="Код із листа, 6 цифр"
-            accessibilityState={{
-              disabled: busy,
-              busy: state.busy === "verify",
-            }}
-            style={{ minHeight: 44 }}
-            placeholder="Код із листа"
-            autoFocus
-            textContentType="oneTimeCode"
-            autoComplete="one-time-code"
-            keyboardType="number-pad"
-            maxLength={6}
-            value={form.code}
-            onChangeText={form.enterCode}
-            editable={!busy}
-          />
-          {state.busy === "verify" && <AnnouncedText text="Перевіряємо код…" />}
-          <Button
-            testID="sign-in.resend"
-            title={
-              form.seconds
-                ? `Надіслати код ще раз (${form.seconds} с)`
-                : "Надіслати код ще раз"
-            }
-            variant="secondary"
-            onPress={form.send}
-            disabled={busy || form.seconds > 0}
-            busy={state.busy === "send"}
-          />
+          <AnnouncedText text={`Надіслали код на ${state.email}.`} />
+          <View style={{ gap: t.space[6] }}>
+            <TextField
+              testID="sign-in.code"
+              {...form.code}
+              hint="6 цифр. Код діє 5 хвилин."
+              busy={busy}
+              busyText={
+                state.busy === "verify" ? "Перевіряємо код…" : undefined
+              }
+              autoFocus
+              textContentType="oneTimeCode"
+              autoComplete="one-time-code"
+              keyboardType="number-pad"
+              maxLength={6}
+            />
+            <View>
+              <FormErrorStrip error={form.formError} testID="sign-in.error" />
+              <Button
+                testID="sign-in.resend"
+                title={
+                  form.seconds
+                    ? `Надіслати код ще раз (${form.seconds} с)`
+                    : "Надіслати код ще раз"
+                }
+                variant="secondary"
+                onPress={form.send}
+                disabled={busy || form.seconds > 0}
+                busy={state.busy === "send"}
+              />
+            </View>
+          </View>
           <Button
             testID="sign-in.change-email"
             title="Змінити email"
@@ -226,9 +218,6 @@ function CustomerSignIn() {
             onPress={form.changeEmail}
             disabled={busy}
           />
-          {state.error && (
-            <ErrorText testID="sign-in.error">{state.error}</ErrorText>
-          )}
         </Card>
       );
     }

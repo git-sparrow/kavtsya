@@ -1,11 +1,19 @@
 import { useState } from "react";
-import { TextInput, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "@/components/button";
-import { StatusStrip } from "@/components/status-strip";
+import { FormErrorStrip } from "@/components/form-error";
+import { TextField } from "@/components/text-field";
+import { connectionDetail } from "@/features/form/form-state";
+import { useForm } from "@/features/form/use-form";
+import {
+  cafeNameError,
+  cafeNameLimit,
+  cafeNameTooLong,
+} from "@/features/form/rules";
 import { Surface } from "@/components/surface";
-import { Muted, SectionLabel, Text } from "@/components/text";
-import { registerCafe } from "@/lib/api";
+import { Muted, Text } from "@/components/text";
+import { registerCafe, InvalidRequestError } from "@/lib/api";
 import { fontFamily, useTheme } from "@/theme";
 
 /**
@@ -26,95 +34,75 @@ export function RegisterCafeForm({
 }) {
   const t = useTheme();
   const [name, setName] = useState("");
-  const [focused, setFocused] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const form = useForm({
+    values: { name },
+    labels: { name: "Назва кав'ярні" },
+    rules: { name: cafeNameError },
+  });
   const [busy, setBusy] = useState(false);
-
-  async function submit() {
-    setError(null);
-    setBusy(true);
-    try {
-      await registerCafe(name.trim());
-      await onRegistered();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Не вдалося зареєструвати");
-    } finally {
-      setBusy(false);
-    }
+  function submit() {
+    if (busy) return;
+    return form.submit(async () => {
+      setBusy(true);
+      try {
+        await registerCafe(name.trim());
+        await onRegistered();
+        return { ok: true };
+      } catch (error) {
+        if (error instanceof InvalidRequestError)
+          return { field: "name", error: cafeNameTooLong };
+        return {
+          form: {
+            title: "Не вдалося зареєструвати кав'ярню",
+            detail: connectionDetail,
+          },
+        };
+      } finally {
+        setBusy(false);
+      }
+    });
   }
-
   return (
     <View style={{ flex: 1, alignSelf: "stretch", gap: t.space[4] }}>
       <Muted style={{ textAlign: "left" }}>
         Зареєструй свою кав&apos;ярню — і зернятка запрацюють за кілька хвилин.
       </Muted>
-
-      {/* One labelled field: the uppercase caption rides inside the box, gold
-          border on focus (5d). */}
-      <View
-        style={{
-          borderWidth: 1.5,
-          borderColor: focused ? t.c.primary : t.c.border,
-          borderRadius: t.radius.md,
-          backgroundColor: t.c.surface,
-          paddingHorizontal: t.space[4],
-          paddingVertical: t.space[3],
-          gap: t.space[1],
-        }}
-      >
-        <SectionLabel>Назва кав&apos;ярні</SectionLabel>
-        <TextInput
+      <View style={{ gap: t.space[6] }}>
+        <TextField
           testID="register-cafe.name"
-          accessibilityLabel="Назва кав'ярні"
-          placeholder="Напр.: Кав'ярня «Демо»"
-          placeholderTextColor={t.c["text-muted"]}
-          value={name}
-          onChangeText={setName}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          style={{
-            fontSize: t.font.size.xl,
-            fontFamily: fontFamily.body.semibold,
-            color: t.c.foreground,
-            padding: 0,
-          }}
+          {...form.field("name", setName)}
+          hint={`Як на вивісці, до ${cafeNameLimit} символів`}
+          maxLength={cafeNameLimit}
+          busy={busy}
+          returnKeyType="done"
+        />
+        <Surface emphasis="promise">
+          <Text
+            style={{
+              fontSize: t.font.size.base,
+              lineHeight: t.font.size.base * t.font.lineHeight.snug,
+              fontFamily: fontFamily.body.regular,
+              color: t.c.foreground,
+            }}
+          >
+            Після реєстрації з&apos;явиться{" "}
+            <Text style={{ fontFamily: fontFamily.body.bold }}>
+              Режим Кавовара
+            </Text>
+            : програма зернят, постер для каси, ростер бариста.
+          </Text>
+        </Surface>
+      </View>
+      <View style={{ flex: 1 }} />
+      <View>
+        <FormErrorStrip testID="register-cafe.error" error={form.formError} />
+        <Button
+          title="Зареєструвати кав'ярню"
+          testID="register-cafe.submit"
+          onPress={submit}
+          busy={busy}
         />
       </View>
-
-      {/* What registering unlocks. */}
-      <Surface emphasis="promise">
-        <Text
-          style={{
-            fontSize: t.font.size.base,
-            lineHeight: t.font.size.base * t.font.lineHeight.snug,
-            fontFamily: fontFamily.body.regular,
-            color: t.c.foreground,
-          }}
-        >
-          Після реєстрації з&apos;явиться{" "}
-          <Text style={{ fontFamily: fontFamily.body.bold }}>
-            Режим Кавовара
-          </Text>
-          : програма зернят, постер для каси, ростер бариста.
-        </Text>
-      </Surface>
-
-      {error && (
-        <StatusStrip
-          testID="register-cafe.error"
-          intent="danger"
-          title={error}
-        />
-      )}
-
-      <View style={{ flex: 1 }} />
-      <Button
-        title="Зареєструвати кав'ярню"
-        testID="register-cafe.submit"
-        onPress={submit}
-        disabled={!name.trim()}
-        busy={busy}
-      />
       <Muted>Безкоштовно. Pro-функції — окремо, коли захочеш</Muted>
     </View>
   );

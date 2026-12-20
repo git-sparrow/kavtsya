@@ -51,7 +51,9 @@ export function RenderErrorFallback({
         }`}
         testID="render-error"
       />
-      <View style={{ alignSelf: "stretch", gap: t.space[1] }}>
+      <View
+        style={{ alignSelf: "stretch", gap: t.space[1], marginTop: t.space[2] }}
+      >
         <Button
           title="Спробувати знову"
           variant="secondary"

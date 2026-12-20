@@ -1,6 +1,8 @@
 import { useEffect } from "react";
-import { AccessibilityInfo, Platform, View } from "react-native";
+import { useWindowDimensions, Platform, View } from "react-native";
 
+import { announce } from "@/lib/announce";
+import { ACCESSIBILITY_FONT_SCALE } from "./screen-context";
 import { Icon, type IconName } from "@/components/icon";
 import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
@@ -75,35 +77,41 @@ export function StatusStrip({
   title,
   detail,
   solid = false,
+  silent = false,
   testID,
 }: {
   intent: StatusIntent;
   title: string;
   detail?: string;
   solid?: boolean;
+  silent?: boolean;
   testID?: string;
 }) {
   const t = useTheme();
 
+  const { fontScale } = useWindowDimensions();
+  const stacked = fontScale >= ACCESSIBILITY_FONT_SCALE;
   const { bg, icon, accent, onAccent } = intentSpec(t)[intent];
 
   const announcement = detail ? `${title} ${detail}` : title;
   useEffect(() => {
-    if (intent === "danger" && Platform.OS === "ios") {
-      AccessibilityInfo.announceForAccessibility(announcement);
+    if (!silent && intent === "danger" && Platform.OS === "ios") {
+      announce(announcement);
     }
-  }, [intent, announcement]);
+  }, [intent, announcement, silent]);
 
   return (
     <View
       testID={testID}
       accessible
-      accessibilityLiveRegion={intent === "danger" ? "assertive" : "polite"}
+      accessibilityLiveRegion={
+        silent ? undefined : intent === "danger" ? "assertive" : "polite"
+      }
       style={{
         alignSelf: "stretch",
-        flexDirection: "row",
+        flexDirection: stacked ? "column" : "row",
         alignItems: solid ? "center" : "flex-start",
-        gap: t.space[3],
+        gap: stacked ? t.space[2] : t.space[3],
         backgroundColor: bg,
         borderRadius: t.radius.md,
         borderWidth: solid ? 1 : 0,
@@ -115,28 +123,44 @@ export function StatusStrip({
       {solid ? (
         <View
           style={{
-            width: 34,
-            height: 34,
+            width: 34 * fontScale,
+            height: 34 * fontScale,
             borderRadius: t.radius.full,
             backgroundColor: accent,
             alignItems: "center",
             justifyContent: "center",
           }}
         >
-          <Icon name={icon} size={20} color={onAccent} strokeWidth={2.6} />
+          <Icon
+            name={icon}
+            size={20 * fontScale}
+            color={onAccent}
+            strokeWidth={2.6}
+          />
         </View>
       ) : (
-        <Icon
-          name={icon}
-          size={22}
-          color={accent}
-          strokeWidth={intent === "success" ? 2.4 : 1.8}
-        />
+        <View
+          style={{
+            marginTop: stacked
+              ? 0
+              : ((t.font.size.base * t.font.lineHeight.normal - 22) *
+                  fontScale) /
+                2,
+          }}
+        >
+          <Icon
+            name={icon}
+            size={22 * fontScale}
+            color={accent}
+            strokeWidth={intent === "success" ? 2.4 : 1.8}
+          />
+        </View>
       )}
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: stacked ? undefined : 1, gap: 2 }}>
         <Text
           style={{
             fontSize: t.font.size.base,
+            lineHeight: t.font.size.base * t.font.lineHeight.normal,
             fontFamily: fontFamily.body.semibold,
             color: solid || intent === "info" ? t.c.foreground : accent,
           }}
@@ -146,7 +170,7 @@ export function StatusStrip({
         {detail ? (
           <Text
             style={{
-              fontSize: 13.5,
+              fontSize: t.font.size.sm,
               fontFamily: fontFamily.body.regular,
               color: t.c["text-secondary"],
             }}

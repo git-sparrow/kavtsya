@@ -98,7 +98,7 @@ test("flipping the flag unlocks sending — an empty audience is a recorded zero
   const res = await sendCampaign(
     app,
     cafeId,
-    { message: "Новий сезонний напій!" },
+    { message: "А".repeat(200) },
     owner,
   );
 
@@ -119,15 +119,20 @@ test("a Pro owner cannot send for a café they don't own", async () => {
   expect(await res.json()).toEqual({ error: "not_found" });
 });
 
-test("an empty message never leaves the validator", async () => {
+test.each([
+  ["empty", ""],
+  ["whitespace-only", "   "],
+  ["201-character", "А".repeat(201)],
+])("a %s campaign message is rejected", async (_case, message) => {
   const app = makeApp({ db, auth });
   const owner = await signUp(app, "owner@example.com");
   const cafeId = await registerCafe(app, "Кавця", owner);
   await makePro(cafeId);
 
-  const res = await sendCampaign(app, cafeId, { message: "   " }, owner);
+  const res = await sendCampaign(app, cafeId, { message }, owner);
 
   expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ error: "invalid_campaign" });
 });
 
 // --- the fan-out: who a campaign actually reaches -----------------------------------

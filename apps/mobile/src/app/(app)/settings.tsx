@@ -1,3 +1,5 @@
+import { StatusStrip } from "@/components/status-strip";
+import { formMessage } from "@/features/form/form-state";
 import { router } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, Linking, View } from "react-native";
@@ -14,7 +16,7 @@ import {
 } from "@/components/list-row";
 import { Screen } from "@/components/screen";
 import { Surface } from "@/components/surface";
-import { ErrorText, Muted, SectionLabel, Text } from "@/components/text";
+import { Muted, SectionLabel, Text } from "@/components/text";
 import {
   DeleteAccountDialog,
   useDeleteAccount,
@@ -215,9 +217,7 @@ export default function Settings() {
           onValueChange={(next) => void toggle(next)}
         />
       </ListGroup>
-      {error ? (
-        <ErrorText style={{ textAlign: "left" }}>{error}</ErrorText>
-      ) : null}
+      {error ? <StatusStrip intent="danger" {...formMessage(error)} /> : null}
     </Section>
   );
 
@@ -264,7 +264,7 @@ export default function Settings() {
         />
       </ListGroup>
       {deletion.error ? (
-        <ErrorText style={{ textAlign: "left" }}>{deletion.error}</ErrorText>
+        <StatusStrip intent="danger" {...formMessage(deletion.error)} />
       ) : null}
     </Section>
   );
