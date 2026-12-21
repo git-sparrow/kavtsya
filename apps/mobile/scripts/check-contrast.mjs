@@ -126,6 +126,13 @@ export const PAIRS = [
     where: "button.tsx primary",
   },
   {
+    role: "primary button edge on screen",
+    fg: "primary-border",
+    bg: "background",
+    kind: "non-text",
+    where: "button.tsx primary",
+  },
+  {
     role: "danger button label",
     fg: "danger-foreground",
     bg: "danger",

@@ -6,12 +6,12 @@ import { Keyboard, View } from "react-native";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { Screen } from "@/components/screen";
-import { Body, Heading, Muted } from "@/components/text";
+import { Body, Heading } from "@/components/text";
 import { TextField } from "@/components/text-field";
-import { AppleButton } from "@/features/account/apple-button";
 import { HiddenEmailConfirmation } from "@/features/account/hidden-email-confirmation";
 import { useSignedInAccountId } from "@/features/account/signed-in-account";
-import { appleSignInProgress } from "@/features/account/social-sign-in";
+import { signInProgress } from "@/features/account/social-sign-in";
+import { SocialSignInGroup } from "@/features/account/social-sign-in-buttons";
 import {
   type Provider,
   useSignInProviders,
@@ -98,11 +98,15 @@ function CustomerSignIn() {
   useAnnounce(
     state.step === "code" && state.busy === "verify"
       ? "Перевіряємо код…"
-      : undefined,
+      : state.step === "email" &&
+          (state.busy === "apple" || state.busy === "google")
+        ? signInProgress[state.busy]
+        : undefined,
   );
 
   function startSocial(provider: Provider) {
-    Keyboard.dismiss();
+    // An inert press starts nothing, the keyboard included (spec §4).
+    if (!("busy" in state && state.busy)) Keyboard.dismiss();
     return form.startSocial(provider);
   }
 
@@ -120,32 +124,17 @@ function CustomerSignIn() {
       );
     case "email": {
       const busy = !!state.busy;
+      const failedSocial =
+        form.failedAction === "apple" || form.failedAction === "google";
+      // The form sets the spec §6 gaps itself, not the Card's.
       return (
-        <Card>
-          {providers?.apple && (
-            <AppleButton
-              busy={state.busy === "apple"}
-              disabled={busy}
-              onPress={() => startSocial("apple")}
-            />
-          )}
-          {providers?.google && (
-            <Button
-              testID="sign-in.google"
-              title="Продовжити з Google"
-              variant="secondary"
-              onPress={() => startSocial("google")}
-              busy={state.busy === "google"}
-              disabled={busy}
-            />
-          )}
-          {state.busy === "apple" && (
-            <AnnouncedText text={appleSignInProgress} />
-          )}
-          {state.busy === "google" && (
-            <AnnouncedText text="Входимо через Google…" />
-          )}
-          {(providers?.apple || providers?.google) && <Muted>або</Muted>}
+        <View style={{ alignSelf: "stretch" }}>
+          <SocialSignInGroup
+            providers={providers}
+            busy={state.busy}
+            error={failedSocial ? form.formError : undefined}
+            onStart={startSocial}
+          />
           <View style={{ gap: t.space[6] }}>
             <TextField
               testID="sign-in.email"
@@ -161,17 +150,19 @@ function CustomerSignIn() {
               busy={busy}
             />
             <View>
-              <FormErrorStrip error={form.formError} testID="sign-in.error" />
+              <FormErrorStrip
+                error={failedSocial ? undefined : form.formError}
+                testID="sign-in.error"
+              />
               <Button
                 testID="sign-in.submit"
-                title="Продовжити з email"
+                title={"Продовжити з\u00A0email"}
                 onPress={form.send}
                 busy={state.busy === "send"}
-                disabled={busy}
               />
             </View>
           </View>
-        </Card>
+        </View>
       );
     }
     case "code": {

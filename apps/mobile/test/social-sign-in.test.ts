@@ -148,7 +148,7 @@ describe("social sign-in", () => {
 
     await expect(submitSocialSignIn("apple", state)).resolves.toMatchObject({
       ...state,
-      error: expect.stringContaining("Apple Account змінився"),
+      error: { title: expect.stringContaining("Apple Account змінився") },
     });
     expect(signIn).toHaveBeenCalledTimes(1);
   });
@@ -161,28 +161,54 @@ describe("social sign-in", () => {
 
     await expect(submitSocialSignIn("apple", state)).resolves.toMatchObject({
       ...state,
-      error: "Цей email уже має акаунт Кавці. Увійди кодом із листа.",
+      error: {
+        title: "Цей email уже має акаунт Кавці",
+        detail: "Увійди кодом із листа.",
+      },
     });
   });
 
-  it("offers Apple Account settings when the native request fails with ERR_REQUEST_UNKNOWN", async () => {
-    authorizeSocialSignIn.mockRejectedValueOnce(
-      Object.assign(new Error(), { code: "ERR_REQUEST_UNKNOWN" }),
-    );
-    await expect(submitSocialSignIn("apple")).resolves.toEqual({
-      step: "email",
-      error:
-        "Не вдалося увійти через Apple. Перевір, чи ти увійшов в Apple Account у Налаштуваннях, або увійди кодом із листа.",
-    });
-    expect(signIn).not.toHaveBeenCalled();
-  });
+  const connection = "Перевір з’єднання й спробуй ще раз.";
+  const native = "Спробуй пізніше або продовж з email.";
 
-  it("uses the offline message when a social request throws", async () => {
+  // Spec §5: what each failure of the pair says.
+  it.each([
+    [
+      "apple",
+      { code: "ERR_REQUEST_UNKNOWN" },
+      "Увійди в Apple Account у Налаштуваннях або продовж з email.",
+    ],
+    [
+      "google",
+      { code: "PLAY_SERVICES_NOT_AVAILABLE" },
+      "Онови Сервіси Google Play або продовж з email.",
+    ],
+    ["google", { code: "DEVELOPER_ERROR" }, native],
+    ["apple", { code: "ERR_REQUEST_FAILED" }, native],
+    ["google", {}, native],
+  ] as const)(
+    "names the fix when %s's native sign-in fails with %j",
+    async (provider, error, detail) => {
+      authorizeSocialSignIn.mockRejectedValueOnce(
+        Object.assign(new Error(), error),
+      );
+      await expect(submitSocialSignIn(provider)).resolves.toEqual({
+        step: "email",
+        error: {
+          title: `Не вдалося увійти через ${provider === "apple" ? "Apple" : "Google"}`,
+          detail,
+        },
+      });
+      expect(signIn).not.toHaveBeenCalled();
+    },
+  );
+
+  it("blames the connection when the sign-in request throws", async () => {
     authorizeSocialSignIn.mockResolvedValueOnce(google);
     signIn.mockRejectedValueOnce(new Error());
     await expect(submitSocialSignIn("google")).resolves.toEqual({
       step: "email",
-      error: "Перевір з’єднання з інтернетом і спробуй ще раз.",
+      error: { title: "Не вдалося увійти через Google", detail: connection },
     });
   });
 
@@ -201,24 +227,15 @@ describe("social sign-in", () => {
       { status: 401, code: "OAUTH_LINK_ERROR" },
       "Цей email уже має акаунт Кавці. Увійди кодом із листа нижче.",
     ],
-    [
-      { status: 429 },
-      "Забагато спроб. Зачекай хвилину й надішли запит на новий код.",
-    ],
-    [
-      { status: 401, code: "INVALID_TOKEN" },
-      "Не вдалося виконати запит. Перевір з’єднання й спробуй ще раз.",
-    ],
-    [
-      { status: 500, code: "OAUTH_LINK_ERROR" },
-      "Не вдалося виконати запит. Перевір з’єднання й спробуй ще раз.",
-    ],
-  ])("shows the appropriate feedback after %j", async (error, message) => {
-    authorizeSocialSignIn.mockResolvedValueOnce(google);
+    [{ status: 429 }, connection],
+    [{ status: 401, code: "INVALID_TOKEN" }, connection],
+    [{ status: 500, code: "OAUTH_LINK_ERROR" }, connection],
+  ])("shows the §5 copy after the server answers %j", async (error, detail) => {
+    authorizeSocialSignIn.mockResolvedValueOnce(apple);
     signIn.mockResolvedValueOnce({ error });
-    await expect(submitSocialSignIn("google")).resolves.toEqual({
+    await expect(submitSocialSignIn("apple")).resolves.toEqual({
       step: "email",
-      error: message,
+      error: { title: "Не вдалося увійти через Apple", detail },
     });
   });
 });

@@ -61,10 +61,10 @@ Radius 14, a 1 pt bezel inside the edge, and a logo slot as tall as the title's 
 | Google fill | Provider colour: Google's light or dark theme [G-BRAND] | As Apple | As Apple | As Apple | `#FFFFFF` | `#131314` |
 | Bezel | 1 pt stroke inside the edge, on both buttons. It draws the button's edge (§8). | 1 | — | — | `#747775` | `#8E918F` |
 | Shape | `t.radius.md` | 14 | — | — | — | — |
-| Logo slot | Google: the standard G, unmodified. Apple: Apple's left-aligned logo file. | `⌈24 × fontScale⌉` square, 24 at default. Apple's file is as tall as the one-line button (48), as [HIG-SIWA] asks, and its glyph sits in the slot. | `t.space[3]` (12) to the title | Leading edge, centred on the first line | Apple logo `#000000`; G standard | Apple logo `#FFFFFF`; G standard |
-| Title | `fontFamily.body.medium` | `max(0.43 × 48, t.font.size.base × fontScale)`, so 20.6 at default. Line box `⌈24 × fontScale⌉`. Wraps; never truncated. | — | Centred on the button's axis. Left-aligned when stacked. | Apple `#000000`, Google `#1F1F1F` | Apple `#FFFFFF`, Google `#E3E3E3` |
+| Logo slot | Google: the standard G, unmodified. Apple: Apple's left-aligned logo file. | `⌈24 × fontScale⌉` square, 24 at default. Apple's Large left-aligned file (39 × 44) is drawn at twice the slot, so it is as tall as the one-line button (48), as [HIG-SIWA] asks. Its glyph, about 21 × 26, is centred in the slot like the G, and the button clips the file's opaque background at its rounded edge. Both glyphs stay about the same size at every text size (maintainer, 2026-12-21). | `t.space[3]` (12) to the title | Leading edge, centred on the first line | Apple logo `#000000`; G standard | Apple logo `#FFFFFF`; G standard |
+| Title | `fontFamily.body.medium` | `max(0.43 × 48, t.font.size.base × fontScale)`, so 20.6 at default. Line box `⌈24 × fontScale⌉`; on Android `⌈28 × fontScale⌉` with padding 10 top and bottom, so the button stays 48 (§13). Wraps; never truncated. | — | Centred on the button's axis. Left-aligned when stacked. | Apple `#000000`, Google `#1F1F1F` | Apple `#FFFFFF`, Google `#E3E3E3` |
 | Mirror slot | Empty, as wide as the logo slot | Logo slot width | `t.space[3]` from the title | Trailing edge | — | — |
-| Pressed layer | A state layer over the fill | Whole button, 12 % opacity | — | — | `#303030` 12 % | white 12 % |
+| Pressed layer | A state layer over the fill. Google's sits under the G and title. Apple's covers the whole button, because Apple's logo file has an opaque background that would show as a box on a pressed fill (maintainer, 2026-12-21). | Whole button, 12 % opacity | — | — | `#303030` 12 % | white 12 % |
 | Spinner | `ActivityIndicator` in the title's colour | `small`; `large` from `fontScale` 1.786 | — | Centred. The logo and title stay laid out but invisible, so the size holds. | `#000000` / `#1F1F1F` | `#FFFFFF` / `#E3E3E3` |
 | Focus ring | `c.focus`, as in 576 §1.4 | 2 pt stroke with a 2 pt gap, radius `t.radius.lg` (18) | Margin `−t.space[1]`; takes no layout space | Outside the edge | `color.secondary.800` | `color.primary.400` |
 | Stacked layout | From `fontScale` 1.786 (576 §1.7) | The logo slot gets its own row, and the title gets the full inner width (322 at 354). | `t.space[2]` (8) from logo to title | Leading edge, left-aligned | — | — |
@@ -224,7 +224,7 @@ Each ratio comes from `contrastRatio` in `apps/mobile/scripts/check-contrast.mjs
 | --- | --- | --- |
 | Apple title and logo on the Apple fill | 21.00 | 21.00 |
 | Google title on the Google fill | 16.48 | 14.47 |
-| Apple title, pressed | 16.83 | 16.48 |
+| Apple title, pressed (the layer tints the title too, §2.2) | 16.23 | 16.48 |
 | Google title, pressed | 13.21 | 10.42 |
 | «або», `c["text-secondary"]` on `c.background` | 7.77 | 6.52 |
 | Today's «або», `c["text-muted"]`, for comparison | 5.68 | 4.91 |
@@ -279,7 +279,7 @@ Each ratio comes from `contrastRatio` in `apps/mobile/scripts/check-contrast.mjs
 | A custom button may change its font, bezel and background appearance, for example to align logos | Relies | This makes one verb possible. App Review evaluates every custom button. |
 | The title is Sign in, Sign up or Continue with Apple | Relies | «Продовжити з Apple» is Continue with Apple. Whether review accepts it is unverified (§13). |
 | Logo and title are both black or both white; the fill stays black or white overall | Relies | Black on white in light, white on black in dark. The bezel and the pressed layer keep the overall colour. |
-| Use only Apple's logo files, as tall as the button | Relies, then Departs | Met on one line. From 1.786 the logo stacks at the first line's height, or the verb breaks mid-word. |
+| Use only Apple's logo files, as tall as the button | Relies, then Departs | Met on one line. At larger sizes the file is twice the G's slot, so the two glyphs match, and the button clips its background. |
 | The title's font size is 43 % of the button's height | Relies | 20.6 of 48 at the default size. Larger sizes follow the text scale. |
 | At least 8 % of the width between the title and the trailing edge | Departs when stacked | Met beside the logo (52 ≥ 28). Stacked, it is 16, so the pair breaks at the same letter as «Продовжити з email». |
 | A margin of at least 1/10 of the button's height around it | Departs at large sizes | Met below 1.786: the tallest one-line button is 57, and 8 ≥ 5.7. Stacked buttons reach 290 pt, and gaps don't scale (576 §1.7). |
@@ -340,7 +340,7 @@ The canvas renders with the app's fonts, and its line breaks come from Manrope's
 
 ## 13. Unverified
 
-Each item needs a device run or a review result.
+Each item needs a device run or a review result. Device results from the build (2026-12-21, iPhone 17 Pro simulator on iOS 26.5, Pixel 9 emulator on API 35) follow the list.
 
 - Whether App Review accepts the title «Продовжити з Apple». Apple's own Ukrainian title for this button type is «Використати Apple», as the native button shows on a Ukrainian device.
 - Whether App Review accepts a black Apple button on the dark screen (§2.3).
@@ -350,3 +350,12 @@ Each item needs a device run or a review result.
 - Whether a 1 pt border keeps the primary button at `useButtonMinHeight` on Android, where font padding can make the label's line box taller (§7).
 - The line breaks at the largest sizes, which come from Manrope's advance widths without kerning. At AX4 (3.143), «Продовжити» is 304.5 pt: it fits the social title's 322 pt row, but the Email button's 306 pt row by only 1.5 pt.
 - The Android insets on the canvas, which are illustrative.
+
+**Device results**
+
+- Apple's glyph in the Large file at 48 pt measures 20.7 × 25.7, beside the G's 23.7 × 24.0, both centred at x 51.5 (measured from a 3× screenshot). The Small file's glyph was about 16 tall, which looked smaller than the G.
+- Android clipped the descenders of the 20.6 title in a 24 line box. Fixed with a 28 line box and padding 10 on Android (§2.2).
+- The primary button's 1 pt border, drawn as a border, made it 51 dp on Android. Drawn as an overlay it is 49 dp; the extra 1 dp is Android's font padding on the label, as before this change. iOS stays at 48.
+- At 3.571 on iOS, the three buttons break after «Продовжит», and Apple stays above the fold when no strip shows. A failure strip pushes it below the fold.
+- At Android's 2.0, the social title stays on one line: Android 14 and later scale text non-linearly (576 §1.7).
+- Still open: App Review on the title and the dark black button, and Google's verification of Manrope.

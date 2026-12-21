@@ -7,20 +7,23 @@ import { useEffect, useRef, useState } from "react";
 
 import { formMessage } from "@/features/form/form-state";
 import { useForm } from "@/features/form/use-form";
+import { announce } from "@/lib/announce";
 import { authClient } from "@/lib/auth-client";
 
 import { signOut } from "./sign-out";
 import {
   failureMessage,
   submitSocialSignIn,
+  type SignInAction,
   type SignInFailure,
   type SignInState,
+  waitMessage,
 } from "./social-sign-in";
 import { type Provider } from "./social-sign-in-native";
 
 function useSubmission<State>(initial: State) {
   const [state, setState] = useState(initial);
-  const inFlight = useRef(false);
+  const inFlight = useRef<State | null>(null);
 
   async function run(
     pending: State,
@@ -28,7 +31,7 @@ function useSubmission<State>(initial: State) {
     onException?: () => State,
   ) {
     if (inFlight.current) return;
-    inFlight.current = true;
+    inFlight.current = pending;
     setState(pending);
     try {
       setState(await request());
@@ -36,11 +39,18 @@ function useSubmission<State>(initial: State) {
       if (!onException) throw error;
       setState(onException());
     } finally {
-      inFlight.current = false;
+      inFlight.current = null;
     }
   }
 
-  return { state, setState, run, isSubmitting: () => inFlight.current };
+  return {
+    state,
+    setState,
+    run,
+    isSubmitting: () => !!inFlight.current,
+    /** The pending state of the running request, before React renders it. */
+    running: () => inFlight.current,
+  };
 }
 
 function remainingSeconds(resendAt: number) {
@@ -48,11 +58,11 @@ function remainingSeconds(resendAt: number) {
 }
 
 export function useSignInForm() {
-  const { state, setState, run, isSubmitting } = useSubmission<SignInState>({
-    step: "email",
-  });
+  const { state, setState, run, isSubmitting, running } =
+    useSubmission<SignInState>({ step: "email" });
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
+  const [lastAction, setLastAction] = useState<SignInAction>();
   const [, setClock] = useState(0);
   const resendAt = state.step === "code" ? state.resendAt : 0;
   const seconds = remainingSeconds(resendAt);
@@ -72,11 +82,22 @@ export function useSignInForm() {
     return () => clearInterval(timer);
   }, [resendAt]);
 
+  // While one sign-in runs, a press on another says what runs and starts
+  // nothing; a press on the running one does nothing (spec §4).
+  function inert(action: SignInAction) {
+    const pending = running();
+    if (!pending) return false;
+    if (pending.step === "email" && pending.busy && pending.busy !== action)
+      announce(waitMessage(pending.busy));
+    return true;
+  }
+
   function send() {
-    if (isSubmitting() || (state.step !== "email" && state.step !== "code"))
+    if (inert("send") || (state.step !== "email" && state.step !== "code"))
       return;
     if (state.step === "code" && remainingSeconds(state.resendAt) > 0) return;
     const address = state.step === "email" ? email.trim() : state.email;
+    setLastAction("send");
     return form.submit(async () => {
       let refusal: SignInFailure | undefined;
       let sent = false;
@@ -155,11 +176,12 @@ export function useSignInForm() {
 
   function social(provider: Provider) {
     if (
-      isSubmitting() ||
+      inert(provider) ||
       (state.step !== "email" && state.step !== "confirmation")
     )
       return;
     const confirmation = state.step === "confirmation" ? state : undefined;
+    setLastAction(provider);
     form.start();
     return run(
       confirmation
@@ -169,7 +191,7 @@ export function useSignInForm() {
         const next = await submitSocialSignIn(provider, confirmation);
         if (next.step === "email" || next.step === "confirmation") {
           const { error, ...step } = next;
-          if (error) form.apply({ form: formMessage(error) });
+          if (error) form.apply({ form: error });
           else if (next.step !== state.step) form.apply({ ok: true });
           return step;
         }
@@ -184,6 +206,8 @@ export function useSignInForm() {
     email: form.field("email", setEmail),
     code: form.field("code", enterCode),
     formError: form.formError,
+    /** The action whose strip shows, so it sits above that action (spec §5). */
+    failedAction: form.formError ? lastAction : undefined,
     seconds,
     send,
     changeEmail,

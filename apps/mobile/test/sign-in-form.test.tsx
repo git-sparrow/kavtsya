@@ -4,7 +4,8 @@ import { act, cleanup, renderHook } from "./support/render-hook";
 vi.mock("react-native", () => ({
   AccessibilityInfo: { sendAccessibilityEvent: vi.fn() },
 }));
-vi.mock("@/lib/announce", () => ({ announce: vi.fn() }));
+const announce = vi.fn();
+vi.mock("@/lib/announce", () => ({ announce }));
 
 const signOut = vi.fn();
 const refetch = vi.fn();
@@ -117,6 +118,11 @@ it("blocks another sign-in while the social sheet is open, then lets email proce
   expect(result.current.state).toEqual({ step: "email", busy: "apple" });
   expect(authorizeSocialSignIn).toHaveBeenCalledExactlyOnceWith("apple");
   expect(send).not.toHaveBeenCalled();
+  // Pressed before the busy state rendered, each still says what runs.
+  expect(announce.mock.calls).toEqual([
+    ["Зачекай: входимо через Apple…"],
+    ["Зачекай: входимо через Apple…"],
+  ]);
 
   await act(async () => {
     sheet.resolve(null);
@@ -125,6 +131,74 @@ it("blocks another sign-in while the social sheet is open, then lets email proce
   expect(result.current.state).toEqual({ step: "email" });
   await act(() => result.current.send());
   expect(send).toHaveBeenCalledExactlyOnceWith({ email, type: "sign-in" });
+});
+
+it("keeps other sign-ins inert while one runs: a press says what runs and starts nothing", async () => {
+  const { result } = renderHook(useSignInForm);
+  const sheet = Promise.withResolvers<null>();
+  authorizeSocialSignIn.mockReturnValueOnce(sheet.promise);
+  act(() => result.current.email.onChangeText(email));
+  let running: Promise<void> | undefined;
+  act(() => {
+    running = result.current.startSocial("apple");
+  });
+  act(() => void result.current.startSocial("google"));
+  expect(announce).toHaveBeenCalledExactlyOnceWith(
+    "Зачекай: входимо через Apple…",
+  );
+  act(() => void result.current.send());
+  expect(announce).toHaveBeenLastCalledWith("Зачекай: входимо через Apple…");
+  act(() => void result.current.startSocial("apple"));
+  expect(announce).toHaveBeenCalledTimes(2);
+  expect(authorizeSocialSignIn).toHaveBeenCalledExactlyOnceWith("apple");
+  expect(send).not.toHaveBeenCalled();
+  await act(async () => {
+    sheet.resolve(null);
+    await running;
+  });
+});
+
+it("says the code is on its way when a provider is pressed during the send", async () => {
+  const { result } = renderHook(useSignInForm);
+  const sending = Promise.withResolvers<{ error: null }>();
+  send.mockReturnValueOnce(sending.promise);
+  act(() => result.current.email.onChangeText(email));
+  let sent: Promise<void> | undefined;
+  act(() => {
+    sent = result.current.send();
+  });
+  act(() => void result.current.startSocial("google"));
+  expect(announce).toHaveBeenCalledExactlyOnceWith("Зачекай: надсилаємо код…");
+  expect(authorizeSocialSignIn).not.toHaveBeenCalled();
+  await act(async () => {
+    sending.resolve({ error: null });
+    await sent;
+  });
+});
+
+it("shows and says nothing when the provider sheet is cancelled", async () => {
+  const { result } = renderHook(useSignInForm);
+  authorizeSocialSignIn.mockResolvedValueOnce(null);
+  await act(() => result.current.startSocial("google"));
+  expect(result.current.state).toEqual({ step: "email" });
+  expect(result.current.formError).toBeUndefined();
+  expect(result.current.failedAction).toBeUndefined();
+  expect(announce).not.toHaveBeenCalled();
+});
+
+it("records which action failed, so its strip sits above it", async () => {
+  const { result } = renderHook(useSignInForm);
+  authorizeSocialSignIn.mockRejectedValueOnce(new Error());
+  await act(() => result.current.startSocial("google"));
+  expect(result.current.failedAction).toBe("google");
+  expect(result.current.formError).toEqual({
+    title: "Не вдалося увійти через Google",
+    detail: "Спробуй пізніше або продовж з email.",
+  });
+  act(() => result.current.email.onChangeText(email));
+  send.mockResolvedValueOnce({ error: { status: 500 } });
+  await act(() => result.current.send());
+  expect(result.current.failedAction).toBe("send");
 });
 
 it("saves a trimmed, nonempty name", async () => {

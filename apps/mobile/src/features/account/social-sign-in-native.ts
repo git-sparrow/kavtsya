@@ -114,8 +114,12 @@ async function authorizeGoogle(): Promise<SocialCredential | null> {
     googleSignIn = GoogleSignin;
   }
 
+  // Missing or outdated services reject with this code; the boolean form of
+  // the check gets the same code so both read as one failure (spec §5).
   if (Platform.OS === "android" && !(await googleSignIn.hasPlayServices()))
-    throw new Error("Google Play Services unavailable");
+    throw Object.assign(new Error("Google Play Services unavailable"), {
+      code: "PLAY_SERVICES_NOT_AVAILABLE",
+    });
 
   const response = await googleSignIn.signIn();
   if (response.type === "cancelled") return null;

@@ -2,7 +2,7 @@ import type { Ref } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  type View,
+  View,
   useWindowDimensions,
 } from "react-native";
 
@@ -22,7 +22,7 @@ type Variant = "primary" | "secondary" | "quiet" | "danger";
 /**
  * The app's one button. `busy` shows an inline spinner (keeping the title as the
  * accessibility label) and disables the press; `disabled` disables without the
- * spinner. Variants: `primary` (filled CTA), `secondary` (`border-strong`
+ * spinner. Variants: `primary` (filled CTA with a `primary-border` edge), `secondary` (`border-strong`
  * outline — retry/back/fallback), `quiet` (borderless «Пізніше»/«Скасувати»),
  * `danger` (solid `danger` — destructive confirms only, 6b/7d).
  *
@@ -95,6 +95,20 @@ export function Button({
       disabled={isDisabled}
       onPress={onPress}
     >
+      {isPrimary ? (
+        // The edge takes no layout space, so the button keeps its min height
+        // (social-sign-in-spec §7).
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            inset: 0,
+            borderRadius: t.radius.md,
+            borderWidth: 1,
+            borderColor: t.c["primary-border"],
+          }}
+        />
+      ) : null}
       {busy ? (
         <ActivityIndicator color={label} />
       ) : (
