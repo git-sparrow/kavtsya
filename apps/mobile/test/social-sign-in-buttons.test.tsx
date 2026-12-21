@@ -130,7 +130,9 @@ describe("provider colours meet spec §8", () => {
     Math.round(contrastRatio(a, b) * 100) / 100;
 
   it.each([
-    ["apple", "light", 21, 16.83, 4.53, 3.63],
+    // Apple's layer tints its title too: 16.23, not the spec's 16.83 (the
+    // maintainer's choice on 2026-12-21, so Apple's logo file shows no box).
+    ["apple", "light", 21, 16.23, 4.53, 3.63],
     ["apple", "dark", 21, 16.48, 6.6, 5.18],
     ["google", "light", 16.48, 13.21, 4.53, 3.63],
     ["google", "dark", 14.47, 10.42, 5.83, 4.2],
@@ -139,8 +141,12 @@ describe("provider colours meet spec §8", () => {
     (provider, theme, title, titlePressed, bezel, bezelPressed) => {
       const look = providerLook[provider][theme];
       const pressed = composite(look.layer, look.fill);
+      // A layer over the content tints the title too.
+      const pressedTitle = look.layerOverContent
+        ? composite(look.layer, look.title)
+        : look.title;
       expect(ratio(look.title, look.fill)).toBe(title);
-      expect(ratio(look.title, pressed)).toBe(titlePressed);
+      expect(ratio(pressedTitle, pressed)).toBe(titlePressed);
       expect(ratio(look.bezel, look.fill)).toBe(bezel);
       expect(ratio(look.bezel, pressed)).toBe(bezelPressed);
       expect(titlePressed).toBeGreaterThanOrEqual(THRESHOLD.text);

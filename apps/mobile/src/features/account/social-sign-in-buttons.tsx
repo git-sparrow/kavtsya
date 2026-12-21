@@ -21,8 +21,14 @@ type ProviderLook = {
   fill: string;
   bezel: string;
   title: string;
-  /** The pressed state layer, drawn at `PRESSED_OPACITY` over the button. */
+  /** The pressed state layer, drawn at `PRESSED_OPACITY`. */
   layer: string;
+  /**
+   * Under the content keeps the G and title untinted [G-BRAND]. Apple's logo
+   * file carries an opaque background, so its layer goes over everything, or
+   * the file would show as a box on the pressed fill.
+   */
+  layerOverContent: boolean;
   logo?: string;
 };
 
@@ -40,6 +46,7 @@ export const providerLook: Record<Provider, Record<ThemeName, ProviderLook>> = {
       bezel: "#747775",
       title: "#000000",
       layer: "#303030",
+      layerOverContent: true,
       logo: appleLogoBlack,
     },
     dark: {
@@ -47,6 +54,7 @@ export const providerLook: Record<Provider, Record<ThemeName, ProviderLook>> = {
       bezel: "#8E918F",
       title: "#FFFFFF",
       layer: "#FFFFFF",
+      layerOverContent: true,
       logo: appleLogoWhite,
     },
   },
@@ -56,12 +64,14 @@ export const providerLook: Record<Provider, Record<ThemeName, ProviderLook>> = {
       bezel: "#747775",
       title: "#1F1F1F",
       layer: "#303030",
+      layerOverContent: false,
     },
     dark: {
       fill: "#131314",
       bezel: "#8E918F",
       title: "#E3E3E3",
       layer: "#FFFFFF",
+      layerOverContent: false,
     },
   },
 };
@@ -162,64 +172,81 @@ export function SocialSignInButton({
           justifyContent: "center",
         }}
       >
-        {({ pressed }) => (
-          <>
-            <View
-              style={{
-                flexDirection: stacked ? "column" : "row",
-                // The logo sits on the title's first line (spec §2.2).
-                alignItems: "flex-start",
-                gap: stacked ? t.space[2] : t.space[3],
-                opacity: busy ? 0 : 1,
-              }}
-            >
-              {logo}
-              <Text
-                style={{
-                  flex: stacked ? undefined : 1,
-                  color: look.title,
-                  fontFamily: fontFamily.body.medium,
-                  // Text scales both by fontScale itself.
-                  fontSize: Math.max(TITLE_SIZE / fontScale, t.font.size.base),
-                  lineHeight: line / fontScale,
-                  textAlign: stacked ? "left" : "center",
-                }}
-              >
-                {title}
-              </Text>
-              {stacked ? null : <View style={{ width: slotWidth }} />}
-            </View>
-            {busy ? (
-              <View
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
-              >
-                <ActivityIndicator
-                  color={look.title}
-                  size={stacked ? "large" : "small"}
-                />
-              </View>
-            ) : null}
+        {({ pressed }) => {
+          const layer = (
             <View
               pointerEvents="none"
               style={{
                 position: "absolute",
                 inset: 0,
                 borderRadius: t.radius.md,
-                borderWidth: 1,
-                borderColor: look.bezel,
                 backgroundColor:
                   pressed && !busy && !inert
                     ? layerColor(look.layer)
                     : "transparent",
               }}
             />
-          </>
-        )}
+          );
+          return (
+            <>
+              {look.layerOverContent ? null : layer}
+              <View
+                style={{
+                  flexDirection: stacked ? "column" : "row",
+                  // The logo sits on the title's first line (spec §2.2).
+                  alignItems: "flex-start",
+                  gap: stacked ? t.space[2] : t.space[3],
+                  opacity: busy ? 0 : 1,
+                }}
+              >
+                {logo}
+                <Text
+                  style={{
+                    flex: stacked ? undefined : 1,
+                    color: look.title,
+                    fontFamily: fontFamily.body.medium,
+                    // Text scales both by fontScale itself.
+                    fontSize: Math.max(
+                      TITLE_SIZE / fontScale,
+                      t.font.size.base,
+                    ),
+                    lineHeight: line / fontScale,
+                    textAlign: stacked ? "left" : "center",
+                  }}
+                >
+                  {title}
+                </Text>
+                {stacked ? null : <View style={{ width: slotWidth }} />}
+              </View>
+              {busy ? (
+                <View
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <ActivityIndicator
+                    color={look.title}
+                    size={stacked ? "large" : "small"}
+                  />
+                </View>
+              ) : null}
+              <View
+                pointerEvents="none"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  borderRadius: t.radius.md,
+                  borderWidth: 1,
+                  borderColor: look.bezel,
+                }}
+              />
+              {look.layerOverContent ? layer : null}
+            </>
+          );
+        }}
       </Pressable>
     </View>
   );
