@@ -118,6 +118,11 @@ it("blocks another sign-in while the social sheet is open, then lets email proce
   expect(result.current.state).toEqual({ step: "email", busy: "apple" });
   expect(authorizeSocialSignIn).toHaveBeenCalledExactlyOnceWith("apple");
   expect(send).not.toHaveBeenCalled();
+  // Pressed before the busy state rendered, each still says what runs.
+  expect(announce.mock.calls).toEqual([
+    ["Зачекай: входимо через Apple…"],
+    ["Зачекай: входимо через Apple…"],
+  ]);
 
   await act(async () => {
     sheet.resolve(null);

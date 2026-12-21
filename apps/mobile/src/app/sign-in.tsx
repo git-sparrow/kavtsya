@@ -105,7 +105,8 @@ function CustomerSignIn() {
   );
 
   function startSocial(provider: Provider) {
-    Keyboard.dismiss();
+    // An inert press starts nothing, the keyboard included (spec §4).
+    if (!("busy" in state && state.busy)) Keyboard.dismiss();
     return form.startSocial(provider);
   }
 

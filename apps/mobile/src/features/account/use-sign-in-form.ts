@@ -23,7 +23,7 @@ import { type Provider } from "./social-sign-in-native";
 
 function useSubmission<State>(initial: State) {
   const [state, setState] = useState(initial);
-  const inFlight = useRef(false);
+  const inFlight = useRef<State | null>(null);
 
   async function run(
     pending: State,
@@ -31,7 +31,7 @@ function useSubmission<State>(initial: State) {
     onException?: () => State,
   ) {
     if (inFlight.current) return;
-    inFlight.current = true;
+    inFlight.current = pending;
     setState(pending);
     try {
       setState(await request());
@@ -39,11 +39,18 @@ function useSubmission<State>(initial: State) {
       if (!onException) throw error;
       setState(onException());
     } finally {
-      inFlight.current = false;
+      inFlight.current = null;
     }
   }
 
-  return { state, setState, run, isSubmitting: () => inFlight.current };
+  return {
+    state,
+    setState,
+    run,
+    isSubmitting: () => !!inFlight.current,
+    /** The pending state of the running request, before React renders it. */
+    running: () => inFlight.current,
+  };
 }
 
 function remainingSeconds(resendAt: number) {
@@ -51,9 +58,8 @@ function remainingSeconds(resendAt: number) {
 }
 
 export function useSignInForm() {
-  const { state, setState, run, isSubmitting } = useSubmission<SignInState>({
-    step: "email",
-  });
+  const { state, setState, run, isSubmitting, running } =
+    useSubmission<SignInState>({ step: "email" });
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [lastAction, setLastAction] = useState<SignInAction>();
@@ -79,9 +85,10 @@ export function useSignInForm() {
   // While one sign-in runs, a press on another says what runs and starts
   // nothing; a press on the running one does nothing (spec §4).
   function inert(action: SignInAction) {
-    if (!isSubmitting()) return false;
-    if (state.step === "email" && state.busy && state.busy !== action)
-      announce(waitMessage(state.busy));
+    const pending = running();
+    if (!pending) return false;
+    if (pending.step === "email" && pending.busy && pending.busy !== action)
+      announce(waitMessage(pending.busy));
     return true;
   }
 

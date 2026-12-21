@@ -167,7 +167,8 @@ export function SocialSignInButton({
             <View
               style={{
                 flexDirection: stacked ? "column" : "row",
-                alignItems: stacked ? "flex-start" : "center",
+                // The logo sits on the title's first line (spec §2.2).
+                alignItems: "flex-start",
                 gap: stacked ? t.space[2] : t.space[3],
                 opacity: busy ? 0 : 1,
               }}
