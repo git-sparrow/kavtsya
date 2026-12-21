@@ -15,7 +15,11 @@ import { Text } from "@/components/text";
 import type { FormError } from "@/features/form/form-state";
 import { fontFamily, type ThemeName, useTheme } from "@/theme";
 
-import { appleLogoBlack, appleLogoWhite } from "./provider-logos.generated";
+import {
+  appleLogoBlack,
+  appleLogoWhite,
+  googleG,
+} from "./provider-logos.generated";
 import type { Provider } from "./social-sign-in-native";
 
 type ProviderLook = {
@@ -30,7 +34,7 @@ type ProviderLook = {
    * the file would show as a box on the pressed fill.
    */
   layerOverContent: boolean;
-  logo?: string;
+  logo: string;
 };
 
 export const PRESSED_OPACITY = 0.12;
@@ -66,6 +70,7 @@ export const providerLook: Record<Provider, Record<ThemeName, ProviderLook>> = {
       title: "#1F1F1F",
       layer: "#303030",
       layerOverContent: false,
+      logo: googleG,
     },
     dark: {
       fill: "#131314",
@@ -73,6 +78,7 @@ export const providerLook: Record<Provider, Record<ThemeName, ProviderLook>> = {
       title: "#E3E3E3",
       layer: "#FFFFFF",
       layerOverContent: false,
+      logo: googleG,
     },
   },
 };
@@ -146,9 +152,7 @@ export function SocialSignInButton({
         justifyContent: "center",
       }}
     >
-      {look.logo ? (
-        <SvgXml xml={look.logo} width={slotWidth} height={logoHeight} />
-      ) : null}
+      <SvgXml xml={look.logo} width={slotWidth} height={logoHeight} />
     </View>
   );
 
