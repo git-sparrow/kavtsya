@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   useWindowDimensions,
   View,
@@ -85,7 +86,12 @@ const providerName: Record<Provider, string> = {
 const APPLE_LOGO_ASPECT = 24 / 44;
 /** [HIG-SIWA]: a custom title is 43 % of the one-line button's 48 pt. */
 const TITLE_SIZE = 0.43 * 48;
-const LINE = 24;
+const LOGO = 24;
+// Android clips text to its line box, and Manrope at 20.6 needs about 28 for
+// its descenders; 4 less padding keeps the button at 48 (maintainer,
+// 2026-12-21). iOS draws past the box, so it keeps the spec's 24.
+const LINE = Platform.OS === "android" ? 28 : 24;
+const PADDING_VERTICAL = Platform.OS === "android" ? 10 : 12;
 
 function layerColor(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -122,14 +128,15 @@ export function SocialSignInButton({
   const look = providerLook[provider][t.themeName];
   const stacked = fontScale >= ACCESSIBILITY_FONT_SCALE;
   const line = Math.ceil(LINE * fontScale);
+  const logoSize = Math.ceil(LOGO * fontScale);
   const title = socialTitle(provider);
 
   // Apple's file is as tall as the one-line button and its glyph sits in the
   // slot; stacked, it is as tall as the first line (spec §2.2, §9).
   const logoHeight =
-    provider === "apple" && !stacked ? line + 2 * t.space[3] : line;
+    provider === "apple" && !stacked ? line + 2 * PADDING_VERTICAL : logoSize;
   const slotWidth =
-    provider === "apple" ? logoHeight * APPLE_LOGO_ASPECT : line;
+    provider === "apple" ? logoHeight * APPLE_LOGO_ASPECT : logoSize;
   const logo: ReactNode = (
     <View
       style={{
@@ -167,7 +174,7 @@ export function SocialSignInButton({
           minHeight,
           borderRadius: t.radius.md,
           backgroundColor: look.fill,
-          paddingVertical: t.space[3],
+          paddingVertical: PADDING_VERTICAL,
           paddingHorizontal: t.space[4],
           justifyContent: "center",
         }}

@@ -7,6 +7,7 @@ import { act } from "./support/render-hook";
 
 vi.mock("react-native", () => ({
   ActivityIndicator: "spinner",
+  Platform: { OS: "ios" },
   Pressable: ({
     children,
     ...props

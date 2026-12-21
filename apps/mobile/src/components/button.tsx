@@ -2,7 +2,7 @@ import type { Ref } from "react";
 import {
   ActivityIndicator,
   Pressable,
-  type View,
+  View,
   useWindowDimensions,
 } from "react-native";
 
@@ -84,11 +84,7 @@ export function Button({
           alignItems: "center",
           justifyContent: "center",
         },
-        isPrimary && {
-          backgroundColor: t.c.primary,
-          borderWidth: 1,
-          borderColor: t.c["primary-border"],
-        },
+        isPrimary && { backgroundColor: t.c.primary },
         isDanger && { backgroundColor: t.c.danger },
         variant === "secondary" && {
           borderWidth: 1,
@@ -99,6 +95,20 @@ export function Button({
       disabled={isDisabled}
       onPress={onPress}
     >
+      {isPrimary ? (
+        // The edge takes no layout space, so the button keeps its min height
+        // (social-sign-in-spec §7).
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            inset: 0,
+            borderRadius: t.radius.md,
+            borderWidth: 1,
+            borderColor: t.c["primary-border"],
+          }}
+        />
+      ) : null}
       {busy ? (
         <ActivityIndicator color={label} />
       ) : (
