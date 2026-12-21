@@ -22,7 +22,7 @@ type Variant = "primary" | "secondary" | "quiet" | "danger";
 /**
  * The app's one button. `busy` shows an inline spinner (keeping the title as the
  * accessibility label) and disables the press; `disabled` disables without the
- * spinner. Variants: `primary` (filled CTA), `secondary` (`border-strong`
+ * spinner. Variants: `primary` (filled CTA with a `primary-border` edge), `secondary` (`border-strong`
  * outline — retry/back/fallback), `quiet` (borderless «Пізніше»/«Скасувати»),
  * `danger` (solid `danger` — destructive confirms only, 6b/7d).
  *
@@ -84,7 +84,11 @@ export function Button({
           alignItems: "center",
           justifyContent: "center",
         },
-        isPrimary && { backgroundColor: t.c.primary },
+        isPrimary && {
+          backgroundColor: t.c.primary,
+          borderWidth: 1,
+          borderColor: t.c["primary-border"],
+        },
         isDanger && { backgroundColor: t.c.danger },
         variant === "secondary" && {
           borderWidth: 1,

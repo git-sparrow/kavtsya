@@ -427,6 +427,10 @@
         "$value": "{color.primary.600}",
         "$type": "color"
       },
+      "primary-border": {
+        "$value": "{color.primary.600}",
+        "$type": "color"
+      },
       "primary-foreground": {
         "$value": "{color.neutral.900}",
         "$type": "color"
@@ -569,6 +573,10 @@
       },
       "primary-active": {
         "$value": "{color.primary.200}",
+        "$type": "color"
+      },
+      "primary-border": {
+        "$value": "{color.primary.400}",
         "$type": "color"
       },
       "primary-foreground": {
