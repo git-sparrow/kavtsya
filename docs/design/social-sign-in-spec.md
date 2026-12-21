@@ -61,7 +61,7 @@ Radius 14, a 1 pt bezel inside the edge, and a logo slot as tall as the title's 
 | Google fill | Provider colour: Google's light or dark theme [G-BRAND] | As Apple | As Apple | As Apple | `#FFFFFF` | `#131314` |
 | Bezel | 1 pt stroke inside the edge, on both buttons. It draws the button's edge (§8). | 1 | — | — | `#747775` | `#8E918F` |
 | Shape | `t.radius.md` | 14 | — | — | — | — |
-| Logo slot | Google: the standard G, unmodified. Apple: Apple's left-aligned logo file. | `⌈24 × fontScale⌉` square, 24 at default. Apple's file is as tall as the one-line button (48), as [HIG-SIWA] asks, and its glyph sits in the slot. The build ships Apple's Small left-aligned file (24 × 44), so Apple's slot and mirror slot are 26.2 wide (maintainer, 2026-12-21). | `t.space[3]` (12) to the title | Leading edge, centred on the first line | Apple logo `#000000`; G standard | Apple logo `#FFFFFF`; G standard |
+| Logo slot | Google: the standard G, unmodified. Apple: Apple's left-aligned logo file. | `⌈24 × fontScale⌉` square, 24 at default. Apple's Large left-aligned file (39 × 44) is drawn at twice the slot, so it is as tall as the one-line button (48), as [HIG-SIWA] asks. Its glyph, about 21 × 26, is centred in the slot like the G, and the button clips the file's opaque background at its rounded edge. Both glyphs stay about the same size at every text size (maintainer, 2026-12-21). | `t.space[3]` (12) to the title | Leading edge, centred on the first line | Apple logo `#000000`; G standard | Apple logo `#FFFFFF`; G standard |
 | Title | `fontFamily.body.medium` | `max(0.43 × 48, t.font.size.base × fontScale)`, so 20.6 at default. Line box `⌈24 × fontScale⌉`; on Android `⌈28 × fontScale⌉` with padding 10 top and bottom, so the button stays 48 (§13). Wraps; never truncated. | — | Centred on the button's axis. Left-aligned when stacked. | Apple `#000000`, Google `#1F1F1F` | Apple `#FFFFFF`, Google `#E3E3E3` |
 | Mirror slot | Empty, as wide as the logo slot | Logo slot width | `t.space[3]` from the title | Trailing edge | — | — |
 | Pressed layer | A state layer over the fill. Google's sits under the G and title. Apple's covers the whole button, because Apple's logo file has an opaque background that would show as a box on a pressed fill (maintainer, 2026-12-21). | Whole button, 12 % opacity | — | — | `#303030` 12 % | white 12 % |
@@ -279,7 +279,7 @@ Each ratio comes from `contrastRatio` in `apps/mobile/scripts/check-contrast.mjs
 | A custom button may change its font, bezel and background appearance, for example to align logos | Relies | This makes one verb possible. App Review evaluates every custom button. |
 | The title is Sign in, Sign up or Continue with Apple | Relies | «Продовжити з Apple» is Continue with Apple. Whether review accepts it is unverified (§13). |
 | Logo and title are both black or both white; the fill stays black or white overall | Relies | Black on white in light, white on black in dark. The bezel and the pressed layer keep the overall colour. |
-| Use only Apple's logo files, as tall as the button | Relies, then Departs | Met on one line. From 1.786 the logo stacks at the first line's height, or the verb breaks mid-word. |
+| Use only Apple's logo files, as tall as the button | Relies, then Departs | Met on one line. At larger sizes the file is twice the G's slot, so the two glyphs match, and the button clips its background. |
 | The title's font size is 43 % of the button's height | Relies | 20.6 of 48 at the default size. Larger sizes follow the text scale. |
 | At least 8 % of the width between the title and the trailing edge | Departs when stacked | Met beside the logo (52 ≥ 28). Stacked, it is 16, so the pair breaks at the same letter as «Продовжити з email». |
 | A margin of at least 1/10 of the button's height around it | Departs at large sizes | Met below 1.786: the tallest one-line button is 57, and 8 ≥ 5.7. Stacked buttons reach 290 pt, and gaps don't scale (576 §1.7). |
@@ -353,7 +353,7 @@ Each item needs a device run or a review result. Device results from the build (
 
 **Device results**
 
-- Apple's glyph in the Small file at 48 pt is about 16 pt tall (measured from a 3× screenshot).
+- Apple's glyph in the Large file at 48 pt measures 20.7 × 25.7, beside the G's 23.7 × 24.0, both centred at x 51.5 (measured from a 3× screenshot). The Small file's glyph was about 16 tall, which looked smaller than the G.
 - Android clipped the descenders of the 20.6 title in a 24 line box. Fixed with a 28 line box and padding 10 on Android (§2.2).
 - The primary button's 1 pt border, drawn as a border, made it 51 dp on Android. Drawn as an overlay it is 49 dp; the extra 1 dp is Android's font padding on the label, as before this change. iOS stays at 48.
 - At 3.571 on iOS, the three buttons break after «Продовжит», and Apple stays above the fold when no strip shows. A failure strip pushes it below the fold.

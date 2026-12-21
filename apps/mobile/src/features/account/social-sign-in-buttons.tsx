@@ -88,8 +88,13 @@ const providerName: Record<Provider, string> = {
   google: "Google",
 };
 
-/** Apple's left-aligned Small logo file is 24 × 44. */
-const APPLE_LOGO_ASPECT = 24 / 44;
+/**
+ * Apple's left-aligned Large logo file: 39 × 44, its glyph 24 tall with its
+ * box centred at (19.53, 19.6). Drawn at twice the G's size, the glyph matches
+ * the G (maintainer, 2026-12-21).
+ */
+const APPLE_FILE = { width: 39, height: 44, glyphX: 19.53, glyphY: 19.6 };
+const APPLE_FILE_PER_LOGO = 2;
 /** [HIG-SIWA]: a custom title is 43 % of the one-line button's 48 pt. */
 const TITLE_SIZE = 0.43 * 48;
 const LOGO = 24;
@@ -137,12 +142,10 @@ export function SocialSignInButton({
   const logoSize = Math.ceil(LOGO * fontScale);
   const title = socialTitle(provider);
 
-  // Apple's file is as tall as the one-line button and its glyph sits in the
-  // slot; stacked, it is as tall as the first line (spec §2.2, §9).
-  const logoHeight =
-    provider === "apple" && !stacked ? line + 2 * PADDING_VERTICAL : logoSize;
-  const slotWidth =
-    provider === "apple" ? logoHeight * APPLE_LOGO_ASPECT : logoSize;
+  // Both glyphs centre in the same slot. Apple's file overflows it; the
+  // button clips the file's opaque background at its rounded edge.
+  const slotWidth = logoSize;
+  const appleScale = (APPLE_FILE_PER_LOGO * logoSize) / APPLE_FILE.height;
   const logo: ReactNode = (
     <View
       style={{
@@ -152,7 +155,20 @@ export function SocialSignInButton({
         justifyContent: "center",
       }}
     >
-      <SvgXml xml={look.logo} width={slotWidth} height={logoHeight} />
+      {provider === "apple" ? (
+        <SvgXml
+          xml={look.logo}
+          width={APPLE_FILE.width * appleScale}
+          height={APPLE_FILE.height * appleScale}
+          style={{
+            position: "absolute",
+            left: slotWidth / 2 - APPLE_FILE.glyphX * appleScale,
+            top: line / 2 - APPLE_FILE.glyphY * appleScale,
+          }}
+        />
+      ) : (
+        <SvgXml xml={look.logo} width={logoSize} height={logoSize} />
+      )}
     </View>
   );
 
@@ -178,6 +194,7 @@ export function SocialSignInButton({
           minHeight,
           borderRadius: t.radius.md,
           backgroundColor: look.fill,
+          overflow: "hidden",
           paddingVertical: PADDING_VERTICAL,
           paddingHorizontal: t.space[4],
           justifyContent: "center",
