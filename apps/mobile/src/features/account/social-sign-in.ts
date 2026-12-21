@@ -4,6 +4,7 @@ import {
   HIDDEN_EMAIL_NEW_ACCOUNT,
 } from "@kavtsya/shared";
 
+import { type FormError, formMessage } from "@/features/form/form-state";
 import { authClient } from "@/lib/auth-client";
 
 import {
@@ -13,18 +14,73 @@ import {
   type SocialCredential,
 } from "./social-sign-in-native";
 
-export const appleSignInProgress = "Входимо через Apple…";
+export type SignInAction = "send" | Provider;
+
+/** What the shared announcer says while each sign-in action runs (spec §2.4). */
+export const signInProgress: Record<SignInAction, string> = {
+  apple: "Входимо через Apple…",
+  google: "Входимо через Google…",
+  send: "Надсилаємо код…",
+};
+
+/** Said when a press lands while another sign-in action runs (spec §4). */
+export function waitMessage(running: SignInAction) {
+  const progress = signInProgress[running];
+  return `Зачекай: ${progress[0].toLowerCase()}${progress.slice(1)}`;
+}
+
+const providerName: Record<Provider, string> = {
+  apple: "Apple",
+  google: "Google",
+};
+
+type SocialFailure =
+  "connection" | "appleAccount" | "playServices" | "native" | "accountExists";
+
+const socialFailureDetail: Record<SocialFailure, string> = {
+  connection: "Перевір з’єднання й спробуй ще раз.",
+  appleAccount: "Увійди в Apple Account у Налаштуваннях або продовж з email.",
+  playServices: "Онови Сервіси Google Play або продовж з email.",
+  native: "Спробуй пізніше або продовж з email.",
+  accountExists: "Цей email уже має акаунт Кавці. Увійди кодом із листа нижче.",
+};
+
+/** The form-level strip for a failed Apple or Google sign-in (spec §5). */
+export function socialFailure(
+  provider: Provider,
+  failure: SocialFailure,
+): FormError {
+  return {
+    title: `Не вдалося увійти через ${providerName[provider]}`,
+    detail: socialFailureDetail[failure],
+  };
+}
+
+function errorCode(error: unknown) {
+  return typeof error === "object" && error !== null && "code" in error
+    ? error.code
+    : undefined;
+}
+
+function nativeFailure(provider: Provider, error: unknown): SocialFailure {
+  const code = errorCode(error);
+  if (provider === "apple" && code === "ERR_REQUEST_UNKNOWN")
+    return "appleAccount";
+  if (provider === "google" && code === "PLAY_SERVICES_NOT_AVAILABLE")
+    return "playServices";
+  return "native";
+}
 
 type AppleConfirmation = {
   step: "confirmation";
   credential: AppleCredential;
   issuedAt: number;
   busy?: true;
-  error?: string;
+  error?: FormError;
 };
 
 export type SignInState =
-  | { step: "email"; busy?: "send" | Provider; error?: string }
+  | { step: "email"; busy?: SignInAction; error?: FormError }
   | {
       step: "code";
       email: string;
@@ -37,8 +93,7 @@ export type SignInState =
 
 export type SignInFailure = { status?: number; code?: string | undefined };
 
-type Action =
-  "send" | "verify" | "save" | "signOut" | Provider | "confirmApple";
+type Action = "send" | "verify" | "save" | "signOut" | "confirmApple";
 
 export function failureMessage(action: Action, error?: SignInFailure) {
   if (!error) return "Перевір з’єднання з інтернетом і спробуй ще раз.";
@@ -54,14 +109,13 @@ export function failureMessage(action: Action, error?: SignInFailure) {
     return "Час дії коду минув. Запроси новий код.";
   if (error.code === "INVALID_OTP")
     return "Код не підходить. Перевір цифри або запроси новий код.";
-  if (error.status === 401 && error.code === "OAUTH_LINK_ERROR")
-    return action === "confirmApple"
-      ? "Цей email уже має акаунт Кавці. Увійди кодом із листа."
-      : "Цей email уже має акаунт Кавці. Увійди кодом із листа нижче.";
   if (
-    (action === "apple" || action === "confirmApple") &&
-    error.code === "ERR_REQUEST_UNKNOWN"
+    action === "confirmApple" &&
+    error.status === 401 &&
+    error.code === "OAUTH_LINK_ERROR"
   )
+    return "Цей email уже має акаунт Кавці. Увійди кодом із листа.";
+  if (action === "confirmApple" && error.code === "ERR_REQUEST_UNKNOWN")
     return "Не вдалося увійти через Apple. Перевір, чи ти увійшов в Apple Account у Налаштуваннях, або увійди кодом із листа.";
   if (action === "send" && error.status === 400) return "Перевір адресу email.";
   return "Не вдалося виконати запит. Перевір з’єднання й спробуй ще раз.";
@@ -78,34 +132,47 @@ export async function submitSocialSignIn(
     confirmation
       ? { ...confirmation, busy: undefined, error: undefined }
       : { step: "email" };
-  const action = confirmation ? "confirmApple" : provider;
   let credential: SocialCredential | undefined = confirmation?.credential;
   let issuedAt = confirmation?.issuedAt ?? 0;
+  // The hidden-email confirmation keeps its own copy; spec §5 covers the pair.
+  const fail = (failure: SocialFailure, error?: SignInFailure) => ({
+    ...previous,
+    error: confirmation
+      ? formMessage(failureMessage("confirmApple", error))
+      : socialFailure(provider, failure),
+  });
 
-  try {
-    if (!credential || Date.now() - issuedAt > APPLE_CONFIRMATION_MAX_AGE_MS) {
-      const fresh = await authorizeSocialSignIn(provider);
-      if (!fresh) return previous;
-      issuedAt = Date.now();
-      credential = fresh;
-
-      if (confirmation && fresh.provider === "apple") {
-        if (fresh.user !== confirmation.credential.user)
-          return {
-            ...previous,
-            error: failureMessage(action, { code: "APPLE_ACCOUNT_CHANGED" }),
-          };
-        const user = confirmation.credential.idToken.user ?? fresh.idToken.user;
-        credential = {
-          ...fresh,
-          idToken: { ...fresh.idToken, ...(user && { user }) },
-        };
-        previous = { step: "confirmation", credential, issuedAt };
-      }
+  if (!credential || Date.now() - issuedAt > APPLE_CONFIRMATION_MAX_AGE_MS) {
+    let fresh: SocialCredential | null;
+    try {
+      fresh = await authorizeSocialSignIn(provider);
+    } catch (error) {
+      const code = errorCode(error);
+      return fail(
+        nativeFailure(provider, error),
+        code === "ERR_REQUEST_UNKNOWN" ? { code } : undefined,
+      );
     }
+    if (!fresh) return previous;
+    issuedAt = Date.now();
+    credential = fresh;
 
+    if (confirmation && fresh.provider === "apple") {
+      if (fresh.user !== confirmation.credential.user)
+        return fail("native", { code: "APPLE_ACCOUNT_CHANGED" });
+      const user = confirmation.credential.idToken.user ?? fresh.idToken.user;
+      credential = {
+        ...fresh,
+        idToken: { ...fresh.idToken, ...(user && { user }) },
+      };
+      previous = { step: "confirmation", credential, issuedAt };
+    }
+  }
+
+  let error: (SignInFailure & { status: number }) | null;
+  try {
     const { idToken } = credential;
-    const { error } =
+    ({ error } =
       credential.provider === "apple"
         ? await authClient.signIn.social(
             { provider, idToken },
@@ -116,27 +183,23 @@ export async function submitSocialSignIn(
               },
             },
           )
-        : await authClient.signIn.social({ provider, idToken });
-
-    if (!error) return { step: "verified", method: provider };
-    if (
-      credential.provider === "apple" &&
-      !confirmation &&
-      error.status === 409 &&
-      error.code === HIDDEN_EMAIL_NEW_ACCOUNT
-    )
-      return { step: "confirmation", credential, issuedAt };
-
-    return { ...previous, error: failureMessage(action, error) };
-  } catch (error) {
-    const nativeError =
-      provider === "apple" &&
-      typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      error.code === "ERR_REQUEST_UNKNOWN"
-        ? { code: error.code }
-        : undefined;
-    return { ...previous, error: failureMessage(action, nativeError) };
+        : await authClient.signIn.social({ provider, idToken }));
+  } catch {
+    return fail("connection");
   }
+
+  if (!error) return { step: "verified", method: provider };
+  if (
+    credential.provider === "apple" &&
+    !confirmation &&
+    error.status === 409 &&
+    error.code === HIDDEN_EMAIL_NEW_ACCOUNT
+  )
+    return { step: "confirmation", credential, issuedAt };
+  return fail(
+    error.status === 401 && error.code === "OAUTH_LINK_ERROR"
+      ? "accountExists"
+      : "connection",
+    error,
+  );
 }

@@ -5,7 +5,7 @@ import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { Body, Heading } from "@/components/text";
 
-import { appleSignInProgress } from "./social-sign-in";
+import { signInProgress } from "./social-sign-in";
 import { useAnnounce } from "@/lib/announce";
 
 export function HiddenEmailConfirmation({
@@ -20,7 +20,7 @@ export function HiddenEmailConfirmation({
   useEmail: () => void;
 }) {
   const heading = "Apple приховав твій email";
-  const progress = busy ? appleSignInProgress : undefined;
+  const progress = busy ? signInProgress.apple : undefined;
   useAnnounce(heading);
   useAnnounce(progress);
 

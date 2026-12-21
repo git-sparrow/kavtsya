@@ -8,11 +8,13 @@ import SvgBase, {
   RadialGradient as RadialGradientBase,
   Rect as RectBase,
   Stop as StopBase,
+  SvgXml as SvgXmlBase,
   type CircleProps,
   type EllipseProps,
   type PathProps,
   type RectProps,
   type SvgProps,
+  type XmlProps,
 } from "react-native-svg";
 
 // react-native-svg declares its exports as classes, which React 19's stricter
@@ -37,3 +39,4 @@ export const LinearGradient = LinearGradientBase as unknown as ComponentType<
 export const Stop = StopBase as unknown as ComponentType<
   Record<string, unknown>
 >;
+export const SvgXml = SvgXmlBase as unknown as ComponentType<XmlProps>;

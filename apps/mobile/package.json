@@ -10,6 +10,7 @@
     "test": "vitest run",
     "theme:build": "node scripts/build-theme.mjs",
     "icons:build": "node scripts/build-icons.mjs",
+    "logos:build": "node scripts/build-provider-logos.mjs",
     "contrast:check": "node scripts/check-contrast.mjs",
     "flows:map": "node scripts/gen-flow-map.mjs",
     "typecheck": "tsc --noEmit"

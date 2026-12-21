@@ -7,7 +7,8 @@ tags:
 ---
 - runFlow: subflows/reset-to-signed-out.yaml
 - takeScreenshot: ${SHOTS}/customer/01-signin
-- assertVisible: "Продовжити з email"
+# A no-break space follows «з» (social-sign-in-spec §2.2).
+- assertVisible: "Продовжити з.email"
 - runFlow:
     file: subflows/sign-in.yaml
     env:
