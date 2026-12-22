@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # Turns one Railway commit status into issue state (#421): one open issue per
-# undeployed service, commented on repeats, closed when a deploy succeeds.
+# failing service, commented on repeats, closed when a deploy succeeds. Railway
+# reports a failed cron run through the same status, with no way to tell it apart.
 # Env: CONTEXT STATE DESCRIPTION SHA MESSAGE TARGET_URL GH_TOKEN; optional REPO, GITHUB_RUN_ID.
 
 case "$CONTEXT" in
@@ -10,7 +11,7 @@ case "$CONTEXT" in
   *) exit 0 ;;
 esac
 
-title="Railway did not deploy: ${CONTEXT#kavtsya - }"
+title="Railway failure: ${CONTEXT#kavtsya - }"
 repo_args=()
 [ -n "${REPO:-}" ] && repo_args=(--repo "$REPO")
 
@@ -33,6 +34,8 @@ case "$STATE" in
       echo
       echo "[Railway deployment]($TARGET_URL)"
       if [[ "${DESCRIPTION:-}" != Skipped* ]]; then
+        echo
+        echo "For a cron service this can also be a failed run of a version that did deploy. Check the time of the failure against its schedule."
         echo
         echo "Railway keeps build logs for only 7 days on the current plan, so read them now."
       fi

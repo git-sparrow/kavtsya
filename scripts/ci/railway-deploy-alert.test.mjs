@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const script = fileURLToPath(
   new URL("railway-deploy-alert.sh", import.meta.url),
 );
-const openIssue = [{ number: 7, title: "Railway did not deploy: api" }];
+const openIssue = [{ number: 7, title: "Railway failure: api" }];
 
 let dir;
 beforeEach(() => {
