@@ -34,9 +34,12 @@ per-machine global installs:
   agent; `init` deletes the copy it shipped.
 - **`.codex/config.toml`** is rewritten by `init` as well: it registers the same MCP server for
   Codex, inlines the rules file into `developer_instructions` (Codex has no always-on rules file),
-  and writes a per-tool `approval_mode = "approve"` allowlist. That allowlist is Codex parity with
-  the `"allow": ["mcp__argent"]` Claude already has in `.claude/settings.json` — not a new
-  posture. `approve` there means *pre-approved*, not *asks for approval*: Codex accepts
+  and writes a per-tool `approval_mode = "approve"` allowlist. That allowlist follows
+  the `"allow": ["mcp__argent"]` Claude already has in `.claude/settings.json`, with three
+  exceptions we set back to `prompt` after `init`: `uninstall-app`, `clear-app-data` and
+  `system-settings`, which also act on a connected personal phone. `pnpm agents:check` fails
+  without them. They cover direct calls only: an e2e step can still run those tools.
+  `approve` there means *pre-approved*, not *asks for approval*: Codex accepts
   `auto | prompt | writes | approve` (read off the parse error from a deliberately bogus value, in
   an isolated `CODEX_HOME`, codex-cli 0.155.1, 2026-09-23), and `AppToolApproval::restrict_to` in
   `codex-rs/config/src/mcp_types.rs` makes `Approve` the identity of the restriction merge — it
