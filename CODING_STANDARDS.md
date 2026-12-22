@@ -27,3 +27,15 @@ A **stated guarantee** is an ADR, doc comment or code comment that promises beha
 - **Fix:** tie the result to the state it started from. Key the component by that state, cancel the work on change or unmount, check `finished` or a token before acting, or record the local change (for example, the dismissed id) so a stale result cannot undo it.
 - **Why:** PRs #279 and #236.
 
+### Attempt limits for typed secrets
+
+- **Look for:** a code, PIN or password a person types without a server-side attempt limit per account or address.
+- **Fix:** enforce the limit in shared storage so it survives restarts and holds across API instances. See `apps/api/src/sign-in-limits.ts` (PostgreSQL-backed reservations checked 2026-12-22).
+- **Why:** the #551 audit.
+
+### Account linking by email
+
+- **Look for:** an identity linked to an existing account by matching email, or a first email verification that leaves unproven identities or sessions active.
+- **Fix:** allow email-based linking only when the provider is authoritative for the address. Otherwise decline the link and ask for an email code. Revoke unproven identities and sessions on first verification. See `mapProfileToUser` in `apps/api/src/auth.ts` and the session recheck in `apps/api/src/social-sign-in.ts` (checked alongside Better Auth 1.7.29's email-code cleanup on 2026-12-22).
+- **Why:** #560.
+
