@@ -258,7 +258,7 @@ Both code fields use one `TextInput` for the whole code, as [MWG sms-otp-form] a
 | --- | --- | --- |
 | Label | «Код із листа» | «Код гостя» |
 | Hint | «8 цифр. Код діє 5 хвилин.» | «Наприклад K7Q4-M2ZX» |
-| Input | `keyboardType="number-pad"`, `textContentType="oneTimeCode"`, `autoComplete="one-time-code"`, `maxLength={6}` | `autoCapitalize="characters"`, `autoCorrect={false}`, `returnKeyType="go"` |
+| Input | `keyboardType="number-pad"`, `textContentType="oneTimeCode"`, `autoComplete="one-time-code"`, `maxLength={8}` | `autoCapitalize="characters"`, `autoCorrect={false}`, `returnKeyType="go"` |
 | Submit | by itself at 8 digits, as today | «Нарахувати за кодом», always shown (§3), or the keyboard's Go key |
 | Server refusal | field error, digits kept and selected (§1.5) | field error, code kept (§2.1) |
 

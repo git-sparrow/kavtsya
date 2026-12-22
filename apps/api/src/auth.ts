@@ -131,7 +131,7 @@ export function createAuth({
           // code and a lost race alike. Only the request that takes a live code
           // out to compare it gets here before its expiry.
           async after({ expiresAt }, ctx) {
-            if (ctx?.path === verify && expiresAt > new Date())
+            if (ctx?.path === verify && expiresAt >= new Date())
               Object.assign(ctx.context, { guessedLiveCode: true });
           },
         },
