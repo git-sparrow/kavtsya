@@ -125,11 +125,16 @@ Prerequisites on the machine: macOS + Xcode (simulators), Node per root `package
 ```sh
 pnpm db:up          # local Postgres
 DEV_SIGN_IN_CODE=123456 pnpm dev:api # API on :3000 (runs migrations first)
-pnpm dev:mobile     # Metro; press i — or: cd apps/mobile && npx expo start --ios
+pnpm dev:mobile     # Metro
 ```
 
-Expo Go is enough for everything we do today (control, screenshots, component tree, React
-profiler). Only **native** profiling needs a dev build.
+For verification, [install and launch the standalone dev build](../.claude/rules/argent.md#own-your-devices-and-metro).
+For quick UI checks on iOS, Expo Go 57 reached Kavtsya's home screen on 2026-12-12
+([PR #552](https://github.com/git-sparrow/kavtsya/pull/552)). Expo Go 56 failed with
+an SDK mismatch ([#221](https://github.com/git-sparrow/kavtsya/issues/221)). Use the
+standalone build for native changes, native profiling and Google sign-in
+(the app checks for `RNGoogleSignin` before showing the option, verified in
+`apps/mobile/src/features/account/social-sign-in-native.ts` on 2026-12-22).
 
 Then just ask Claude — the `argent-*` skills route the rest:
 
@@ -137,7 +142,7 @@ Then just ask Claude — the `argent-*` skills route the rest:
 
 Tips learned wiring this up (2026-07-10):
 
-- **Pre-grant the camera** so the scan screen skips the permission prompt:
+- **Pre-grant the camera in Expo Go** so the scan screen skips the permission prompt:
   `xcrun simctl privacy booted grant camera host.exp.Exponent`
 - Expo Go's first-launch dev-menu sheet covers the app; Claude dismisses it by tapping outside the
   sheet (top of the screen), not "Continue".
@@ -147,7 +152,7 @@ Tips learned wiring this up (2026-07-10):
 - `pnpm dev:api` and `pnpm dev:mobile` stay in the foreground until their server exits: start
   each in its own background command, and stop them with `pnpm dev:stop`. A command chained
   after one runs only once that server stops.
-- Re-open the app deterministically with `open-url` → `exp://<lan-ip>:8081` (Metro prints it).
+- For Expo Go, re-open the app with `open-url` and the `exp://` URL Metro prints.
 - **Demo fixtures**: `pnpm db:seed-demo` (idempotent, additive, local dev DB only) creates/restores
   the defined demo world — run it after any `db:reset`, or before a session to pin the state.
   `pnpm db:seed-demo-fresh` truncates the data tables first (clears accreted junk from past runs).
@@ -161,11 +166,6 @@ Tips learned wiring this up (2026-07-10):
     short of the threshold — a single scan demos earn → redeem → Ворожка.
   - Also seeded: `pro.owner@` (Pro café + analytics history), `barista@` (rostered Barista),
     `new.owner@` / `new.customer@` (empty states) — see `seed-world.ts`.
-- **Recorded flows** (`.argent/flows/`, replay with `e2e-execute`): `customer-qr-screen` and
-  `owner-to-scan-screen` walk from a fresh `open-url` to the respective screen — start every
-  verification/design session by replaying one instead of re-deriving navigation. Prerequisites:
-  stack running (`db:up` + `dev:api` + Metro), demo world seeded, simulator booted, the account
-  named in the flow's `executionPrerequisite` signed in.
 
 ## The Mari design loop / Дизайн-цикл з Марі
 

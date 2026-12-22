@@ -25,7 +25,9 @@ simulators, emulators and Metro it started, and cleans up only those
 (`docs/agents/workflow.md`, "Working concurrently").
 
 - **Simulator.** Create your own, named after your task, and write its UDID in
-  your trail and handoff. Boot, shut down and delete only UDIDs you created;
+  your trail and handoff. Boot it with Argent's `boot-device`, passing the
+  printed UDID (verified in the vendored `argent-ios-simulator-setup` skill on
+  2026-12-22). Boot, shut down and delete only UDIDs you created;
   never `xcrun simctl shutdown all`.
 
   ```sh
@@ -56,8 +58,10 @@ simulators, emulators and Metro it started, and cleans up only those
   that records it: `pnpm dev:mobile --port 8082`. Stop it with `pnpm dev:stop`.
   Do not use Argent's `stop-metro`: it signals whatever listens on the port,
   which can be another agent's Metro.
-- **Point Expo Go at your Metro.** On iOS, use `open-url` with
-  `exp://127.0.0.1:<port>`.
+- **Point Expo Go at your Metro for a quick UI check.** On iOS, use the matching
+  SDK 57 client and `open-url` with `exp://127.0.0.1:<port>`. Use the standalone
+  build below for verification (Expo Go 57 reached the home screen on
+  2026-12-12, [PR #552](https://github.com/git-sparrow/kavtsya/pull/552)).
 - **Build and install on your own Metro port.** Start `pnpm dev:mobile --port 8082`
   from the checkout root first. Use the same port in the build command. Replace
   `YOUR_SIMULATOR_UDID` or `YOUR_AVD_NAME` with your device's value. Expo CLI
