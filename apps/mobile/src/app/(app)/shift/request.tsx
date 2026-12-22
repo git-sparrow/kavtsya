@@ -8,11 +8,17 @@ import {
 import { router } from "expo-router";
 import type { ComponentType } from "react";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { BackHeader } from "@/components/back-header";
 import { Button } from "@/components/button";
 import { Screen } from "@/components/screen";
+import { ACCESSIBILITY_FONT_SCALE } from "@/components/screen-context";
 import { StatusStrip } from "@/components/status-strip";
 import { Surface } from "@/components/surface";
 import { Muted, Text } from "@/components/text";
@@ -103,6 +109,7 @@ function ViewfinderBrackets() {
  */
 export default function ScanPosterScreen() {
   const t = useTheme();
+  const { fontScale } = useWindowDimensions();
   const { reloadShift } = useMode();
   const [permission, requestPermission] = useCameraPermissions();
   const [sending, setSending] = useState<SubmissionSource | null>(null);
@@ -333,6 +340,26 @@ export default function ScanPosterScreen() {
     );
   }
 
+  // Large text would hide the camera, so it moves out from under the caption.
+  const captionBelow = fontScale >= ACCESSIBILITY_FONT_SCALE;
+  const cameraPrompt = permission.granted ? (
+    <Text style={captionStyle(t, !captionBelow)}>
+      Наведи камеру на код постера
+    </Text>
+  ) : (
+    // `primary`, because a `secondary` button's dark label would vanish on the
+    // viewfinder ground.
+    <View style={{ alignSelf: "stretch", gap: t.space[3] }}>
+      <Text style={captionStyle(t, !captionBelow)}>
+        Дозволь доступ до камери, щоб сканувати
+      </Text>
+      <Button
+        title="Дозволити камеру"
+        onPress={() => void requestPermission()}
+      />
+    </View>
+  );
+
   return (
     <Screen
       header={
@@ -371,32 +398,18 @@ export default function ScanPosterScreen() {
                 style={StyleSheet.absoluteFill}
               />
             ) : null}
-            <View
-              style={[
-                styles.viewfinderCaption,
-                { backgroundColor: t.color.secondary[900] },
-              ]}
-            >
-              {permission.granted ? (
-                <Text style={captionStyle(t)}>
-                  Наведи камеру на код постера
-                </Text>
-              ) : (
-                // Permission not granted: a light caption + a gold CTA — a
-                // `secondary` button's dark label would vanish on the dark
-                // viewfinder ground, so this stays a legible `primary`.
-                <View style={{ alignSelf: "stretch", gap: t.space[3] }}>
-                  <Text style={captionStyle(t)}>
-                    Дозволь доступ до камери, щоб сканувати
-                  </Text>
-                  <Button
-                    title="Дозволити камеру"
-                    onPress={() => void requestPermission()}
-                  />
-                </View>
-              )}
-            </View>
+            {captionBelow ? null : (
+              <View
+                style={[
+                  styles.viewfinderCaption,
+                  { backgroundColor: t.color.secondary[900] },
+                ]}
+              >
+                {cameraPrompt}
+              </View>
+            )}
           </View>
+          {captionBelow ? cameraPrompt : null}
         </>
       )}
 
@@ -466,11 +479,11 @@ export default function ScanPosterScreen() {
   );
 }
 
-function captionStyle(t: ReturnType<typeof useTheme>) {
+function captionStyle(t: ReturnType<typeof useTheme>, onCamera: boolean) {
   return {
     fontSize: t.font.size.sm,
     fontFamily: fontFamily.body.semibold,
-    color: t.color.neutral[100],
+    color: onCamera ? t.color.neutral[100] : t.c.foreground,
     textAlign: "center" as const,
   };
 }
@@ -478,17 +491,15 @@ function captionStyle(t: ReturnType<typeof useTheme>) {
 const styles = StyleSheet.create({
   viewfinder: {
     alignSelf: "stretch",
-    height: 300,
+    minHeight: 300,
     borderRadius: 20,
     overflow: "hidden",
     justifyContent: "flex-end",
   },
   viewfinderCaption: {
-    position: "absolute",
     // Clear of the corner brackets, which end 56 in from each edge.
-    left: 60,
-    right: 60,
-    bottom: 24,
+    marginHorizontal: 60,
+    marginVertical: 24,
     alignItems: "center",
     borderRadius: 8,
     padding: 8,
