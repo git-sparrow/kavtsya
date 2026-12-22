@@ -136,8 +136,8 @@ together on Railway’s `api` service. Enable Apple before Google in production.
   `apksigner verify --print-certs --max-sdk-version 36` (plain `verify` fails
   on the post-quantum block). Each key upgrade adds keys, so add an Android
   client per new SHA-1 and keep the old ones. A missing client makes Google
-  sign-in fail on Android with `DEVELOPER_ERROR`. The app shows only a
-  connection error (#567); `adb logcat -d | grep GetTokenResponseHandler`
+  sign-in fail on Android with `DEVELOPER_ERROR`. Sentry then gets an event
+  tagged with the provider and code `10`; `adb logcat -d | grep GetTokenResponseHandler`
   shows Play services' reason. On 2026-12-17 an API 35
   emulator was refused until the previous key had a client (#26). Google asks
   for all three fingerprints
