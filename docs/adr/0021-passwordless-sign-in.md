@@ -24,7 +24,7 @@ sign-in still in flight. Ask before creating a new account with an Apple relay a
 Exchange the native Apple authorization code after sign-in. Encrypt the
 refresh token and revoke it after account deletion commits. Neither flow
 depends on Apple responding successfully. We log failed revocations without
-retrying them. Retry handling is a follow-up issue.
+retrying them: a retry would keep the token after the account is gone (#561).
 
 Configure `APPLE_TEAM_ID`, `APPLE_KEY_ID` and `APPLE_PRIVATE_KEY` together,
 and `GOOGLE_WEB_CLIENT_ID` with `GOOGLE_IOS_CLIENT_ID`. Production requires

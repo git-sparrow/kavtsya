@@ -23,7 +23,8 @@ trackers. The maintainer decides record retention and any proof exceptions.
    confirmation. Track pending cases daily. Escalate any delivery failure,
    doubt about proof or risk of missing the deadline immediately to the
    maintainer. Keep the original deadline and never proceed on silence.
-2. In a private shell in the intended API container, run
+2. Open a private shell in the API container with `railway ssh -s api` (it
+   needs an SSH key registered with Railway) and run
    `node dist/delete-account.mjs`. Enter the original sender's address at
    the prompt. Review the read-only preview. Stop if there is no unique live
    match, the account was created after receipt, or the sender differs from
@@ -56,4 +57,13 @@ after re-registration. No live mail or deployment was involved.
 
 ## Mailbox recovery
 
-Pending [#559](https://github.com/git-sparrow/kavtsya/issues/559).
+Support never moves an account to another address and never signs anyone in
+(maintainer decision, 2026-12-22, #559). Someone who has lost their mailbox can:
+
+- sign in with Apple or Google, if they have used that button with this account;
+- recover the mailbox with its provider, then sign in with a code.
+
+With neither, the account cannot be recovered. Offer a new account. Do not accept
+a name, member code, screenshot or knowledge of a Café as proof, and do not say
+whether an account exists. If a CafeOwner is stuck, tell the maintainer, who may
+revisit this rule.

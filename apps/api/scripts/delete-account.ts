@@ -50,8 +50,8 @@ if (import.meta.main) {
     output: process.stdout,
   });
   try {
-    const email = await input.question("Registered email: ");
     const env = loadEnv();
+    const email = await input.question("Registered email: ");
     const db = createDb(env.DATABASE_URL);
     const pool = new Pool({ connectionString: env.DATABASE_URL });
     try {
@@ -65,7 +65,9 @@ if (import.meta.main) {
     console.error(
       error instanceof OperatorError
         ? error.message
-        : "Outcome unknown. Check the account and case before retrying.",
+        : process.argv.length > 2
+          ? "Outcome unknown. Check the account and case before retrying."
+          : `Preview failed. Nothing was changed. ${error instanceof Error ? error.message : ""}`,
     );
     process.exitCode = 1;
   } finally {
