@@ -84,7 +84,7 @@ DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
 
 Use the same six-digit `DEV_SIGN_IN_CODE` for the local API and capture script.
 The app requests a code and submits it automatically on the sixth digit
-([email-otp requests](../../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000)).
+(for curl, [`pnpm dev:sign-in`](../../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000)).
 Before the first flow, `capture.sh` clears sign-in attempts for
 `@kavtsya.test` addresses in the local database so each capture starts with a
 fresh code budget. Each seeded account used by the capture needs one code per
