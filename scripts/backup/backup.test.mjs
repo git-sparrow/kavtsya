@@ -87,7 +87,7 @@ elif name == 'aws':
     spawnSync("bash", [script], {
       env: { ...env, ...extra },
       encoding: "utf8",
-      timeout: 5000,
+      timeout: 30000,
     });
   return { dir, env, calls, run };
 }

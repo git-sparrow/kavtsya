@@ -78,8 +78,9 @@ liveness + DB reachability check.
 - **pnpm** — `npm i -g pnpm` or `brew install pnpm`
 - **Docker Desktop** — for the local Postgres used by dev and tests
 - For mobile: an iOS Simulator or Android emulator (or a device) and a **standalone dev
-  build** — see the Run section below. Expo Go cannot open this project: it moved to Expo SDK 57,
-  and Expo Go is a client for one SDK major only ([#221](https://github.com/git-sparrow/kavtsya/issues/221)).
+  build** for verification — see the Run section below. Expo Go 57 can open Kavtsya
+  for quick UI checks, as observed on 2026-12-12 in [PR #552](https://github.com/git-sparrow/kavtsya/pull/552).
+  See the [Argent session guide](docs/argent-howto.md#running-a-session) for its limits.
 
 ## ⚙️ Setup
 
