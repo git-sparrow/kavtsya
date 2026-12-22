@@ -362,6 +362,22 @@ test("the send endpoint rejects other OTP purposes", async () => {
   expect(await db`select id from verification`).toHaveLength(0);
 });
 
+test.each(["hash", ""])(
+  "the database refuses a password (%j)",
+  async (value) => {
+    await login(await code());
+    await expect(
+      db`
+      insert into "account" ("id", "accountId", "providerId", "userId", "password", "createdAt", "updatedAt")
+      select 'a1', "id", 'credential', "id", ${value}, now(), now() from "user"
+    `,
+    ).rejects.toMatchObject({
+      code: "23514",
+      constraint_name: "account_password_is_null",
+    });
+  },
+);
+
 test("the password reset callback is absent", async () => {
   expect(
     (await makeApp({ db, auth }).request("/api/auth/reset-password/token"))

@@ -41,7 +41,7 @@ where name = '0019_clear_account_passwords.sql';
 ```
 
 Expect a count of zero and one migration row. Record the deployment commit,
-count, migration name and `applied_at` in the deployment record. Keep password
+count, migration name and `applied_at` on #565. Keep password
 values out of verification output. An application rollback cannot restore the
 cleared passwords. Backups taken before the migration can retain them until expiry.
 
