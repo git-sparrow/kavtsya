@@ -3,9 +3,10 @@ import { router } from "expo-router";
 import { Pressable, View } from "react-native";
 
 import { Icon } from "@/components/icon";
-import { ListGroup, ListRow } from "@/components/list-row";
+import { ListGroup, ListRow, RowLayout } from "@/components/list-row";
 import { RoleHeader } from "@/components/role-header";
 import { Screen } from "@/components/screen";
+import { useLargeText } from "@/components/screen-context";
 import { Heading, Muted, Text } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
 import { CUSTOMER_FORMS, pluralizeUk } from "@/lib/plural";
@@ -24,27 +25,29 @@ function ReturningStat({ count }: { count: number }) {
     <ListGroup>
       <View
         style={{
-          flexDirection: "row",
-          alignItems: "center",
-          gap: t.space[3],
+          justifyContent: "center",
           minHeight: 52,
           paddingHorizontal: t.space[4],
           paddingVertical: t.space[3],
         }}
       >
-        <Icon name="people" size={22} color={t.c["text-secondary"]} />
-        <Text
-          style={{
-            flex: 1,
-            fontSize: t.font.size.base,
-            fontFamily: fontFamily.body.medium,
-            color: t.c["card-text-secondary"],
-          }}
+        <RowLayout
+          leading={
+            <Icon name="people" size={22} color={t.c["text-secondary"]} />
+          }
         >
-          {count} {noun}{" "}
-          {noun === CUSTOMER_FORMS.one ? "повернувся" : "повернулися"} за 30
-          днів
-        </Text>
+          <Text
+            style={{
+              fontSize: t.font.size.base,
+              fontFamily: fontFamily.body.medium,
+              color: t.c["card-text-secondary"],
+            }}
+          >
+            {count} {noun}{" "}
+            {noun === CUSTOMER_FORMS.one ? "повернувся" : "повернулися"} за 30
+            днів
+          </Text>
+        </RowLayout>
       </View>
     </ListGroup>
   );
@@ -58,6 +61,7 @@ function ReturningStat({ count }: { count: number }) {
  */
 function ScanHeroButton({ onPress }: { onPress: () => void }) {
   const t = useTheme();
+  const large = useLargeText();
   const title = "Сканувати QR гостя";
   return (
     <Pressable
@@ -67,11 +71,12 @@ function ScanHeroButton({ onPress }: { onPress: () => void }) {
       onPress={onPress}
       style={({ pressed }) => ({
         alignSelf: "stretch",
-        flexDirection: "row",
+        flexDirection: large ? "column" : "row",
         alignItems: "center",
         justifyContent: "center",
         gap: t.space[3],
         minHeight: 56,
+        paddingVertical: large ? t.space[3] : 0,
         borderRadius: t.radius.md,
         backgroundColor: t.c.primary,
         opacity: pressed ? 0.85 : 1,

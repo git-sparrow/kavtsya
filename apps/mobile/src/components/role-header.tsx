@@ -1,6 +1,7 @@
 import { Pressable, View } from "react-native";
 
 import { Icon, type IconName } from "@/components/icon";
+import { useLargeText } from "@/components/screen-context";
 import { Heading, SectionLabel } from "@/components/text";
 import { useTheme } from "@/theme";
 
@@ -29,39 +30,43 @@ export function RoleHeader({
   };
 }) {
   const t = useTheme();
+  const large = useLargeText();
+  const control = action ? (
+    <Pressable
+      testID={action.testID}
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      hitSlop={8}
+      onPress={action.onPress}
+      style={{
+        width: 44,
+        height: 44,
+        alignItems: "center",
+        justifyContent: "center",
+        alignSelf: large ? "flex-end" : undefined,
+        borderRadius: t.radius.full,
+      }}
+    >
+      <Icon name={action.icon} size={24} color={t.c["text-secondary"]} />
+    </Pressable>
+  ) : null;
   return (
     <View
       style={{
-        flexDirection: "row",
+        flexDirection: large ? "column" : "row",
         alignItems: "flex-start",
         justifyContent: "space-between",
         gap: t.space[3],
       }}
     >
+      {large ? control : null}
       <View style={{ flexShrink: 1, gap: 2 }}>
         <SectionLabel style={{ letterSpacing: 2 }}>{kicker}</SectionLabel>
         <Heading size={23} accessibilityRole="header">
           {title}
         </Heading>
       </View>
-      {action ? (
-        <Pressable
-          testID={action.testID}
-          accessibilityRole="button"
-          accessibilityLabel={action.label}
-          hitSlop={8}
-          onPress={action.onPress}
-          style={{
-            width: 44,
-            height: 44,
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: t.radius.full,
-          }}
-        >
-          <Icon name={action.icon} size={24} color={t.c["text-secondary"]} />
-        </Pressable>
-      ) : null}
+      {large ? null : control}
     </View>
   );
 }

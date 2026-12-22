@@ -2,6 +2,7 @@ import type { AnalyticsSummary } from "@kavtsya/shared";
 import { View } from "react-native";
 
 import { Berehynia } from "@/components/berehynia";
+import { useLargeText } from "@/components/screen-context";
 import { StatCard } from "@/components/stat-card";
 import { Surface } from "@/components/surface";
 import { Heading, Muted, SectionLabel } from "@/components/text";
@@ -30,8 +31,9 @@ function StatTrio({
   loading?: boolean;
 }) {
   const t = useTheme();
+  const large = useLargeText();
   return (
-    <View style={{ flexDirection: "row", gap: t.space[3] }}>
+    <View style={{ flexDirection: large ? "column" : "row", gap: t.space[3] }}>
       <StatCard
         loading={loading}
         value={summary?.activeCustomers ?? 0}

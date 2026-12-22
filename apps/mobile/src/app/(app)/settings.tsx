@@ -15,6 +15,7 @@ import {
   ToggleRow,
 } from "@/components/list-row";
 import { Screen } from "@/components/screen";
+import { useLargeText } from "@/components/screen-context";
 import { Surface } from "@/components/surface";
 import { Muted, SectionLabel, Text } from "@/components/text";
 import {
@@ -48,18 +49,19 @@ function IdentityCard({
   owner: boolean;
 }) {
   const t = useTheme();
+  const large = useLargeText();
   return (
     <Surface
       style={{
-        flexDirection: "row",
-        alignItems: "center",
+        flexDirection: large ? "column" : "row",
+        alignItems: large ? "flex-start" : "center",
         gap: t.space[3],
         padding: t.space[4],
         borderRadius: t.radius.md,
       }}
     >
       <Avatar name={name} />
-      <View style={{ flex: 1, gap: 2 }}>
+      <View style={{ flex: large ? undefined : 1, gap: 2 }}>
         <Text
           style={{
             fontSize: 15,
@@ -79,7 +81,11 @@ function IdentityCard({
           {email}
         </Text>
       </View>
-      {owner ? <Badge label="КАВОВАР" /> : null}
+      {owner ? (
+        <View>
+          <Badge label="КАВОВАР" />
+        </View>
+      ) : null}
     </Surface>
   );
 }

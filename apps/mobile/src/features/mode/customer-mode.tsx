@@ -4,6 +4,7 @@ import { Pressable, View } from "react-native";
 import { Berehynia } from "@/components/berehynia";
 import { Icon } from "@/components/icon";
 import { Screen } from "@/components/screen";
+import { useLargeText } from "@/components/screen-context";
 import { Heading, SectionLabel } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
 import { CafeBalances } from "@/features/loyalty/cafe-balances";
@@ -16,34 +17,40 @@ import { useTheme } from "@/theme";
 /** The greeting + settings row that replaces the brand logo on home (1a). */
 function HomeHeader({ name }: { name: string }) {
   const t = useTheme();
+  const large = useLargeText();
+  const settings = (
+    <Pressable
+      testID="customer-home.settings"
+      accessibilityRole="button"
+      accessibilityLabel="Налаштування"
+      hitSlop={8}
+      onPress={() => router.push("/settings")}
+      style={{
+        width: 44,
+        height: 44,
+        alignItems: "center",
+        justifyContent: "center",
+        alignSelf: large ? "flex-end" : undefined,
+        borderRadius: t.radius.full,
+      }}
+    >
+      <Icon name="settings" size={22} color={t.c["text-secondary"]} />
+    </Pressable>
+  );
   return (
     <View
       style={{
-        flexDirection: "row",
-        alignItems: "center",
+        flexDirection: large ? "column" : "row",
+        alignItems: large ? "flex-start" : "center",
         justifyContent: "space-between",
         gap: t.space[3],
       }}
     >
+      {large ? settings : null}
       <Heading size={23} accessibilityRole="header" style={{ flexShrink: 1 }}>
         Вітаємо, {name}!
       </Heading>
-      <Pressable
-        testID="customer-home.settings"
-        accessibilityRole="button"
-        accessibilityLabel="Налаштування"
-        hitSlop={8}
-        onPress={() => router.push("/settings")}
-        style={{
-          width: 44,
-          height: 44,
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: t.radius.full,
-        }}
-      >
-        <Icon name="settings" size={22} color={t.c["text-secondary"]} />
-      </Pressable>
+      {large ? null : settings}
     </View>
   );
 }

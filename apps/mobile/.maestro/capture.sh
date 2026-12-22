@@ -65,8 +65,11 @@ for theme in ${themes[@]+"${themes[@]}"}; do
 done
 read -r -a themes <<< "$unique_themes"
 if [[ "$LARGE_TEXT" == "1" ]]; then
-  # At the largest text size 61 and 62 lose targets below the fold (#579).
-  for theme in ${themes[@]+"${themes[@]}"}; do plan "$theme-large-text" 60-errors-sign-in.yaml; done
+  for theme in ${themes[@]+"${themes[@]}"}; do
+    for flow in 60-errors-sign-in.yaml 61-errors-onboarding.yaml 62-errors-owner.yaml; do
+      plan "$theme-large-text" "$flow"
+    done
+  done
 fi
 if [[ "$CAPTURE_SCANNER" == "1" ]]; then
   for theme in ${themes[@]+"${themes[@]}"}; do plan "$theme" 50-scanner.yaml; done
@@ -187,6 +190,12 @@ for entry in "${selected[@]}"; do
   if [[ "$flow" == "50-scanner.yaml" ]]; then
     echo "▶ granting active Зміна for barista@kavtsya.test"
     pnpm --filter @kavtsya/api demo-shift start
+  fi
+  if [[ "$flow" == "60-errors-sign-in.yaml" ]]; then
+    for budget in "send errors.hourly" "guess errors.locked"; do
+      pnpm --filter @kavtsya/api exec tsx scripts/exhaust-demo-sign-in-attempts.ts \
+        "${budget% *}" "${budget#* }+$RUN_ID-$pass@kavtsya.test"
+    done
   fi
   capture "$pass" "$flow"
   if [[ "$flow" == "50-scanner.yaml" ]]; then

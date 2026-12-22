@@ -4,6 +4,7 @@ import { View } from "react-native";
 
 import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
+import { useLargeText } from "@/components/screen-context";
 import { Surface } from "@/components/surface";
 import { Text } from "@/components/text";
 import {
@@ -23,6 +24,7 @@ import { fontFamily, useTheme } from "@/theme";
  */
 export function ConsentCard() {
   const t = useTheme();
+  const large = useLargeText();
   const { me, reload } = useMe();
   const { balances } = useBalances();
   const userId = me?.id;
@@ -69,7 +71,7 @@ export function ConsentCard() {
   return (
     <Surface emphasis="promise" style={{ gap: t.space[3] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Berehynia size={18} />
+        {large ? null : <Berehynia size={18} />}
         <Text
           style={{
             fontSize: t.font.size.lg,

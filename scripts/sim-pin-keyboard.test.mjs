@@ -39,10 +39,16 @@ if [ "$1 $2" = "simctl list" ]; then cat "${dir}/devices.json"; fi
 const KEYBOARDS =
   "defaults write .GlobalPreferences AppleKeyboards -array en_US@sw=QWERTY;hw=Automatic emoji@sw=Emoji";
 
-test("pins the booted simulator's keyboard to en_US", () => {
+const INTRODUCTION_SEEN =
+  "defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true";
+
+test("pins the booted simulator's keyboard to en_US, without its introduction", () => {
   const { status, writes } = run([{ udid: "SIM-A", state: "Booted" }]);
   assert.equal(status, 0);
-  assert.deepEqual(writes, [`simctl spawn SIM-A ${KEYBOARDS}`]);
+  assert.deepEqual(writes, [
+    `simctl spawn SIM-A ${KEYBOARDS}`,
+    `simctl spawn SIM-A ${INTRODUCTION_SEEN}`,
+  ]);
 });
 
 test("targets the simulator named on the command line", () => {
@@ -54,7 +60,10 @@ test("targets the simulator named on the command line", () => {
     ["SIM-B"],
   );
   assert.equal(status, 0);
-  assert.deepEqual(writes, [`simctl spawn SIM-B ${KEYBOARDS}`]);
+  assert.deepEqual(writes, [
+    `simctl spawn SIM-B ${KEYBOARDS}`,
+    `simctl spawn SIM-B ${INTRODUCTION_SEEN}`,
+  ]);
 });
 
 test("fails and says so when no simulator is booted", () => {

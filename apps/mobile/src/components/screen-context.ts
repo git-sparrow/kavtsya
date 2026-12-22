@@ -7,9 +7,17 @@ import {
   useRef,
   type RefObject,
 } from "react";
-import { Keyboard, type ScrollView, type View } from "react-native";
+import {
+  Keyboard,
+  type ScrollView,
+  useWindowDimensions,
+  type View,
+} from "react-native";
 
 export const ACCESSIBILITY_FONT_SCALE = 1.786;
+/** At the accessibility text sizes a row stacks, so its text gets the full width. */
+export const useLargeText = () =>
+  useWindowDimensions().fontScale >= ACCESSIBILITY_FONT_SCALE;
 type Group = RefObject<View | null>;
 const ScreenContext = createContext({
   reveal: (_group: Group) => {},

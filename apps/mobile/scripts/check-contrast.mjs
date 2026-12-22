@@ -111,7 +111,6 @@ export const PAIRS = [
       "ConsentCard push permission explanation",
       "ConsentCard quiet button",
       "MemberCodeCard hint",
-      "PriceStrip plan details on Campaigns/Analytics Free",
     ].join(", "),
   },
   {

@@ -1,5 +1,6 @@
 import { Pressable, View } from "react-native";
 
+import { useLargeText } from "@/components/screen-context";
 import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
@@ -14,7 +15,7 @@ export type SegmentOption<T extends string> = {
  * A pill segmented control (shared-component catalog §14): a `surface` + `border`
  * `radius-full` track holding two–three segments; the selected one fills with
  * `primary` and 600 `primary-foreground` text, the rest read `text-secondary`.
- * 44pt tall.
+ * 44pt tall; the segments stack at the accessibility text sizes.
  *
  * Proper radio-group semantics — the track is a `radiogroup`, each segment a
  * `radio` announcing its selected state — so a screen-reader user hears «7 днів,
@@ -33,15 +34,17 @@ export function SegmentedControl<T extends string>({
   label: string;
 }) {
   const t = useTheme();
+  const large = useLargeText();
+  const radius = large ? t.radius.md : t.radius.full;
   return (
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
       style={{
-        flexDirection: "row",
+        flexDirection: large ? "column" : "row",
         alignSelf: "stretch",
         padding: 4,
-        borderRadius: t.radius.full,
+        borderRadius: large ? radius + 4 : radius,
         backgroundColor: t.c.surface,
         borderWidth: 1,
         borderColor: t.c.border,
@@ -58,11 +61,11 @@ export function SegmentedControl<T extends string>({
             accessibilityLabel={option.label}
             onPress={() => onChange(option.value)}
             style={{
-              flex: 1,
+              flex: large ? undefined : 1,
               minHeight: 44,
               alignItems: "center",
               justifyContent: "center",
-              borderRadius: t.radius.full,
+              borderRadius: radius,
               backgroundColor: selected ? t.c.primary : "transparent",
             }}
           >

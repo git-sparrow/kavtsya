@@ -1,6 +1,7 @@
 import type { CafeBalance } from "@kavtsya/shared";
 import { View } from "react-native";
 
+import { useLargeText } from "@/components/screen-context";
 import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
@@ -13,12 +14,13 @@ import { rewardLabel } from "./reward";
  */
 export function CafeCardHeader({ cafe }: { cafe: CafeBalance }) {
   const t = useTheme();
+  const large = useLargeText();
   return (
     <View
       style={{
-        flexDirection: "row",
+        flexDirection: large ? "column" : "row",
         justifyContent: "space-between",
-        alignItems: "baseline",
+        alignItems: large ? "flex-start" : "baseline",
         gap: 8,
       }}
     >

@@ -17,14 +17,22 @@ tags:
     id: "customer-home.settings"
 - extendedWaitUntil:
     visible:
-      id: "settings.become-owner"
+      id: "settings.back"
     timeout: 20000
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^settings\.become-owner$'
 - tapOn:
     id: "settings.become-owner"
 - extendedWaitUntil:
     visible:
-      id: "register-cafe.name"
+      id: "register-cafe.back"
     timeout: 20000
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^register-cafe\.submit$'
 - tapOn:
     id: "register-cafe.submit"
 - extendedWaitUntil:
@@ -39,6 +47,8 @@ tags:
     text: ".*Введи назву кав'ярні[.].*"
 - assertVisible:
     id: '^register-cafe\.name$'
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/owner/e13-register-cafe-empty-name
 - tapOn:
     id: '^register-cafe\.name$'
@@ -52,30 +62,34 @@ tags:
 - assertNotVisible:
     id: '^register-cafe\.name$'
     text: ".*Помилка: .*"
-- takeScreenshot: ${SHOTS}/owner/e10-register-cafe-name-too-long
 - waitForAnimationToEnd:
-    timeout: 5000
+    timeout: 3000
+- takeScreenshot: ${SHOTS}/owner/e10-register-cafe-name-too-long
+- runFlow:
+    file: subflows/scroll-to-top.yaml
+    env:
+      TARGET: '^register-cafe\.back$'
 - tapOn:
     id: "register-cafe.back"
 - extendedWaitUntil:
     visible:
       id: "settings.become-owner"
     timeout: 20000
-# 2. Join a Café: the manual poster code. Bounded swipe as in 40-owner-onboarding.
-- repeat:
-    times: 4
-    while:
-      notVisible:
-        id: "settings.join-cafe"
-    commands:
-      - swipe:
-          direction: UP
+# 2. Join a Café: the manual poster code.
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^settings\.join-cafe$'
 - tapOn:
     id: "settings.join-cafe"
 - extendedWaitUntil:
     visible:
-      id: "request.manual"
+      id: "request.back"
     timeout: 20000
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^request\.manual$'
 - tapOn:
     id: "request.manual"
 - tapOn:
@@ -96,6 +110,8 @@ tags:
 - assertVisible:
     id: '^request\.code$'
     text: "K7Q"
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/owner/e11-join-code-malformed
 - tapOn:
     id: '^request\.code$'
@@ -115,4 +131,6 @@ tags:
 - assertVisible:
     id: '^request\.code$'
     text: "ZZZZ-ZZZZ"
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/owner/e12-join-code-unknown
