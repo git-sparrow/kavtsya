@@ -1,8 +1,8 @@
 name: Railway deploy alert
 
 # A broken Railway deploy must not go unnoticed (#421). Railway reports each
-# service's deploy as a commit status; this turns a failure into one issue per
-# service and closes it when the next deploy succeeds. The logic lives in the
+# service's deploy as a commit status; this turns a failed or skipped deploy
+# into one issue per service and closes it when the next deploy succeeds. The logic lives in the
 # script so it can be run locally.
 
 on: status
@@ -32,6 +32,7 @@ jobs:
           REPO: ${{ github.repository }}
           CONTEXT: ${{ github.event.context }}
           STATE: ${{ github.event.state }}
+          DESCRIPTION: ${{ github.event.description }}
           SHA: ${{ github.event.sha }}
           TARGET_URL: ${{ github.event.target_url }}
           MESSAGE: ${{ github.event.commit.commit.message }}
