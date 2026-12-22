@@ -307,7 +307,15 @@ export default function ScanPosterScreen() {
       </Muted>
 
       <View
-        style={[styles.viewfinder, { backgroundColor: t.color.secondary[900] }]}
+        style={[
+          styles.viewfinder,
+          {
+            backgroundColor:
+              t.themeName === "dark"
+                ? t.color.secondary[950]
+                : t.color.secondary[900],
+          },
+        ]}
       >
         {permission.granted && !sending ? (
           <CameraView
@@ -431,8 +439,9 @@ const styles = StyleSheet.create({
   },
   viewfinderCaption: {
     position: "absolute",
-    left: 12,
-    right: 12,
+    // Clear of the corner brackets, which end 56 in from each edge.
+    left: 60,
+    right: 60,
     bottom: 24,
     alignItems: "center",
     borderRadius: 8,
