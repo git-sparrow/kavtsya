@@ -1,4 +1,4 @@
-developer_instructions = "# --- argent rules (managed by argent init — do not edit) ---\nThis project uses Argent, through its `argent` MCP server, to drive, test and profile apps on simulators, emulators, phones, TVs and Chromium. The server's own instructions carry the usage guidance.\n\nCheck once per session whether argent is available; do not re-probe before later calls:\n\n1. Are argent tools (such as `mcp__argent__*`) in your tool list? If none, argent is not available.\n2. If unsure, run `command -v argent`. Non-zero exit = the CLI is not on PATH.\n\nIf argent is available, ignore this rule.\n\nIf argent is absent, treat it as an expected state, not an error to retry. Do not call argent tools, run `argent` commands or attempt any argent workflow. Tell the user once, and ask if you should continue without argent:\n\n> Argent isn't installed in this environment. To enable the mobile/Chromium tooling this repo is configured for, run `npx @swmansion/argent@latest init -y` (or `npm i -g @swmansion/argent@latest && argent init -y`).\n# --- end argent rules ---"
+developer_instructions = "# --- argent rules (managed by argent init — do not edit) ---\nCheck once per session (do not re-probe): if `argent` MCP tools are available, ignore this rule.\nIf unavailable (and `command -v argent` fails), treat absence as expected—do not retry or call `argent`. Tell the user once to run `npx @swmansion/argent@latest init -y` and ask whether to continue without it.\n# --- end argent rules ---"
 
 [mcp_servers.argent]
 command = "node"
@@ -275,6 +275,63 @@ approval_mode = "approve"
 approval_mode = "approve"
 
 [mcp_servers.argent.tools.e2e-execute]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.release-device]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.claim-device]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.shutdown-device]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.list-apps]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.uninstall-app]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.system-settings]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.gesture-hover]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.clipboard]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.telephony]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.biometrics]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.clear-app-data]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.device-logs-start]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.device-logs]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.device-logs-stop]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.alert]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.e2e-tree]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.e2e-set-vars]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.e2e-check]
+approval_mode = "approve"
+
+[mcp_servers.argent.tools.get-skill]
 approval_mode = "approve"
 
 # Read-only by its OAuth scopes (docs/deploy.md, "DNS"); `execute` calls the

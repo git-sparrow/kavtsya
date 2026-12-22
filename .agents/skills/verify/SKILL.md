@@ -96,7 +96,7 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
   acceptance criteria; verify its account, app and device prerequisites before replay.
 - For any other runtime check, read [`docs/argent-howto.md`](../../../docs/argent-howto.md)
   and check the flow's prerequisites first.
-- For camera access, use `argent-settings-permissions` as directed by that skill.
+- For camera access, follow the permissions reference in `argent-ui-testing`.
 - **Observe device storage** (SecureStore) from the JS runtime with
   `debugger-evaluate`. The read is async, so park the result in a global with one
   call, then read the global with a second:
