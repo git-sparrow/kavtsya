@@ -11,6 +11,8 @@ the image is [`apps/api/Dockerfile`](../apps/api/Dockerfile).
 | `generate-fortunes`, `prune-push-receipts`, `prune-expired-sessions` | Cron jobs on the API image (schedules in UTC, in `.railway/railway.ts`) |
 | `database-backup` | Nightly PostgreSQL archive to private R2 storage on its dedicated `ops/backup/Dockerfile` image |
 
+For deletion requests by email, follow the [account support runbook](account-support.md).
+
 ## Shipping code
 
 Merge to `main`. Railway rebuilds the services whose watch paths changed, once

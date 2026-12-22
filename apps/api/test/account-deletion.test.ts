@@ -6,6 +6,7 @@ import {
   deletionPreviewSchema,
   purchaseResultSchema,
 } from "@kavtsya/shared";
+import { runDeletion } from "../scripts/delete-account";
 import { deleteAccount } from "../src/account-deletion";
 import type { Auth } from "../src/auth";
 import type { Database } from "../src/db";
@@ -366,6 +367,57 @@ test("a live actor's scan AND redemption at an archived Café are not_found", as
   expect(((await redeem.json()) as { error: string }).error).toBe("not_found");
 });
 
+test("email deletion previews Café closures and cannot follow an address to a replacement", async () => {
+  const email = "owner@example.com";
+  const owner = await signUp(app(), email);
+  const cafeId = await registerCafe("Ранок", owner);
+  const guest = await signUp(app(), "guest@example.com");
+  await earn(cafeId, owner, guest);
+  const result = await runDeletion(db, auth, email, []);
+  expect(result).toMatchObject({
+    preview: { email, id: expect.any(String), createdAt: expect.any(Date) },
+    cafesToArchive: [{ cafeId, cafeName: "Ранок", affectedCustomers: 1 }],
+  });
+  const id = result.preview!.id;
+  const confirm = ["--confirm", id];
+  await expect(runDeletion(db, auth, email, ["--confirm"])).rejects.toThrow();
+  await expect(runDeletion(db, auth, email, ["--yes", id])).rejects.toThrow();
+  await expect(
+    runDeletion(db, auth, "guest@example.com", confirm),
+  ).rejects.toThrow();
+  expect((await preview(owner)).cafes).toEqual(result.cafesToArchive);
+  await db`insert into push_tokens (user_id, device_id, token) values (${id}, 'device', 'push')`;
+
+  expect(await runDeletion(db, auth, email, confirm)).toEqual({ deleted: id });
+  expect(
+    await db`select id from "user" where id = ${id} and deleted_at is not null`,
+  ).toHaveLength(1);
+  expect(
+    await db`select id from cafes where id = ${cafeId} and archived_at is not null`,
+  ).toHaveLength(1);
+  expect(
+    await db`select id from push_tokens where user_id = ${id}`,
+  ).toHaveLength(0);
+  expect((await deleteMe(owner)).status).toBe(401);
+  await expect(runDeletion(db, auth, email, confirm)).rejects.toThrow();
+  const replacement = await signUp(app(), email);
+  await expect(runDeletion(db, auth, email, confirm)).rejects.toThrow();
+  expect((await preview(replacement)).cafes).toEqual([]);
+});
+
+test("a case-ambiguous mailbox blocks both preview and a previously confirmed ID", async () => {
+  const email = "owner@example.com";
+  const owner = await signUp(app(), email);
+  const { preview: account } = await runDeletion(db, auth, email, []);
+  await db`insert into "user" (id, name, email, "emailVerified")
+    values ('other', 'Other', 'Owner@example.com', true)`;
+  await expect(runDeletion(db, auth, email, [])).rejects.toThrow();
+  await expect(
+    runDeletion(db, auth, email, ["--confirm", account!.id]),
+  ).rejects.toThrow();
+  expect((await preview(owner)).cafes).toEqual([]);
+});
+
 test("the tombstone claim is idempotent at the module seam", async () => {
   // The HTTP path can't reach this: a second DELETE arrives on a session the
   // first one revoked, so it 401s before `deleteAccount` runs (asserted above).
@@ -381,8 +433,8 @@ test("the tombstone claim is idempotent at the module seam", async () => {
 
   const first = new Date("2026-07-27T10:00:00.000Z");
   const second = new Date("2026-07-28T10:00:00.000Z");
-  await deleteAccount(db, ownerRow!.id, first);
-  await deleteAccount(db, ownerRow!.id, second);
+  await deleteAccount(db, ownerRow!.id, first, auth);
+  await deleteAccount(db, ownerRow!.id, second, auth);
 
   // The second call found nothing to claim, so neither timestamp moved…
   const [user] = await db<{ deleted_at: Date }[]>`
