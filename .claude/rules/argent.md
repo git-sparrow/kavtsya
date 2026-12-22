@@ -16,7 +16,7 @@ simulators, emulators and Metro it started, and cleans up only those
 
 - **Simulator.** Create your own, named after your task, and write its UDID in
   your trail and handoff. Boot it with Argent's `boot-device`, passing the
-  printed UDID (verified in the vendored `argent-ios-simulator-setup` skill on
+  printed UDID (verified in the vendored `argent-targets` skill on
   2026-12-22). Boot, shut down and delete only UDIDs you created;
   never `xcrun simctl shutdown all`.
 
