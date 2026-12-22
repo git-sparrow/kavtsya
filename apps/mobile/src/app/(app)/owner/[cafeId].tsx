@@ -96,7 +96,7 @@ export default function CafeProgram() {
               fontSize: 14,
               lineHeight: 20,
               fontFamily: fontFamily.body.regular,
-              color: t.c["text-secondary"],
+              color: t.c["card-text-secondary"],
             }}
           >
             Зміна порогу не переоцінює вже зароблені зернята — і не торкається

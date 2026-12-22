@@ -306,9 +306,9 @@ export default function ScanPosterScreen() {
         Бариста? Скануй постер Кавці біля каси своєї кав&apos;ярні.
       </Muted>
 
-      {/* The viewfinder — a fixed-dark framed card (a camera preview reads dark
-          in both themes), gold corner brackets, caption under the frame. */}
-      <View style={styles.viewfinder}>
+      <View
+        style={[styles.viewfinder, { backgroundColor: t.color.secondary[900] }]}
+      >
         {permission.granted && !sending ? (
           <CameraView
             style={StyleSheet.absoluteFill}
@@ -325,7 +325,12 @@ export default function ScanPosterScreen() {
             style={StyleSheet.absoluteFill}
           />
         ) : null}
-        <View style={styles.viewfinderCaption}>
+        <View
+          style={[
+            styles.viewfinderCaption,
+            { backgroundColor: t.color.secondary[900] },
+          ]}
+        >
           {permission.granted ? (
             <Text style={captionStyle(t)}>Наведи камеру на код постера</Text>
           ) : (
@@ -411,7 +416,6 @@ function captionStyle(t: ReturnType<typeof useTheme>) {
   return {
     fontSize: t.font.size.sm,
     fontFamily: fontFamily.body.semibold,
-    // Fixed light on the always-dark viewfinder ground.
     color: t.color.neutral[100],
     textAlign: "center" as const,
   };
@@ -423,16 +427,15 @@ const styles = StyleSheet.create({
     height: 300,
     borderRadius: 20,
     overflow: "hidden",
-    // Theme-invariant deep indigo — a camera preview is dark in both themes.
-    backgroundColor: "#241b3a",
     justifyContent: "flex-end",
   },
   viewfinderCaption: {
     position: "absolute",
-    left: 0,
-    right: 0,
+    left: 12,
+    right: 12,
     bottom: 24,
     alignItems: "center",
-    paddingHorizontal: 16,
+    borderRadius: 8,
+    padding: 8,
   },
 });

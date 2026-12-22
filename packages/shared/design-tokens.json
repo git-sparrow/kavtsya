@@ -407,6 +407,16 @@
         "$value": "{color.neutral.600}",
         "$type": "color"
       },
+      "card-text-secondary": {
+        "$value": "{color.neutral.700}",
+        "$type": "color",
+        "$description": "Secondary text on surface and primary-surface."
+      },
+      "card-text-muted": {
+        "$value": "{color.neutral.600}",
+        "$type": "color",
+        "$description": "Muted text on surface and primary-surface."
+      },
       "border": {
         "$value": "{color.neutral.200}",
         "$type": "color"
@@ -554,6 +564,16 @@
       "text-muted": {
         "$value": "{color.neutral.400}",
         "$type": "color"
+      },
+      "card-text-secondary": {
+        "$value": "{color.neutral.200}",
+        "$type": "color",
+        "$description": "Secondary text on surface and primary-surface."
+      },
+      "card-text-muted": {
+        "$value": "{color.neutral.200}",
+        "$type": "color",
+        "$description": "Muted text on surface and primary-surface."
       },
       "border": {
         "$value": "{color.secondary.700}",

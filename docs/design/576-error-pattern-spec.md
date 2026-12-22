@@ -401,9 +401,7 @@ WCAG 1.4.11 needs 3:1 for field boundaries and 1.4.3 needs 4.5:1 for text ([W3C-
 | Dark placeholder `c["text-muted"]` on `c.surface`: 3.04 | No placeholders (decision 7). Phase 4 removes `placeholderTextColor` from `text-field.tsx` and the "placeholder" pair from the script. | the pair goes away |
 | `c["text-secondary"]` on `c.surface`: 4.04 (dark) | The pattern puts no text on `c.surface` except the value (`c.foreground`, 8.39 in dark). The label, hint and error sit on `c.background`. **Rule:** a form field never sits inside a `c.surface` card; group fields with spacing instead. This already holds for every form, because the program's card holds the stepper, not a text field. | hint 7.77 (light), 6.52 (dark); label 13.83 / 13.53 |
 
-**Outside this pattern.** Dark `c["text-secondary"]` and `c["text-muted"]` on `c.surface` stay failing where `cafe-balances.tsx` and `scan-workstation.tsx` use them. That needs its own decision.
-
-The obvious token fix does not work. Moving dark `text-secondary` to `color.neutral.200` gives 5.95 on `c.surface`. But dark `text-muted` would still need a step lighter than `neutral.300`, which is only 4.04. The muted, secondary and body text would then collapse into one tone.
+**Outside this pattern.** Quiet text on a card had the same dark failure. Decided 2026-12-22 (#580): cards have two text levels in dark. `c.foreground` is the main one, and all quieter text on `c.surface` and `c["primary-surface"]` is `color.neutral.200` (5.95), through `c["card-text-secondary"]` and `c["card-text-muted"]`. Size and weight carry the rest. In light, both tokens keep the values of `c["text-secondary"]` and `c["text-muted"]`.
 
 ### 5.1 The token change
 

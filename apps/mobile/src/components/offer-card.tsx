@@ -102,7 +102,7 @@ export function PriceStrip() {
           style={{
             fontSize: t.font.size.sm,
             fontFamily: fontFamily.body.semibold,
-            color: t.c["text-secondary"],
+            color: t.c["card-text-secondary"],
           }}
         >
           · 14 днів безкоштовно

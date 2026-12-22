@@ -23,7 +23,7 @@ export function MemberCodeCard({ code }: { code: string }) {
           fontSize: 13.5,
           lineHeight: 20,
           fontFamily: fontFamily.body.regular,
-          color: t.c["text-secondary"],
+          color: t.c["card-text-secondary"],
           textAlign: "center",
         }}
       >

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { View, type ViewStyle } from "react-native";
 
-import { toShadowStyle, useTheme } from "@/theme";
+import { CardGround, toShadowStyle, useTheme } from "@/theme";
 
 /** How a card asks for attention (shared-component catalog §2). */
 export type SurfaceEmphasis = "default" | "reward" | "promise";
@@ -64,7 +64,7 @@ export function Surface({
 
   return (
     <View testID={testID} style={[base, treatment, style]}>
-      {children}
+      <CardGround>{children}</CardGround>
     </View>
   );
 }
