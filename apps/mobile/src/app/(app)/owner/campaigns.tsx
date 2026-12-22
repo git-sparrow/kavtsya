@@ -1,14 +1,14 @@
-import { type CampaignResult, CONTACT_EMAIL } from "@kavtsya/shared";
+import type { CampaignResult } from "@kavtsya/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 
 import { FormErrorStrip } from "@/components/form-error";
 import { useForm } from "@/features/form/use-form";
 import { formMessage } from "@/features/form/form-state";
 import { campaignError, messageLimit } from "@/features/form/rules";
 import { Button } from "@/components/button";
-import { OfferCard, PriceStrip } from "@/components/offer-card";
+import { OfferCard } from "@/components/offer-card";
 import { RoleHeader } from "@/components/role-header";
 import { Screen } from "@/components/screen";
 import { StatusStrip } from "@/components/status-strip";
@@ -20,9 +20,6 @@ import { CUSTOMER_FORMS, pluralizeUk } from "@/lib/plural";
 import { useTheme } from "@/theme";
 
 export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
-
-/** Where a Free owner reaches Kavtsya about Pro — Telegram-first (grilling 2026-07-10). */
-const KAVTSYA_TELEGRAM_URL = "https://t.me/kavtsya";
 
 /** «1 гість отримає …» / «37 гостей отримають …»: the verb agrees with the count. */
 function recipientsLine(n: number): string {
@@ -42,9 +39,9 @@ const CAMPAIGN_CHECKS = [
  * The campaigns screen (#24, ADR 0011; redesign turn 5a): on Pro — write a short
  * message, one tap, and it reaches the Café's recently-active Customers who opted
  * into café news. On Free — the same section as a pitch: the shared `OfferCard`
- * (serif promise + benefit checklist, twinned with the 6a Аналітика pitch), the
- * price strip (ADR 0011 — «від ₴390/міс», 14 днів безкоштовно), and the
- * Telegram-first contact CTA the Platform answers to flip the flag by hand.
+ * (serif promise + benefit checklist, twinned with the 6a Аналітика pitch) and a
+ * note that Pro is not available yet. No price, link or contact: the stores
+ * forbid sending people to pay outside them (#498).
  * Renders in the theme the account chose in Settings → ВИГЛЯД, like the rest of
  * the owner surface (5a light / 5g dark).
  */
@@ -95,7 +92,6 @@ export default function OwnerCampaigns() {
       }
     });
   }
-  // Free (5a): the pitch — headline, benefits, price, and the contact CTA.
   if (cafe?.plan !== "pro") {
     return (
       <Screen header={header}>
@@ -116,14 +112,7 @@ export default function OwnerCampaigns() {
             знають про новий напій чи акцію.
           </Muted>
         </OfferCard>
-        <PriceStrip />
-        <View style={{ flex: 1 }} />
-        <Button
-          title="Написати нам у Telegram"
-          testID="campaigns.telegram"
-          onPress={() => void Linking.openURL(KAVTSYA_TELEGRAM_URL)}
-        />
-        <Muted>або {CONTACT_EMAIL}</Muted>
+        <StatusStrip intent="info" title="Pro поки недоступний" silent />
       </Screen>
     );
   }

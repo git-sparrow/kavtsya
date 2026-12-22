@@ -29,6 +29,53 @@ export MAESTRO_CLI_NO_ANALYTICS=1
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 
+THEMES="${THEMES:-light dark}"
+LARGE_TEXT="${LARGE_TEXT:-1}"
+CAPTURE_SCANNER="${CAPTURE_SCANNER:-0}"
+KEEP_GOING="${KEEP_GOING:-0}"
+
+read -r -a themes <<< "$THEMES"
+read -r -a flow_filter <<< "${FLOWS:-}"
+read -r -a pass_filter <<< "${PASSES:-}"
+selected=()
+valid_flows=""
+valid_passes=""
+plan() { # <pass> <flow>
+  local pass="$1" flow="$2" number="${2%%-*}"
+  [[ " $valid_flows " == *" $number "* ]] || valid_flows="${valid_flows:+$valid_flows }$number"
+  [[ " $valid_passes " == *" $pass "* ]] || valid_passes="${valid_passes:+$valid_passes }$pass"
+  if [[ ( ! ${FLOWS+x} || " ${flow_filter[*]:-} " == *" $number "* ) &&
+        ( ! ${PASSES+x} || " ${pass_filter[*]:-} " == *" $pass "* ) ]]; then
+    selected+=("$pass:$flow")
+  fi
+}
+
+unique_themes=""
+for theme in ${themes[@]+"${themes[@]}"}; do
+  case "$theme" in
+    light|dark) ;;
+    *) echo "✗ Invalid theme '$theme'. Valid THEMES: light dark" >&2; exit 1 ;;
+  esac
+  [[ " $unique_themes " == *" $theme "* ]] && continue
+  unique_themes="${unique_themes:+$unique_themes }$theme"
+  for flow in 10-customer-signup.yaml 20-customer-core.yaml 30-owner.yaml \
+              40-owner-onboarding.yaml 60-errors-sign-in.yaml 61-errors-onboarding.yaml 62-errors-owner.yaml; do
+    plan "$theme" "$flow"
+  done
+done
+read -r -a themes <<< "$unique_themes"
+if [[ "$LARGE_TEXT" == "1" ]]; then
+  # At the largest text size 61 and 62 lose targets below the fold (#579).
+  for theme in ${themes[@]+"${themes[@]}"}; do plan "$theme-large-text" 60-errors-sign-in.yaml; done
+fi
+if [[ "$CAPTURE_SCANNER" == "1" ]]; then
+  for theme in ${themes[@]+"${themes[@]}"}; do plan "$theme" 50-scanner.yaml; done
+fi
+if (( ${#selected[@]} == 0 )); then
+  echo "✗ FLOWS and PASSES select no captures. Valid FLOWS: ${valid_flows:-none}; valid PASSES: ${valid_passes:-none}" >&2
+  exit 1
+fi
+
 # The flows are proven against ONE Maestro release, and that release lives in
 # ./maestro-version — CI installs from the same file (#246). Refuse to run on
 # anything else: driver defaults (launch permissions, Unicode input, what errors
@@ -44,9 +91,6 @@ fi
 APP_ID="${APP_ID:-com.kavtsya.app}"                        # standalone dev build (app.json bundleIdentifier)
 DEV_SIGN_IN_CODE="${DEV_SIGN_IN_CODE:?Set the same six-digit DEV_SIGN_IN_CODE as the local API}"
 SHOTS="${SHOTS:-$REPO/docs/flows/shots}"
-THEMES="${THEMES:-light dark}"
-LARGE_TEXT="${LARGE_TEXT:-1}"
-KEEP_GOING="${KEEP_GOING:-0}"
 
 # Every run's Maestro artifacts (commands.json, logs, failure screenshots + view
 # hierarchy) go to one directory per flow under ARTIFACTS — the thing to read, or
@@ -121,47 +165,38 @@ capture() { # <pass> <flow>
   FAILED+=("$1: $2")
 }
 
-# Every validation and error state the forms can reach on demand.
-ERROR_FLOWS=(60-errors-sign-in.yaml 61-errors-onboarding.yaml 62-errors-owner.yaml)
-# At the largest text size 61 and 62 lose targets below the fold (#579).
-LARGE_TEXT_FLOWS=(60-errors-sign-in.yaml)
-# Unique per run: flows build fresh sign-up addresses from RUN_TAG, so re-runs
-# never meet an account or a sign-in limit an earlier run left behind.
+# Flows build fresh sign-up addresses from RUN_TAG.
 RUN_ID="$(date +%s)"
 
-
-# Clean slate: end any lingering Зміна so a prior scanner run's kiosk (which has
-# no sign-out) can't strand the first flow's reset. Makes the suite re-runnable.
+# Reset the demo code budget and end any lingering Зміна before the first flow.
+pnpm --filter @kavtsya/api exec tsx scripts/reset-demo-sign-in-attempts.ts
 pnpm --filter @kavtsya/api demo-shift end
 
-for theme in $THEMES; do
-  appearance "$theme" default
-  for flow in 10-customer-signup.yaml 20-customer-core.yaml 30-owner.yaml \
-              40-owner-onboarding.yaml "${ERROR_FLOWS[@]}"; do
-    capture "$theme" "$flow"
-  done
-done
-if [[ "$LARGE_TEXT" == "1" ]]; then
-  for theme in $THEMES; do
-    appearance "$theme" largest
-    for flow in "${LARGE_TEXT_FLOWS[@]}"; do capture "$theme-large-text" "$flow"; done
-  done
-fi
-if [[ "${CAPTURE_SCANNER:-0}" == "1" ]]; then
-  # Scanner Mode only exists during an active Зміна — grant one for the barista
-  # (idempotent) before signing in as them. The kiosk has no sign-out, so each
-  # pass ends the Зміна and then signs the barista out through the reset
-  # subflow; otherwise the next pass's grant reopens the app in the kiosk.
-  for theme in $THEMES; do
-    appearance "$theme" default
+previous_pass=""
+for entry in "${selected[@]}"; do
+  pass="${entry%%:*}"
+  flow="${entry#*:}"
+  if [[ "$pass" != "$previous_pass" ]]; then
+    case "$pass" in
+      *-large-text) appearance "${pass%-large-text}" largest ;;
+      *) appearance "$pass" default ;;
+    esac
+    previous_pass="$pass"
+  fi
+
+  if [[ "$flow" == "50-scanner.yaml" ]]; then
     echo "▶ granting active Зміна for barista@kavtsya.test"
     pnpm --filter @kavtsya/api demo-shift start
-    capture "$theme" 50-scanner.yaml
+  fi
+  capture "$pass" "$flow"
+  if [[ "$flow" == "50-scanner.yaml" ]]; then
+    # The kiosk has no sign-out until the Зміна ends.
     pnpm --filter @kavtsya/api demo-shift end
     maestro ${MAESTRO_DEVICE:+--device "$MAESTRO_DEVICE"} test "$HERE/subflows/reset-to-signed-out.yaml" \
-      --test-output-dir "$ARTIFACTS/$theme/50-scanner-sign-out" "${COMMON_ENV[@]}"
-  done
-else
+      --test-output-dir "$ARTIFACTS/$pass/50-scanner-sign-out" "${COMMON_ENV[@]}"
+  fi
+done
+if [[ "$CAPTURE_SCANNER" != "1" ]]; then
   echo "⏭  Skipping scanner flow (set CAPTURE_SCANNER=1 to grant a Зміна + capture the kiosk)"
 fi
 
