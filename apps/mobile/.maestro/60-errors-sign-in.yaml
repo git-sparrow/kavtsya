@@ -72,7 +72,7 @@ tags:
     commands:
       - tapOn:
           id: '^sign-in\.code$'
-      - eraseText: 6
+      - eraseText: 8
       - inputText: ${WRONG_CODE}
       - extendedWaitUntil:
           visible:

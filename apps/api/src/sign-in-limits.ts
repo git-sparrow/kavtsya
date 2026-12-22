@@ -20,8 +20,7 @@ export async function reserveAttempt(
     );
     await client.query(`
       delete from sign_in_attempts
-      where (kind = 'send' and attempted_at <= statement_timestamp() - interval '1 hour')
-         or (kind = 'guess' and attempted_at <= statement_timestamp() - interval '24 hours')
+      where attempted_at <= statement_timestamp() - interval '1 hour'
     `);
     const {
       rows: [usage],
@@ -31,7 +30,7 @@ export async function reserveAttempt(
       cooling: boolean;
     }>(
       `
-      select count(*) filter (where kind = 'guess') >= 10 as locked,
+      select count(*) filter (where kind = 'guess') >= 15 as locked,
              count(*) filter (where kind = 'send') >= $2 as capped,
              count(*) filter (where kind = 'send' and
                attempted_at > statement_timestamp() - $3 * interval '1 second') > 0 as cooling

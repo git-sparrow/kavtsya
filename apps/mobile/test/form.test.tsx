@@ -37,8 +37,8 @@ it("replaces the hint and spoken label without losing the value", () => {
         <TextField
           testID="code"
           label="Код"
-          hint="6 цифр."
-          value="123456"
+          hint="8 цифр."
+          value="12345678"
           error={error}
         />,
       ),
@@ -48,13 +48,13 @@ it("replaces the hint and spoken label without losing the value", () => {
   const visible = (text: string) =>
     root.container.queryAll((n) => n.children.includes(text));
   render();
-  expect(visible("6 цифр.")).toHaveLength(1);
-  expect(input().accessibilityLabel).toBe("Код. 6 цифр.");
+  expect(visible("8 цифр.")).toHaveLength(1);
+  expect(input().accessibilityLabel).toBe("Код. 8 цифр.");
   render("Спробуй ще раз.");
-  expect(visible("6 цифр.")).toHaveLength(0);
+  expect(visible("8 цифр.")).toHaveLength(0);
   expect(visible("Спробуй ще раз.")[0].props.testID).toBe("code.error");
   expect(input()).toMatchObject({
-    value: "123456",
+    value: "12345678",
     accessibilityLabel: "Код. Помилка: Спробуй ще раз.",
   });
   act(() => root.unmount());
@@ -150,7 +150,7 @@ it("keeps a busy field focusable and drops what is typed meanwhile", () => {
       <TextField
         testID="code"
         label="Код"
-        value="123456"
+        value="12345678"
         busy
         busyText="Перевіряємо код…"
         onChangeText={onChangeText}

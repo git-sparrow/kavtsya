@@ -76,14 +76,14 @@ re-run the suite on both platforms when you do.
 
 ```sh
 pnpm db:up && pnpm migrate && pnpm db:seed-demo # seeded demo world (seed-world.ts)
-DEV_SIGN_IN_CODE=123456 pnpm dev:api             # API on :3000
+DEV_SIGN_IN_CODE=12345678 pnpm dev:api           # API on :3000
 pnpm dev:mobile --no-dev --minify              # Metro; --no-dev is a no-op (see above)
 # …with the dev build booted on the simulator, then:
-DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
+DEV_SIGN_IN_CODE=12345678 apps/mobile/.maestro/capture.sh
 ```
 
-Use the same six-digit `DEV_SIGN_IN_CODE` for the local API and capture script.
-The app requests a code and submits it automatically on the sixth digit
+Use the same eight-digit `DEV_SIGN_IN_CODE` for the local API and capture script.
+The app requests a code and submits it automatically on the eighth digit
 (for curl, [`pnpm dev:sign-in`](../../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000)).
 Before the first flow, `capture.sh` clears sign-in attempts for
 `@kavtsya.test` addresses in the local database so each capture starts with a
@@ -95,7 +95,7 @@ below and `PASSES` to space-separated pass names. The script runs only matching
 flow/pass combinations. For example, this runs flow 60, the only large-text lens.
 
 ```sh
-FLOWS="60 62" PASSES=dark-large-text DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
+FLOWS="60 62" PASSES=dark-large-text DEV_SIGN_IN_CODE=12345678 apps/mobile/.maestro/capture.sh
 ```
 
 Leave either selector unset to include all values enabled by `THEMES`,
@@ -184,10 +184,10 @@ and logs, `maestro/suite.log` the whole suite's console output, plus `api.log` a
 
 ```sh
 pnpm db:up && pnpm migrate && pnpm db:seed-demo
-DEV_SIGN_IN_CODE=123456 pnpm dev:api
+DEV_SIGN_IN_CODE=12345678 pnpm dev:api
 pnpm dev:mobile --no-dev --minify
 (cd apps/mobile && npx expo run:android --no-bundler)   # debug build on a booted emulator
-MAESTRO_DEVICE=emulator-5554 THEMES=light LARGE_TEXT=0 CAPTURE_SCANNER=1 DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
+MAESTRO_DEVICE=emulator-5554 THEMES=light LARGE_TEXT=0 CAPTURE_SCANNER=1 DEV_SIGN_IN_CODE=12345678 apps/mobile/.maestro/capture.sh
 ```
 
 ### Scanner lens
@@ -199,7 +199,7 @@ Scanner Mode only exists during an active Зміна. Run with `CAPTURE_SCANNER=
 kiosk has no Settings gear for the sign-out reset to use.
 
 ```sh
-CAPTURE_SCANNER=1 DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
+CAPTURE_SCANNER=1 DEV_SIGN_IN_CODE=12345678 apps/mobile/.maestro/capture.sh
 ```
 
 To keep the suite re-runnable, `capture.sh` first runs `demo-shift end` — the

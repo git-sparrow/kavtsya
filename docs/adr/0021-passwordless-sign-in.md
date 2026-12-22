@@ -1,8 +1,8 @@
 # 0021 — Passwordless sign-in
 
-Decided 2026-12-12 (#26).
+Decided 2026-12-12 (#26). Code length and guess limits changed 2026-12-22 (#558).
 
-Use a six-digit email code for both first and returning visits. Proof of
+Use an eight-digit email code for both first and returning visits. Proof of
 mailbox access creates the account on first use. Ask for a missing name
 after sign-in so the greeting and Barista Roster can identify the person.
 Remove password sign-in, registration and recovery. Show configured Apple and Google
@@ -35,10 +35,23 @@ and is consumed on success. A resend replaces it.
 
 Postgres shares limits across API processes for each lowercased address,
 including App Review and development. Allow one send every 30 seconds
-and five per rolling hour. Ten failed guesses in a rolling 24 hours block
-both sending and verifying until fewer than ten remain. Reserve guesses
-before verification to count concurrent requests, keeping only invalid
-and exhausted guesses after a response. Prune expired entries on write.
+and five per rolling hour. Fifteen wrong guesses in a rolling hour block
+both sending and verifying until fewer than fifteen remain, so one lockout
+lasts at most an hour. Reserve guesses before verification to count
+concurrent requests, and keep only those that compared a wrong code with a
+live one. Prune expired entries on write.
+
+These limits replace six digits and ten failures per 24 hours, under which a
+stranger could lock an address for a day. Fifteen guesses an hour is 360 a
+day against 10^8 codes, about 1 in 277,778 per address per day. The old
+limits gave 1 in 100,000. A limit per address and source was rejected
+because guessing from many sources would raise the odds.
+
+**Remaining risk.** A stranger who knows an address can request codes and
+spend their guesses, which locks the address again each hour for as long as
+they continue. Using up the five sends blocks new codes for up to an hour
+without a guess.
+Existing sessions and Apple or Google sign-in keep working.
 
 On shared café Wi-Fi, allow 20 requests per IP per 60 seconds on each
 OTP route and on social sign-in in production. Better Auth 1.7.29 applies custom rules after
