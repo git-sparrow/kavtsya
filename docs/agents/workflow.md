@@ -90,6 +90,8 @@ to merge or expands the task the user authorized.
    overwrite unfamiliar changes.
 3. Give the next tool the handoff below. The reviewer reads the actual diff
    against the base and checks the acceptance criteria and verification evidence.
+   Include a one-line **Scope** in the PR description. The reviewer uses it to
+   decide which findings belong to the PR.
    Use the other tool or a fresh agent. Start the review read-only and transfer
    edit ownership explicitly before fixes. With
    `skills:cross-review` (from the `skills@git-sparrow` plugin) the edit owner
@@ -106,9 +108,11 @@ to merge or expands the task the user authorized.
    to failure under conditions this repo can reach (marked unverified when a
    precondition is unchecked), or cites a project requirement or acceptance
    criterion and shows how the change violates it. Security, privacy and
-   data-integrity failures count even with no visible symptom. A pre-existing
-   failure outside the PR's purpose that the change does not worsen goes to an
-   issue, unless it concerns security or privacy. This repo is public: report
+   data-integrity failures count even with no visible symptom. A valid finding,
+   including a pre-existing failure, blocks the verdict only if the change
+   introduces or worsens it, it falls within the PR's stated **Scope**, or it
+   concerns security, privacy or data integrity.
+   File other valid findings as follow-up issues. This repo is public: report
    every security or privacy finding, pre-existing or new, only to the
    maintainer in private, and keep it out of issues, PR comments and linked
    review reports. The PR owner opens it ready for review and
