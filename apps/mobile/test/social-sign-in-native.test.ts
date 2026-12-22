@@ -8,8 +8,12 @@ const native = vi.hoisted(() => ({
   signInAsync: vi.fn(),
   getNativeModule: vi.fn(),
   platform: { OS: "ios" },
+  googleSignIn: { configure: vi.fn(), signIn: vi.fn() },
 }));
 
+vi.mock("@react-native-google-signin/google-signin", () => ({
+  GoogleSignin: native.googleSignIn,
+}));
 vi.mock("@/lib/auth-client", () => ({ apiFetch: native.apiFetch }));
 vi.mock("expo-router", () => ({}));
 vi.mock("expo-apple-authentication", () => ({
@@ -107,4 +111,14 @@ it("treats ERR_REQUEST_CANCELED as silent cancellation and preserves ERR_REQUEST
     .mockRejectedValueOnce(unknown);
   await expect(authorizeSocialSignIn("apple")).resolves.toBeNull();
   await expect(authorizeSocialSignIn("apple")).rejects.toBe(unknown);
+});
+
+it("treats Google's cancelled response as silent cancellation", async () => {
+  const { authorizeSocialSignIn } =
+    await import("@/features/account/social-sign-in-native");
+  native.googleSignIn.signIn.mockResolvedValue({
+    type: "cancelled",
+    data: null,
+  });
+  await expect(authorizeSocialSignIn("google")).resolves.toBeNull();
 });

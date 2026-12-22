@@ -103,7 +103,7 @@ export function RegisterCafeForm({
           busy={busy}
         />
       </View>
-      <Muted>Безкоштовно. Pro-функції — окремо, коли захочеш</Muted>
+      <Muted>Безкоштовно. Pro-функції поки недоступні</Muted>
     </View>
   );
 }

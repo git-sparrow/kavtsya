@@ -15,8 +15,22 @@ the image is [`apps/api/Dockerfile`](../apps/api/Dockerfile).
 
 Merge to `main`. Railway rebuilds the services whose watch paths changed, once
 the commit's GitHub checks pass. A failing migration stops the deploy and the
-previous version keeps serving. A failed deploy opens a `railway-deploy` issue
-for its service, which closes on the next successful deploy.
+previous version keeps serving. A failed or skipped deploy opens a
+`railway-deploy` issue for its service, which closes on the next successful
+deploy. A commit that touches none of the service's files does not close it.
+
+### A skipped deploy
+
+Railway waits for every GitHub check suite on the commit, not only `ci`
+([docs](https://docs.railway.com/deployments/github-autodeploys)), so an
+unrelated failure such as a Dependabot job skips the deploy. The commit status
+then says `Skipped - CI check suite failed`, and
+`railway deployment list -s <service> --json` shows it as `skippedReason`.
+
+If `ci` passed on `main`'s latest commit, deploy it by hand, once per service:
+`railway redeploy -s <service> --from-source`. If `ci` failed, fix `main`
+instead. We keep the gate because it also stops two PRs that pass alone but
+break together (#356).
 
 ### Refreshing Debian packages
 
@@ -165,8 +179,8 @@ together on Railway’s `api` service. Enable Apple before Google in production.
   `apksigner verify --print-certs --max-sdk-version 36` (plain `verify` fails
   on the post-quantum block). Each key upgrade adds keys, so add an Android
   client per new SHA-1 and keep the old ones. A missing client makes Google
-  sign-in fail on Android with `DEVELOPER_ERROR`. The app shows only a
-  connection error (#567); `adb logcat -d | grep GetTokenResponseHandler`
+  sign-in fail on Android with `DEVELOPER_ERROR`. Sentry then gets an event
+  tagged with the provider and code `10`; `adb logcat -d | grep GetTokenResponseHandler`
   shows Play services' reason. On 2026-12-17 an API 35
   emulator was refused until the previous key had a client (#26). Google asks
   for all three fingerprints
