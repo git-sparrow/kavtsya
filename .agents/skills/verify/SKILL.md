@@ -50,18 +50,13 @@ or the [full seed roster](../../../apps/api/scripts/seed-world.ts).
 
 ## 3. API surface (curl on :3000)
 
-With the local API started as above, request a code and exchange it for a
-session cookie. A new address creates an account on successful verification.
+With the local API started as above, sign in and keep the session cookie. A new
+address creates an account. The script reaches `localhost:$PORT` (3000) and
+refuses any other host.
 
 ```sh
-curl -fsS -o /dev/null http://localhost:3000/api/auth/email-otp/send-verification-otp \
-  -H 'content-type: application/json' \
-  -d '{"email":"demo.customer@kavtsya.test","type":"sign-in"}' &&
-curl -si http://localhost:3000/api/auth/sign-in/email-otp \
-  -H 'content-type: application/json' \
-  -d '{"email":"demo.customer@kavtsya.test","otp":"123456"}' \
-  | grep -i '^set-cookie'
-# then: curl -s http://localhost:3000/api/me/balances -H "cookie: <that cookie>"
+cookie=$(DEV_SIGN_IN_CODE=123456 pnpm -s dev:sign-in demo.customer@kavtsya.test) &&
+curl -s http://localhost:3000/api/me/balances -H "cookie: $cookie"
 ```
 
 Reuse the cookie across checks. Even with `DEV_SIGN_IN_CODE`, sends are

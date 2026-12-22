@@ -84,7 +84,7 @@ DEV_SIGN_IN_CODE=123456 apps/mobile/.maestro/capture.sh
 
 Use the same six-digit `DEV_SIGN_IN_CODE` for the local API and capture script.
 The app requests a code and submits it automatically on the sixth digit
-([email-otp requests](../../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000)).
+(for curl, [`pnpm dev:sign-in`](../../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000)).
 Allow 30 seconds between sends and at most five per rolling hour for each seeded account:
 `demo.customer@kavtsya.test` (Customer), `demo.owner@kavtsya.test` (CafeOwner),
 `pro.owner@kavtsya.test` (Pro CafeOwner, the error lens), `barista@kavtsya.test`
