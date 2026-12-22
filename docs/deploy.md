@@ -27,6 +27,24 @@ gives its status and `railway deployment list -s <service> --limit 1 --json` its
 commit. Region, cron schedule and image digest are only in `railway status --json`.
 (Checked on 2026-11-30 with Railway CLI 5.77.0 against `database-backup`.)
 
+### Verify obsolete password removal (maintainer)
+
+After the deploy that applies `0019_clear_account_passwords.sql`, verify it on
+the production database using only these aggregate and migration queries.
+
+```sql
+select count(*) as remaining_passwords
+from "account" where "password" is not null;
+
+select name, applied_at from schema_migrations
+where name = '0019_clear_account_passwords.sql';
+```
+
+Expect a count of zero and one migration row. Record the deployment commit,
+count, migration name and `applied_at` in the deployment record. Keep password
+values out of verification output. An application rollback cannot restore the
+cleared passwords. Backups taken before the migration can retain them until expiry.
+
 ## Changing infrastructure
 
 Edit `.railway/railway.ts`, then from the repo root:
