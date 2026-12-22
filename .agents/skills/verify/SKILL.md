@@ -92,8 +92,8 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
 
 - On iOS Simulator, run `pnpm sim:pin-keyboard [UDID]` before the first typed
   input. See the [keyboard notes](../../../docs/flows/README.md#writing-flows-against-this-app).
-- Prefer an existing recorded flow when it matches the acceptance criteria;
-  verify its account, app and device prerequisites before replay.
+- Prefer an existing [Maestro flow](../../../docs/flows/README.md) when it matches the
+  acceptance criteria; verify its account, app and device prerequisites before replay.
 - For any other runtime check, read [`docs/argent-howto.md`](../../../docs/argent-howto.md)
   and check the flow's prerequisites first.
 - For camera access, use `argent-settings-permissions` as directed by that skill.

@@ -166,10 +166,6 @@ Tips learned wiring this up (2026-07-10):
     short of the threshold — a single scan demos earn → redeem → Ворожка.
   - Also seeded: `pro.owner@` (Pro café + analytics history), `barista@` (rostered Barista),
     `new.owner@` / `new.customer@` (empty states) — see `seed-world.ts`.
-- **Recorded Expo Go flows** (`.argent/flows/`, replay with `e2e-execute`): `customer-qr-screen` and
-  `owner-to-scan-screen` walk from a fresh `open-url` to the respective screen. Prerequisites:
-  stack running (`db:up` + `dev:api` + Metro), demo world seeded, simulator booted, the account
-  named in the flow's `executionPrerequisite` signed in.
 
 ## The Mari design loop / Дизайн-цикл з Марі
 

@@ -109,8 +109,9 @@ to merge or expands the task the user authorized.
    precondition is unchecked), or cites a project requirement or acceptance
    criterion and shows how the change violates it. Security, privacy and
    data-integrity failures count even with no visible symptom. A valid finding,
-   including a pre-existing failure, blocks the verdict only if it falls within
-   the PR's stated **Scope** or concerns security, privacy or data integrity.
+   including a pre-existing failure, blocks the verdict only if the change
+   introduces or worsens it, it falls within the PR's stated **Scope**, or it
+   concerns security, privacy or data integrity.
    File other valid findings as follow-up issues. This repo is public: report
    every security or privacy finding, pre-existing or new, only to the
    maintainer in private, and keep it out of issues, PR comments and linked

@@ -35,7 +35,7 @@ A **stated guarantee** is an ADR, doc comment or code comment that promises beha
 
 ### Account linking by email
 
-- **Look for:** an identity linked to an existing account by matching email, or a first email verification that leaves unproven identities or sessions active.
-- **Fix:** allow email-based linking only when the provider is authoritative for the address. Otherwise decline the link and ask for an email code. Revoke unproven identities and sessions on first verification. See `mapProfileToUser` in `apps/api/src/auth.ts` and the session recheck in `apps/api/src/social-sign-in.ts` (checked alongside Better Auth 1.7.29's email-code cleanup on 2026-12-22).
+- **Look for:** an identity linked to an existing account by matching email outside the conditions in [ADR 0021](docs/adr/0021-passwordless-sign-in.md), or a first email verification that leaves unproven identities or sessions active.
+- **Fix:** link only when both sides verify the email and ADR 0021 accepts the provider's verification for that address. It accepts Apple's for any domain and Google's only for Gmail, Googlemail and Workspace. Otherwise decline the link and ask for an email code. A new provider needs its own entry in the ADR first. Revoke unproven identities and sessions on first verification. See `mapProfileToUser` in `apps/api/src/auth.ts` and `apps/api/src/social-sign-in.ts`.
 - **Why:** #560.
 
