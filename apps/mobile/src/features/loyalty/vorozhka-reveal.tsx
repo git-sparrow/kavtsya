@@ -114,7 +114,7 @@ function RevealBody({
           style={{
             fontSize: 12.5,
             fontFamily: fontFamily.body.regular,
-            color: t.c["text-muted"],
+            color: t.c.foreground,
             marginTop: 2,
             marginBottom: 18,
           }}
@@ -147,12 +147,15 @@ function RevealBody({
                   })
                 }
               />
-              <Button
-                title="Пізніше"
-                variant="quiet"
-                testID="vorozhka.later"
-                onPress={onDismiss}
-              />
+              {/* The transparent button can scroll across the glow. */}
+              <View style={{ backgroundColor: t.c.background }}>
+                <Button
+                  title="Пізніше"
+                  variant="quiet"
+                  testID="vorozhka.later"
+                  onPress={onDismiss}
+                />
+              </View>
             </>
           ) : (
             <Button
@@ -251,7 +254,7 @@ function ProgressCard({
       ) : (
         <>
           <BeanRow balance={fortune.balance} threshold={fortune.threshold} />
-          <Text style={{ fontSize: 12.5, color: t.c["text-secondary"] }}>
+          <Text style={{ fontSize: 12.5, color: t.c["card-text-secondary"] }}>
             <Text
               style={{
                 fontFamily: fontFamily.body.bold,

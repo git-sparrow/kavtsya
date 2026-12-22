@@ -10,7 +10,7 @@ import {
 } from "@/components/status-strip";
 import { Text } from "@/components/text";
 import { useNoticeLifetime } from "@/lib/use-notice-lifetime";
-import { useTheme } from "@/theme";
+import { CardGround, useTheme } from "@/theme";
 
 /**
  * A floating notice over a Mode surface: `StatusStrip` in a different placement —
@@ -34,9 +34,11 @@ import { useTheme } from "@/theme";
  * still running for the old one cannot dismiss it on finishing.
  */
 export function NoticeBanner(props: NoticeProps) {
-  return (
+  const card = (
     <NoticeCard key={`${props.title}\n${props.detail ?? ""}`} {...props} />
   );
+  // Only `info` floats on `surface`; the other intents bring their own tint.
+  return props.intent === "info" ? <CardGround>{card}</CardGround> : card;
 }
 
 type NoticeProps = {

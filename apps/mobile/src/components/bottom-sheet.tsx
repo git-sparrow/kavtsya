@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useTheme } from "@/theme";
+import { CardGround, useTheme } from "@/theme";
 
 /**
  * A bottom sheet (catalog §22): `surface` with `radius-xl` top corners, a drag
@@ -65,7 +65,7 @@ export function BottomSheet({
               marginBottom: t.space[2],
             }}
           />
-          {children}
+          <CardGround>{children}</CardGround>
         </Pressable>
       </Pressable>
     </Modal>

@@ -105,7 +105,7 @@ export default function OwnerCampaigns() {
               textAlign: "left",
               fontSize: t.font.size.base,
               lineHeight: t.font.size.base * t.font.lineHeight.snug,
-              color: t.c["text-secondary"],
+              color: t.c["card-text-secondary"],
             }}
           >
             Заповнюй тихі години: одне повідомлення — і твої постійні гості

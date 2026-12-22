@@ -150,7 +150,7 @@ function CafeRow({ cafe }: { cafe: CafeBalance }) {
         style={{
           fontSize: 13,
           fontFamily: fontFamily.body.regular,
-          color: t.c["text-muted"],
+          color: t.c["card-text-muted"],
         }}
       >
         {cafe.balance} {pluralizeUk(cafe.balance, BEAN_FORMS)} · ще {remaining}{" "}
@@ -166,7 +166,7 @@ function CafeRow({ cafe }: { cafe: CafeBalance }) {
  * so it was archived rather than deleted — the ledger stands and these Зернятка
  * are still the Customer's history. The card keeps the count visible and says
  * plainly why it can't move, because a balance that quietly disappeared would
- * read as Kavtsya losing it. Muted, no progress row, no CTA: nothing here is
+ * read as Kavtsya losing it. No progress row, no CTA: nothing here is
  * actionable, and offering a bean row would imply it could still fill.
  */
 function ClosedCafeRow({ cafe }: { cafe: CafeBalance }) {
@@ -175,7 +175,7 @@ function ClosedCafeRow({ cafe }: { cafe: CafeBalance }) {
     <View
       accessible
       accessibilityLabel={`${cafe.cafeName}. Кав'ярня закрилася. ${cafe.balance} ${pluralizeUk(cafe.balance, BEAN_FORMS)} залишаються в історії`}
-      style={{ ...cafeCardStyle(t), opacity: 0.72 }}
+      style={cafeCardStyle(t)}
     >
       <View
         style={{
@@ -190,7 +190,7 @@ function ClosedCafeRow({ cafe }: { cafe: CafeBalance }) {
             flexShrink: 1,
             fontSize: 16,
             fontFamily: fontFamily.body.semibold,
-            color: t.c["text-secondary"],
+            color: t.c.foreground,
           }}
         >
           {cafe.cafeName}
@@ -199,7 +199,7 @@ function ClosedCafeRow({ cafe }: { cafe: CafeBalance }) {
           style={{
             fontSize: 12,
             fontFamily: fontFamily.body.semibold,
-            color: t.c["text-muted"],
+            color: t.c.foreground,
           }}
         >
           ЗАКРИТО
@@ -209,7 +209,7 @@ function ClosedCafeRow({ cafe }: { cafe: CafeBalance }) {
         style={{
           fontSize: 13,
           fontFamily: fontFamily.body.regular,
-          color: t.c["text-muted"],
+          color: t.c.foreground,
         }}
       >
         Кав&apos;ярня закрилася. Твої {cafe.balance}{" "}
@@ -255,7 +255,7 @@ function RewardReadyCard({
         style={{
           fontSize: 13,
           fontFamily: fontFamily.body.regular,
-          color: t.c["text-secondary"],
+          color: t.c["card-text-secondary"],
         }}
       >
         {rewardLabel(cafe.reward)} · {cafe.threshold}{" "}

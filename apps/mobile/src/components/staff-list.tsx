@@ -24,7 +24,7 @@ export function staffMeta(t: ReturnType<typeof useTheme>) {
   return {
     fontSize: t.font.size.sm,
     fontFamily: fontFamily.body.regular,
-    color: t.c["text-muted"],
+    color: t.c["card-text-muted"],
   };
 }
 

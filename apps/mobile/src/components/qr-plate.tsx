@@ -131,7 +131,7 @@ export function QRPlate({
             style={{
               fontSize: 12,
               fontFamily: fontFamily.body.regular,
-              color: t.c["text-muted"],
+              color: t.c["card-text-muted"],
             }}
           >
             Код живий — оновлюється сам
@@ -142,7 +142,7 @@ export function QRPlate({
           style={{
             fontSize: 13,
             fontFamily: fontFamily.body.regular,
-            color: t.c["text-muted"],
+            color: t.c["card-text-muted"],
           }}
         >
           Готуємо твій код…
@@ -160,7 +160,7 @@ export function QRPlate({
             style={{
               fontSize: 13,
               fontFamily: fontFamily.body.regular,
-              color: t.c["text-muted"],
+              color: t.c["card-text-muted"],
               textAlign: "center",
             }}
           >

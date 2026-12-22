@@ -9,9 +9,6 @@ const KNOB = 26;
 const PAD = (TRACK_H - KNOB) / 2;
 
 /**
- * The settings switch knob + track (shared-component catalog §17): on = `primary`
- * track + white knob; off = a `border-strong` outline track + a muted knob.
- *
  * Purely presentational and hidden from assistive tech — the enclosing toggle
  * row is the actual `switch` (a single node with the label + caption + on/off
  * state), so the whole 52pt row is the target and a screen-reader hears one
@@ -59,7 +56,7 @@ export function Toggle({ value }: { value: boolean }) {
         justifyContent: "center",
         backgroundColor: value ? t.c.primary : "transparent",
         borderWidth: value ? 0 : 2,
-        borderColor: t.c["border-strong"],
+        borderColor: t.c["text-muted"],
       }}
     >
       <Animated.View
@@ -67,7 +64,9 @@ export function Toggle({ value }: { value: boolean }) {
           width: KNOB,
           height: KNOB,
           borderRadius: t.radius.full,
-          backgroundColor: value ? t.color.base.white : t.c["border-strong"],
+          backgroundColor: value
+            ? t.c["primary-foreground"]
+            : t.c["text-muted"],
           transform: [{ translateX }],
         }}
       />
