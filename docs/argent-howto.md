@@ -15,7 +15,7 @@ things, in priority order:
 Local mode, same philosophy as our vendored skills — everything travels with the repo, no
 per-machine global installs:
 
-- **`@swmansion/argent`** pinned **exactly** (`0.35.0`, pre-1.0 API churn) in the root
+- **`@swmansion/argent`** pinned **exactly** (`0.39.0`, pre-1.0 API churn) in the root
   `devDependencies`. `pnpm install` is the whole setup on a fresh clone.
 - **`.mcp.json`** (committed) registers the MCP server for Claude Code. It runs the project-local
   copy (`node node_modules/@swmansion/argent/dist/cli.js mcp`) — nothing machine-specific in it.
@@ -34,9 +34,12 @@ per-machine global installs:
   agent; `init` deletes the copy it shipped.
 - **`.codex/config.toml`** is rewritten by `init` as well: it registers the same MCP server for
   Codex, inlines the rules file into `developer_instructions` (Codex has no always-on rules file),
-  and writes a per-tool `approval_mode = "approve"` allowlist. That allowlist is Codex parity with
-  the `"allow": ["mcp__argent"]` Claude already has in `.claude/settings.json` — not a new
-  posture. `approve` there means *pre-approved*, not *asks for approval*: Codex accepts
+  and writes a per-tool `approval_mode = "approve"` allowlist. That allowlist follows
+  the `"allow": ["mcp__argent"]` Claude already has in `.claude/settings.json`, with three
+  exceptions we set back to `prompt` after `init`: `uninstall-app`, `clear-app-data` and
+  `system-settings`, which also act on a connected personal phone. `pnpm agents:check` fails
+  without them. They cover direct calls only: an e2e step can still run those tools.
+  `approve` there means *pre-approved*, not *asks for approval*: Codex accepts
   `auto | prompt | writes | approve` (read off the parse error from a deliberately bogus value, in
   an isolated `CODEX_HOME`, codex-cli 0.155.1, 2026-09-23), and `AppToolApproval::restrict_to` in
   `codex-rs/config/src/mcp_types.rs` makes `Approve` the identity of the restriction merge — it
@@ -49,18 +52,11 @@ per-machine global installs:
   tree-sitter, webtransport) — without those entries pnpm skips the builds and the MCP server
   won't start.
 
-**Pruned from the wizard's output** (restore any time by re-running
-`./node_modules/.bin/argent init --local`): `argent-tv-interact` and `argent-macos-app-interact`
-(no TV or Mac app, and none planned — Kavtsya is a phone app) and `.vscode/mcp.json` (gitignored anyway; nobody drives MCP from VS Code
-here). Everything else the wizard ships is vendored.
-
-That prune has to be **re-applied after each bump** — `argent init` restores the full wizard set,
-including skills added since the last run. Prune the directory in `.agents/skills/`, its
-`.claude/skills/` symlink, **and** its `skills-lock.json` entry; leaving the lock entry behind is
-the failure mode that makes the set look tracked when it is not. `pnpm agents:check` now asserts
-the prune outright (#263), so a forgotten re-prune fails the gate instead of silently widening
-the vendored set — and it sweeps the routing in **both** vendored files, since 0.25 inlines the
-same rules text into `.codex/config.toml`.
+**Pruned from the wizard's output:** `.vscode/mcp.json` (gitignored). The standalone
+`argent-tv-interact` and `argent-macos-app-interact` skills were pruned because Kavtsya
+targets phones. Argent 0.39 merged their references into `argent-targets`, which also
+covers our iOS and Android setup. Keep that skill intact. The old standalone directories,
+Claude symlinks and lock entries should stay absent, as checked by `pnpm agents:check`.
 
 The rule is **scoped to mobile work**, and that too is re-applied after each bump. `init` writes
 it with `alwaysApply: true`, which Claude Code ignores; a rule without `paths:` loads into every
@@ -68,33 +64,21 @@ session (checked 2026-11-16, code.claude.com/docs/en/memory). Replace that line 
 list (`apps/mobile/**`, `docs/flows/**`) so API- and web-only sessions skip it; mobile sessions
 still get it from a matching file read or the explicit read `AGENTS.md` asks for. `pnpm agents:check` asserts it (#430).
 
-A few of the vendored skills are worth calling out, because what they are for is not obvious from
-the name:
-
-- **`argent-android-emulator-setup`** — the stack is iOS **and** Android (see `AGENTS.md`), so the
-  emulator is a first-class target. It was pruned while #79 kept us iOS-first; that no longer
-  holds.
-- **`argent-settings-permissions`** — the app asks for camera (`expo-camera`, the CafeOwner scan
-  flow) and notifications (`expo-notifications`). This is the only way to pre-authorize, deny, or
-  reset those without walking the system Settings UI — including re-enabling one the user already
-  denied, which iOS never re-prompts for.
-- **`argent-screen-recording`** — mp4 of a flow. The Mari loop judges stills and screenshot diffs,
-  but motion is the thing a still cannot show: the scan-success moment and the Ворожка reveal
-  (#67) are both animations.
-- **`argent-ios-device-setup` / `argent-ios-device-interact`** — a **cabled physical iPhone**, not
-  a simulator (the pair arrived in 0.24 and was vendored on the 0.25.2 bump; see that release's
-  notes). Kept rather than pruned because the two things we cannot judge on a simulator are
-  exactly ours: a real camera reading a QR code, and push delivery. Hardware is app-scoped and
-  much narrower — every interaction starts with `launch-app`, and `paste`, `settings-permissions`,
-  `rotate`, `shake`, screen recording and every `debugger-*` / `*-profiler-*` / `native-*` tool do
-  not exist there (per the vendored `argent-ios-device-interact` SKILL.md, "Only these exist:").
+- **`argent-targets`** covers Android emulator setup, iOS simulator setup, and cabled
+  iPhone setup and interaction. The physical iPhone reference lists supported tools,
+  including screen recording, native profiling, and React profiling and debugging
+  through Metro. Change permissions for a physical iPhone in its Settings app.
+- **`argent-ui-testing`** covers screenshot diffs, screen recording, manual UI flows and
+  permissions. Use its permissions reference for camera (the CafeOwner scan flow) and
+  notifications on supported simulators and emulators.
+- **`argent-profiler`** covers native profiling, React profiling and React Native optimization.
 
 ### Argent flows vs the Maestro gallery
 
 We now have two flow systems, so keep the seam sharp rather than letting them drift into the same
 job (`docs/flows/README.md` owns the Maestro side):
 
-| | Argent e2e tests (`argent-create-e2e`, `argent-qa-e2e`) | Maestro (`apps/mobile/.maestro/`) |
+| | Argent e2e tests (`argent-create-e2e`) | Maestro (`apps/mobile/.maestro/`) |
 | --- | --- | --- |
 | Driven by | an agent, in-session | `capture.sh` / CI, headless |
 | Good for | authoring and replaying a path while iterating; profiling A/B; regression evidence from acceptance criteria | the committed per-role screenshot gallery and E2E smoke suite |
@@ -124,7 +108,7 @@ Prerequisites on the machine: macOS + Xcode (simulators), Node per root `package
 
 ```sh
 pnpm db:up          # local Postgres
-DEV_SIGN_IN_CODE=123456 pnpm dev:api # API on :3000 (runs migrations first)
+DEV_SIGN_IN_CODE=12345678 pnpm dev:api # API on :3000 (runs migrations first)
 pnpm dev:mobile     # Metro
 ```
 
@@ -157,8 +141,8 @@ Tips learned wiring this up (2026-07-10):
   the defined demo world — run it after any `db:reset`, or before a session to pin the state.
   `pnpm db:seed-demo-fresh` truncates the data tables first (clears accreted junk from past runs).
   See `apps/api/scripts/seed-world.ts` for the full roster. Enter the email, tap
-  «Продовжити з email» and type the local API’s `DEV_SIGN_IN_CODE` (`123456` above).
-  For the two email-otp requests, see the [curl example](../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000).
+  «Продовжити з email» and type the local API’s `DEV_SIGN_IN_CODE` (`12345678` above).
+  For a session cookie for curl, use [`pnpm dev:sign-in`](../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000).
   The two accounts you reach most:
   - CafeOwner `demo.owner@kavtsya.test` — **Free** café «Кавярня «Демо»» (threshold 5, reward =
     безкоштовний напій); the Plan-gate pitch side.
@@ -179,8 +163,8 @@ Tips learned wiring this up (2026-07-10):
 
 **EN summary:** Mari describes the change → Claude edits the screen → Claude opens it in the
 simulator and posts a screenshot → Mari judges and iterates. `argent-lens` presents multiple
-visual variants side-by-side for her to pick; `argent-screenshot-diff` guards refactors with
-before/after comparisons. The scan-success moment and the Ворожка reveal (#67) are the screens
+visual variants side-by-side for her to pick; the screenshot diff in
+`argent-ui-testing` guards refactors with before/after comparisons. The scan-success moment and the Ворожка reveal (#67) are the screens
 this loop is for.
 
 ## Updating Argent

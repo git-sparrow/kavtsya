@@ -1,6 +1,7 @@
 import {
   PERSON_NAME_MAX_LENGTH,
   personNameSchema,
+  SIGN_IN_CODE_LENGTH,
   SIGN_IN_RESEND_SECONDS,
 } from "@kavtsya/shared";
 import { useEffect, useRef, useState } from "react";
@@ -140,9 +141,9 @@ export function useSignInForm() {
 
   function enterCode(value: string) {
     if (state.step !== "code" || isSubmitting()) return;
-    const otp = value.replace(/\D/g, "").slice(0, 6);
+    const otp = value.replace(/\D/g, "").slice(0, SIGN_IN_CODE_LENGTH);
     setCode(otp);
-    if (otp.length !== 6) return;
+    if (otp.length !== SIGN_IN_CODE_LENGTH) return;
     form.start();
     function failure(error?: SignInFailure) {
       const message = failureMessage("verify", error);

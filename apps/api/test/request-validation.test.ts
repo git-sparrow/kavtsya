@@ -76,7 +76,7 @@ test("public signup rejects NUL without creating an account", async () => {
     body: JSON.stringify({
       email: "nul@example.com",
       name: "\u0000",
-      otp: "123456",
+      otp: "12345678",
     }),
   });
   expect(res.status).toBe(400);
@@ -112,7 +112,7 @@ test.each([
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams([
           ["email", "form@example.com"],
-          ["otp", "123456"],
+          ["otp", "12345678"],
           ...fields.map(([key, value]): [string, string] => [key, value]),
         ]).toString(),
       });
@@ -132,7 +132,7 @@ test("the code endpoint accepts JSON only", async () => {
     {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: "email=form@example.com&otp=123456",
+      body: "email=form@example.com&otp=12345678",
     },
   );
   expect(res.status).toBe(415);
@@ -236,7 +236,7 @@ test("a declared oversized content-length is rejected before an account exists",
   const before = await snapshotPublicTables(db);
   const body = JSON.stringify({
     email: "big@example.com",
-    otp: "123456",
+    otp: "12345678",
     name: "x".repeat(128 * 1024),
   });
   const res = await app.request("/api/auth/sign-in/email-otp", {

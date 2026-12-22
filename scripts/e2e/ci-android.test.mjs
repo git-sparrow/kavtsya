@@ -38,7 +38,7 @@ describe("ci-android.sh", () => {
         env: {
           ...process.env,
           PATH: `${bin}:${process.env.PATH}`,
-          DEV_SIGN_IN_CODE: "123456",
+          DEV_SIGN_IN_CODE: "12345678",
           APK: path.join(tmp, "app-debug.apk"),
           ARTIFACTS: path.join(tmp, "maestro"),
           SHOTS: path.join(tmp, "shots"),
