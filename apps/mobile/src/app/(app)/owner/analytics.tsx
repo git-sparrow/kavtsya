@@ -1,15 +1,14 @@
-import { type AnalyticsPeriod, CONTACT_EMAIL } from "@kavtsya/shared";
+import type { AnalyticsPeriod } from "@kavtsya/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Linking, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "@/components/button";
-import { OfferCard, PriceStrip } from "@/components/offer-card";
+import { OfferCard } from "@/components/offer-card";
 import { RoleHeader } from "@/components/role-header";
 import { Screen } from "@/components/screen";
 import { SegmentedControl } from "@/components/segmented-control";
 import { StatusStrip } from "@/components/status-strip";
-import { Muted } from "@/components/text";
 import { useMe } from "@/features/account/me-context";
 import {
   AnalyticsSkeleton,
@@ -19,9 +18,6 @@ import { useAnalytics } from "@/features/analytics/use-analytics";
 import { useTheme } from "@/theme";
 
 export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-fallback";
-
-/** Where a Free owner reaches Kavtsya about Pro — Telegram-first (grilling 2026-07-10). */
-const KAVTSYA_TELEGRAM_URL = "https://t.me/kavtsya";
 
 /** The two presets the API serves (#25), as the segmented control's options. */
 const PERIOD_OPTIONS: {
@@ -132,11 +128,11 @@ function ChartPreview() {
 }
 
 /**
- * The Free upgrade pitch (6a/6h) — the twin of the 5a Розсилка pitch: the shared
+ * The Free Pro pitch (6a/6h) — the twin of the 5a Розсилка pitch: the shared
  * `OfferCard` with a serif promise, the chart preview as proof, and a checklist
- * whose last line cross-sells Розсилка exactly as 5a cross-sells Аналітика. The
- * price strip carries the v1 upgrade path (ADR 0011): Pro is flipped by hand
- * after a Telegram conversation, so the numbers must be on the screen.
+ * whose last line cross-sells Розсилка exactly as 5a cross-sells Аналітика. No
+ * price, link or contact: the stores forbid sending people to pay outside them
+ * (#498).
  */
 function FreePitch() {
   return (
@@ -148,14 +144,7 @@ function FreePitch() {
       >
         <ChartPreview />
       </OfferCard>
-      <PriceStrip />
-      <View style={{ flex: 1 }} />
-      <Button
-        title="Написати нам у Telegram"
-        testID="analytics.telegram"
-        onPress={() => void Linking.openURL(KAVTSYA_TELEGRAM_URL)}
-      />
-      <Muted>або {CONTACT_EMAIL}</Muted>
+      <StatusStrip intent="info" title="Pro поки недоступний" silent />
     </>
   );
 }
@@ -164,7 +153,7 @@ function FreePitch() {
  * Analytics in CafeOwner Mode (#25, ADR 0011; redesign turns 4d/4e + 6a/6h).
  * On Pro — the 7/30-day segmented control, the active/new/repeat stat trio, and
  * the peak-hours histogram, derived live from the ledger. On Free — the same
- * screen is the upgrade pitch. A role header «АНАЛІТИКА · PRO» + café name; no
+ * screen is the Pro pitch. A role header «АНАЛІТИКА · PRO» + café name; no
  * logo, no bottom «Назад» (the header's back icon is the one way out). Renders
  * in the theme chosen in Settings → ВИГЛЯД, like the rest of the owner surface.
  */

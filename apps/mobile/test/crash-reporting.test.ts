@@ -1,10 +1,18 @@
+import type { ErrorEvent } from "@sentry/react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The one seam crash reports leave the app through (#217). The SDK is stubbed:
  * what is under test is what we hand it, not what it does with it.
  */
-const sentry = vi.hoisted(() => ({ init: vi.fn(), captureException: vi.fn() }));
+const sentry = vi.hoisted(() => ({
+  init: vi.fn(),
+  captureException: vi.fn(),
+  captureMessage:
+    vi.fn<
+      (message: string, context: Pick<ErrorEvent, "level" | "tags">) => void
+    >(),
+}));
 vi.mock("@sentry/react-native", () => sentry);
 
 const DSN = "https://key@o1.ingest.de.sentry.io/2";
@@ -61,4 +69,53 @@ describe("reportRenderError", () => {
 
     expect(sentry.captureException).toHaveBeenCalledWith(error);
   });
+});
+
+describe("reportNativeSignInError", () => {
+  it.each([
+    ["google", "10", { sign_in_provider: "google", sign_in_code: "10" }],
+    ["apple", undefined, { sign_in_provider: "apple" }],
+    [
+      "apple",
+      "ERR_REQUEST_MATCHED_EXCLUDED_CREDENTIAL",
+      {
+        sign_in_provider: "apple",
+        sign_in_code: "ERR_REQUEST_MATCHED_EXCLUDED_CREDENTIAL",
+      },
+    ],
+  ] as const)(
+    "keeps only %s's provider and available code %j as sign-in data",
+    async (provider, code, expectedTags) => {
+      const { crashReportPrivacy, reportNativeSignInError } = await load();
+
+      reportNativeSignInError(provider, code);
+
+      expect(sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
+        "Native sign-in failed",
+        { level: "error", tags: expectedTags },
+      );
+      expect(sentry.captureException).not.toHaveBeenCalled();
+
+      const [[message, { level, tags }]] = sentry.captureMessage.mock.calls;
+      const event = crashReportPrivacy.beforeSend({
+        type: undefined,
+        message,
+        level,
+        tags,
+        request: { headers: { authorization: "Bearer test-token" } },
+        extra: { email: "test@example.com", userId: "native-user" },
+        user: { id: "sdk-install-id", email: "test@example.com" },
+        breadcrumbs: [{ category: "console", message: "Native error details" }],
+      });
+
+      expect(event).toEqual({
+        type: undefined,
+        message: "Native sign-in failed",
+        level: "error",
+        tags: expectedTags,
+        user: { id: "sdk-install-id" },
+        breadcrumbs: [],
+      });
+    },
+  );
 });
