@@ -211,6 +211,19 @@ async function checkArgentVendoring() {
     '.claude/rules/argent.md must scope itself to mobile work with `paths:` (first entry "apps/mobile/**") — `argent init --local` drops it on every bump; re-apply it (docs/argent-howto.md)',
   );
 
+  assert(
+    !(await read(".claude/rules/argent.md")).includes("ignore this rule"),
+    '.claude/rules/argent.md must not tell agents to "ignore this rule": the file also holds "Own your devices and Metro". `argent init --local` writes that line back on every bump; point it at that section instead',
+  );
+  for (const tool of ["uninstall-app", "clear-app-data", "system-settings"]) {
+    assert(
+      codexConfig.includes(
+        `[mcp_servers.argent.tools.${tool}]\napproval_mode = "prompt"`,
+      ),
+      `.codex/config.toml must ask before Argent's ${tool}: it also works on a connected personal phone`,
+    );
+  }
+
   return argentSkills;
 }
 

@@ -15,12 +15,49 @@ the image is [`apps/api/Dockerfile`](../apps/api/Dockerfile).
 
 Merge to `main`. Railway rebuilds the services whose watch paths changed, once
 the commit's GitHub checks pass. A failing migration stops the deploy and the
-previous version keeps serving. A failed deploy opens a `railway-deploy` issue
-for its service, which closes on the next successful deploy.
+previous version keeps serving. A failed or skipped deploy opens a
+`railway-deploy` issue for its service, which closes on the next successful
+deploy. A commit that touches none of the service's files does not close it.
 
-Each build applies Debian's current security updates, so two builds of one
-commit can differ. Scan the image Railway built, not a local one: check the
-packages a scan flagged with `railway ssh -s api -- dpkg-query -W <package>`.
+### A skipped deploy
+
+Railway waits for every GitHub check suite on the commit, not only `ci`
+([docs](https://docs.railway.com/deployments/github-autodeploys)), so an
+unrelated failure such as a Dependabot job skips the deploy. The commit status
+then says `Skipped - CI check suite failed`, and
+`railway deployment list -s <service> --json` shows it as `skippedReason`.
+
+If `ci` passed on `main`'s latest commit, deploy it by hand, once per service:
+`railway redeploy -s <service> --from-source`. If `ci` failed, fix `main`
+instead. We keep the gate because it also stops two PRs that pass alone but
+break together (#356).
+
+### Refreshing Debian packages
+
+When a Debian advisory or scan identifies a fix available for a package in the
+API image, increment `DEBIAN_SECURITY_REFRESH` in the Dockerfile and merge the
+change. Never lower it: an old number can bring its old cached layer back. The Dockerfile is covered by `/apps/api/**` in the Railway watch paths,
+so the bump alone triggers the build. With an unchanged base image, the bump
+reruns the runtime upgrade and lets the dependency build reuse its cache.
+Without a bump, a build can reuse an older upgrade layer. A fresh run applies
+the updates available at build time, so two builds of one commit can differ.
+(Checked on 2026-12-22 against the repository config, the
+[Railway watch path docs](https://docs.railway.com/builds/build-configuration#configure-watch-paths)
+and the [Docker build argument docs](https://docs.docker.com/reference/dockerfile/#impact-on-build-caching).)
+
+In the build log, find the `RUN apt-get update && apt-get upgrade` step.
+`CACHED` means Docker reused the layer. A fresh run shows APT fetching package
+indexes and reporting its upgrade result, which can be zero upgrades.
+
+After each deploy, rescan the Railway-built image or verify the flagged packages
+on the deployed API. From the linked production environment, run
+`railway ssh -s api -- dpkg-query -W <package>` for each flagged package and
+compare the installed version with the Debian advisory's fixed version.
+Record the deployment commit, scan or package-version results, and the upgrade
+step from the build log for a refresh deploy. Local build logs show cache
+behavior. The Railway build log and deployed package evidence are the
+maintainer's verification. (SSH command options checked with
+`railway ssh --help` on CLI 5.77.0, 2026-12-22.)
 
 To read one service's deploy state, `railway service status -s <service> --json`
 gives its status and `railway deployment list -s <service> --limit 1 --json` its
@@ -160,8 +197,8 @@ together on Railway’s `api` service. Enable Apple before Google in production.
   `apksigner verify --print-certs --max-sdk-version 36` (plain `verify` fails
   on the post-quantum block). Each key upgrade adds keys, so add an Android
   client per new SHA-1 and keep the old ones. A missing client makes Google
-  sign-in fail on Android with `DEVELOPER_ERROR`. The app shows only a
-  connection error (#567); `adb logcat -d | grep GetTokenResponseHandler`
+  sign-in fail on Android with `DEVELOPER_ERROR`. Sentry then gets an event
+  tagged with the provider and code `10`; `adb logcat -d | grep GetTokenResponseHandler`
   shows Play services' reason. On 2026-12-17 an API 35
   emulator was refused until the previous key had a client (#26). Google asks
   for all three fingerprints

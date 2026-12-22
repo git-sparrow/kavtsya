@@ -25,7 +25,8 @@ RUN pnpm --filter @kavtsya/api build
 FROM node:24-trixie-slim
 
 # Debian security fixes reach the archive before the base image is
-# republished, so apply them at build time.
+# republished. Bump the argument to invalidate the cached upgrade.
+ARG DEBIAN_SECURITY_REFRESH=1
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 

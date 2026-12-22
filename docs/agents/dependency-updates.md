@@ -382,6 +382,9 @@ installed Expo camera/autolinker sources.
 Core recipe:
 
 ```bash
+# From the repo root, first (see "Run the track a day after Expo publishes"):
+pnpm expo:ready            # are the targets old enough to install?
+
 # From apps/mobile:
 npx expo install --check   # detect drift against the installed SDK (report only)
 npx expo install --fix     # realign every Expo-governed package to the SDK's set
@@ -414,18 +417,30 @@ blesses: it is the freeze working, not an independent bump.
 
 ### Run the track a day after Expo publishes
 
-pnpm 11's `minimumReleaseAge` defaults to 24h, and the drift monitor fires because Expo
-just published. pnpm then offers to write a `minimumReleaseAgeExclude` list into
-`pnpm-workspace.yaml`. **Leave it out of the commit**: it waives the supply-chain guard
-for exactly the packages that reach native code, and it would grow on every run. The
-cutoff is rolling:
+`minimumReleaseAge: 1440` in `pnpm-workspace.yaml` rejects a version published less
+than 24 hours ago, and the drift monitor fires when Expo has just published. The
+monitor only says that drift exists, and keeps doing so for a fresh release.
+Whether it can be installed is a question for the moment you run the track, so
+start there, from the repo root:
 
 ```bash
-git checkout pnpm-workspace.yaml   # drop the block pnpm appended
-# …once 24h have passed since the release:
-pnpm install --frozen-lockfile     # same lockfile, now passes
+pnpm expo:ready
 ```
 
-The realigned lockfile needs no re-resolving. A committed too-fresh entry fails
-`pnpm install --frozen-lockfile` with `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`, so CI
-catches a bypass too.
+It changes nothing. It exits 1 with each too-fresh target and when it becomes
+eligible, and 2 when Expo's live version map or a publication time is unavailable.
+It reads the direct targets only, and Expo can publish again before you install,
+so pnpm remains the safeguard.
+
+If pnpm rejects an install, wait. **Commit no `minimumReleaseAgeExclude`**: it
+waives the supply-chain guard for exactly the packages that reach native code. In
+a terminal pnpm offers to add one; answer no.
+
+The delay applies to every install, so a security fix younger than 24 hours waits
+too.
+
+With pnpm 11.28.5 (run in an isolated store and cache, 2026-12-22): with the
+setting written out, a fresh install of a younger version fails with
+`ERR_PNPM_NO_MATURE_MATCHING_VERSION`, where the unwritten default installs it and
+adds the exclusion itself; `pnpm install --frozen-lockfile` fails on a younger
+locked version with `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`.
