@@ -8,13 +8,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { submitSocialSignIn } from "@/features/account/social-sign-in";
 import { type AppleCredential } from "@/features/account/social-sign-in-native";
 
-const { authorizeSocialSignIn, signIn } = vi.hoisted(() => ({
-  authorizeSocialSignIn: vi.fn(),
-  signIn: vi.fn(),
-}));
+const { authorizeSocialSignIn, platform, reportNativeSignInError, signIn } =
+  vi.hoisted(() => ({
+    authorizeSocialSignIn: vi.fn(),
+    platform: { OS: "ios" },
+    reportNativeSignInError: vi.fn(),
+    signIn: vi.fn(),
+  }));
+vi.mock("react-native", () => ({ Platform: platform }));
 vi.mock("@/features/account/social-sign-in-native", () => ({
   authorizeSocialSignIn,
 }));
+vi.mock("@/lib/crash-reporting", () => ({ reportNativeSignInError }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: { signIn: { social: signIn } },
 }));
@@ -57,19 +62,21 @@ describe("social sign-in", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.useFakeTimers();
+    platform.OS = "ios";
   });
   afterEach(() => {
     vi.useRealTimers();
   });
 
   it.each(["apple", "google"] as const)(
-    "returns to email without feedback or an API request when %s is cancelled",
+    "returns to email without feedback, an API request, or a report when %s is cancelled",
     async (provider) => {
       authorizeSocialSignIn.mockResolvedValueOnce(null);
       await expect(submitSocialSignIn(provider)).resolves.toEqual({
         step: "email",
       });
       expect(signIn).not.toHaveBeenCalled();
+      expect(reportNativeSignInError).not.toHaveBeenCalled();
     },
   );
 
@@ -136,6 +143,7 @@ describe("social sign-in", () => {
       state,
     );
     expect(signIn).toHaveBeenCalledTimes(1);
+    expect(reportNativeSignInError).not.toHaveBeenCalled();
   });
 
   it("keeps the held name and confirmation tied to the original Apple Account", async () => {
@@ -175,22 +183,31 @@ describe("social sign-in", () => {
   it.each([
     [
       "apple",
-      { code: "ERR_REQUEST_UNKNOWN" },
+      "ERR_REQUEST_UNKNOWN",
       "Увійди в Apple Account у Налаштуваннях або продовж з email.",
+      false,
     ],
     [
       "google",
-      { code: "PLAY_SERVICES_NOT_AVAILABLE" },
+      "PLAY_SERVICES_NOT_AVAILABLE",
       "Онови Сервіси Google Play або продовж з email.",
+      false,
     ],
-    ["google", { code: "DEVELOPER_ERROR" }, native],
-    ["apple", { code: "ERR_REQUEST_FAILED" }, native],
-    ["google", {}, native],
+    ["google", "7", connection, false],
+    ["google", "10", native, true],
+    ["apple", "ERR_REQUEST_FAILED", native, true],
+    ["google", undefined, native, true],
   ] as const)(
     "names the fix when %s's native sign-in fails with %j",
-    async (provider, error, detail) => {
+    async (provider, code, detail, shouldReport) => {
+      if (provider === "google") platform.OS = "android";
       authorizeSocialSignIn.mockRejectedValueOnce(
-        Object.assign(new Error(), error),
+        Object.assign(new Error("Native failure for test@example.com"), {
+          code,
+          email: "test@example.com",
+          token: "test-token",
+          user: "test-user",
+        }),
       );
       await expect(submitSocialSignIn(provider)).resolves.toEqual({
         step: "email",
@@ -200,8 +217,36 @@ describe("social sign-in", () => {
         },
       });
       expect(signIn).not.toHaveBeenCalled();
+      if (shouldReport)
+        expect(reportNativeSignInError).toHaveBeenCalledExactlyOnceWith(
+          provider,
+          code,
+        );
+      else expect(reportNativeSignInError).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    ["-1005", "NSURLErrorDomain", connection],
+    ["-1009", "NSURLErrorDomain", connection],
+    ["-1009", "OtherErrorDomain", native],
+    ["7", undefined, native],
+  ])("classifies Google iOS code %s in %s", async (code, domain, detail) => {
+    authorizeSocialSignIn.mockRejectedValueOnce(
+      Object.assign(new Error(), { code, domain }),
+    );
+    await expect(submitSocialSignIn("google")).resolves.toEqual({
+      step: "email",
+      error: { title: "Не вдалося увійти через Google", detail },
+    });
+    if (detail === connection)
+      expect(reportNativeSignInError).not.toHaveBeenCalled();
+    else
+      expect(reportNativeSignInError).toHaveBeenCalledExactlyOnceWith(
+        "google",
+        code,
+      );
+  });
 
   it("blames the connection when the sign-in request throws", async () => {
     authorizeSocialSignIn.mockResolvedValueOnce(google);
@@ -210,6 +255,7 @@ describe("social sign-in", () => {
       step: "email",
       error: { title: "Не вдалося увійти через Google", detail: connection },
     });
+    expect(reportNativeSignInError).not.toHaveBeenCalled();
   });
 
   it("sends only Google's ID token and enters the verified step on success", async () => {
