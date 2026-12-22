@@ -104,6 +104,12 @@ Set a non-secret value, such as a bucket name or endpoint, as `KEY=VALUE`.
 (`--stdin` usage checked with `--help` on Railway CLI 5.77.0, 2026-11-30; the `!`
 prompt behaviour seen on 2026-11-28.)
 
+Set the variable first, then seal it in the Railway dashboard. A sealed value
+reads as empty in both `railway variable list --json` and `railway run`. Validate
+the secret before sealing it, or rely on a boot-time check in the deployed
+service. On 2026-12-14, Railway CLI 5.77.0 showed no sealing flag in
+`railway variable set --help` and returned empty values through both read paths.
+
 Rotating `BETTER_AUTH_SECRET` signs everyone out; rotating `QR_TOKEN_SECRET`
 invalidates QR codes for at most one TTL.
 
