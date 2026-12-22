@@ -92,8 +92,8 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
 
 - On iOS Simulator, run `pnpm sim:pin-keyboard [UDID]` before the first typed
   input. See the [keyboard notes](../../../docs/flows/README.md#writing-flows-against-this-app).
-- Prefer an existing recorded flow when it matches the acceptance criteria;
-  verify its account, app and device prerequisites before replay.
+- Prefer an existing [Maestro flow](../../../docs/flows/README.md) when it matches the
+  acceptance criteria; verify its account, app and device prerequisites before replay.
 - For any other runtime check, read [`docs/argent-howto.md`](../../../docs/argent-howto.md)
   and check the flow's prerequisites first.
 - For camera access, use `argent-settings-permissions` as directed by that skill.
@@ -119,11 +119,12 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
   (`@expo/cli` 57.0.30). On 2026-11-28 a main-vs-PR screenshot comparison was
   really PR vs PR. Start Metro without `CI` for any before/after capture, or
   restart it after each branch switch.
+- After an app config change, run `npx expo prebuild --clean` before a local native build (Expo CLI 57.0.30's `ensureNativeProject.js` reuses existing native projects, checked 2026-12-22).
 - **`npx expo config --type introspect` is not evidence of native permissions.**
   With an old gitignored `apps/mobile/android/` it still lists permissions the
-  config removed, because `withPermissions` only adds (#401). Only a clean
-  prebuild in a scratch copy shows the real manifest:
-  `CI=1 npx expo prebuild --no-install --clean`.
+  config removed, because `withPermissions` only adds (#401). To inspect the
+  real manifest, use the clean prebuild above in a scratch copy with `CI=1`
+  and `--no-install`.
 - **Return on the scanner's member-code field accrues.** `scan.member-code-input`
   submits on Return exactly like «Нарахувати за кодом», so it records a real
   Purchase and Зернятко for that Customer. After such a check, run
