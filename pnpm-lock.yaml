@@ -159,6 +159,9 @@ importers:
       expo-apple-authentication:
         specifier: ~57.0.2
         version: 57.0.2(expo@57.0.34)(react-native@0.86.3(@types/react@19.2.17)(react@19.2.3))(react@19.2.3)
+      expo-build-properties:
+        specifier: ~57.0.24
+        version: 57.0.24(expo@57.0.34)
       expo-camera:
         specifier: ~57.0.6
         version: 57.0.6(patch_hash=253b223bf9a1561ff46d4d49025276c5f6007e423f64de8d070842e2c7972650)(expo@57.0.34)(react-native@0.86.3(@types/react@19.2.17)(react@19.2.3))(react@19.2.3)
@@ -3840,6 +3843,11 @@ packages:
       expo: '*'
       react: '*'
       react-native: '*'
+
+  expo-build-properties@57.0.24:
+    resolution: {integrity: sha512-It3ffT/i0ebJpTA2yiKVPBsKpeBNB6c7MDnHElOTXJVkM8+TT29oG4N4y20wUlDbTNjcMGGnLxuDyF28305tmw==}
+    peerDependencies:
+      expo: '*'
 
   expo-camera@57.0.6:
     resolution: {integrity: sha512-eswB77bOzQ2OEvll/hV5VnzywaICFnYF21HIwcyokebFcSTSMfGQk8+VW06DRec9JnWuRExs0QXlfxyMPjS6KQ==}
@@ -10657,6 +10665,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
       - typescript
+
+  expo-build-properties@57.0.24(expo@57.0.34):
+    dependencies:
+      '@expo/schema-utils': 57.0.3
+      expo: 57.0.34(@expo/dom-webview@57.0.1)(@expo/metro-runtime@57.0.19)(expo-mcp@0.2.4)(expo-router@57.0.32)(react-native-worklets@0.10.1(react-native@0.86.3(@types/react@19.2.17)(react@19.2.3))(react@19.2.3))(react-native@0.86.3(@types/react@19.2.17)(react@19.2.3))(react@19.2.3)(typescript@6.0.3)
+      resolve-from: 5.0.0
+      semver: 7.8.5
 
   expo-camera@57.0.6(patch_hash=253b223bf9a1561ff46d4d49025276c5f6007e423f64de8d070842e2c7972650)(expo@57.0.34)(react-native@0.86.3(@types/react@19.2.17)(react@19.2.3))(react@19.2.3):
     dependencies:

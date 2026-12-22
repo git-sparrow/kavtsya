@@ -61,6 +61,7 @@
       ],
       "expo-font",
       "expo-status-bar",
+      ["expo-build-properties", { "ios": { "enableSceneSupport": true } }],
       "./plugins/with-optional-push-entitlement",
       "@sentry/react-native/expo"
     ],
