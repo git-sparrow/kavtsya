@@ -67,7 +67,7 @@ jobs:
       # "Gate vs monitor" and "Pin the gate's expo-doctor".
       - name: Expo Doctor (project health, excl. SDK version match)
         if: steps.scope.outputs.scope != 'web'
-        run: npx expo-doctor@1.20.4
+        run: npx expo-doctor@1.20.6
         working-directory: apps/mobile
         env:
           EXPO_DOCTOR_SKIP_DEPENDENCY_VERSION_CHECK: "1"

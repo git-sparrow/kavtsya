@@ -57,7 +57,7 @@ done
 docker exec "$source_db" psql -U backup -d coffee --set=ON_ERROR_STOP=1 \
   --command='create table schema_migrations (name text primary key, applied_at timestamptz not null default now())' >/dev/null
 for migration in apps/api/migrations/*.sql; do
-  docker exec -i "$source_db" psql -U backup -d coffee --set=ON_ERROR_STOP=1 < "$migration" >/dev/null
+  docker exec -i "$source_db" psql -U backup -d coffee --set=ON_ERROR_STOP=1 --single-transaction < "$migration" >/dev/null
   filename=$(basename "$migration")
   docker exec "$source_db" psql -U backup -d coffee --set=ON_ERROR_STOP=1 \
     --command="insert into schema_migrations(name) values ('$filename')" >/dev/null

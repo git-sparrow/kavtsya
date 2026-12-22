@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+export const SIGN_IN_CODE_LENGTH = 8;
+export const signInCodeSchema = z
+  .string()
+  .regex(
+    new RegExp(`^\\d{${SIGN_IN_CODE_LENGTH}}$`),
+    `Expected exactly ${SIGN_IN_CODE_LENGTH} digits`,
+  );
 export const SIGN_IN_RESEND_SECONDS = 30;
 
 /**

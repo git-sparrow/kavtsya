@@ -23,8 +23,8 @@ export function createResendSender({
         from,
         to: [email],
         subject: `Код для входу в Кавцю: ${code}`,
-        text: `Твій код для входу: ${code}\n\n${expiry}\n${ignore}`,
-        html: `<div lang="uk" style="font-family: sans-serif"><p>Твій код для входу: <strong>${code}</strong></p><p>${expiry}</p><p>${ignore}</p></div>`,
+        text: `Твій восьмизначний код для входу: ${code}\n\n${expiry}\n${ignore}`,
+        html: `<div lang="uk" style="font-family: sans-serif"><p>Твій восьмизначний код для входу: <strong>${code}</strong></p><p>${expiry}</p><p>${ignore}</p></div>`,
       }),
       signal: AbortSignal.timeout(10_000),
     }).catch(() => {

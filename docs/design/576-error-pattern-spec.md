@@ -126,7 +126,7 @@ The timing rules follow the research doc, behaviour rows 1 and 2, and the modern
 
 **The value stays.** An error never clears what the person typed, and a failed submit never replaces the form.
 
-The 6-digit code is the one case with an extra step. It keeps its six digits and selects them with `TextInput.setSelection(0, 6)`, so the next digit replaces the old code. The error says «Перевір цифри», so the digits must stay visible. Today `use-sign-in-form.ts` clears them. Receipt: `setSelection(start, end)` is at `TextInput.d.ts:1075` in the installed `react-native@0.86.3`, read 2026-12-19.
+The 8-digit code is the one case with an extra step. It keeps its eight digits and selects them with `TextInput.setSelection(0, 8)`, so the next digit replaces the old code. The error says «Перевір цифри», so the digits must stay visible. Today `use-sign-in-form.ts` clears them. Receipt: `setSelection(start, end)` is at `TextInput.d.ts:1075` in the installed `react-native@0.86.3`, read 2026-12-19.
 
 **Several invalid fields.** After a failed submit, focus goes to the first invalid field in reading order. Every other invalid field shows its error too, but only the first one is announced (§1.6).
 
@@ -149,7 +149,7 @@ React Native 0.86 has no `aria-invalid` or `aria-describedby`; see the research 
 **One announcement per screen.** This is required by #576 and settled. Material's per-field Alert role is not used.
 
 1. **A submit fails on a field.** Focus moves to the first invalid field: `ref.focus()` and `AccessibilityInfo.sendAccessibilityEvent(ref, 'focus')`. Its label carries the error, so the focus move is the announcement.
-2. **Focus is already on that field**, as when the 6-digit code submits itself or someone presses Go. Nothing moves, so the shared announcer speaks the error instead.
+2. **Focus is already on that field**, as when the 8-digit code submits itself or someone presses Go. Nothing moves, so the shared announcer speaks the error instead.
 3. **Any other new error is announced once by the shared announcer.** That covers an error that appears on blur, and a form-level error with no field to focus.
 
 The shared announcer is the only place a form announces:
@@ -231,7 +231,7 @@ These rules are for Phase 4. `Screen` owns them, and forms call one `reveal(grou
 
    At 3.571 the register café header «Стати Кавоваром» is Cormorant at 86 pt. It takes three lines, 335 pt in all, and breaks «Кавовар|ом». That leaves 411 pt for a form-level strip that is 699 pt tall, so its recovery line would sit below the fold. When the header scrolls away, the whole strip fits.
 
-**Worked example: the 6-digit code on an iPhone 17 Pro.**
+**Worked example: the 8-digit code on an iPhone 17 Pro.**
 
 - The number pad covers about 308 pt, measured on `light/customer/e03`, where the keyboard's top edge is at about y = 566.
 - With a top inset of 62 (unverified), the viewport is 504 and the usable height is 472.
@@ -239,7 +239,7 @@ These rules are for Phase 4. `Screen` owns them, and forms call one `reveal(grou
 | Text size | Moment | Group height | Fits in 472? | What happens |
 | --- | --- | --- | --- | --- |
 | Default | after a wrong code | 18.9 + 8 + 48 + 8 + 37.8 (2 lines) = 121 | yes | The keyboard stays and nothing moves. |
-| Largest | typing | 67.5 + 8 + 110 + 8 + 135 (the 2-line hint «6 цифр. Код діє 5 хвилин.») = 329 | yes | The group sits above the keyboard. |
+| Largest | typing | 67.5 + 8 + 110 + 8 + 135 (the 2-line hint «8 цифр. Код діє 5 хвилин.») = 329 | yes | The group sits above the keyboard. |
 | Largest | after a wrong code | 67.5 + 8 + 110 + 8 + the stacked message (57 icon + 8 + 6 lines × 67.5) ≈ 664 | no | The keyboard closes. The viewport becomes 874 − 62 − 34 = 778 (usable 746). The group's bottom now sits 61 pt past the usable area, so reveal scrolls it up 61 pt. |
 
 **Line counts.** They come from Manrope's advance widths (`hmtx` in the app's own TTFs, without kerning) and greedy word wrapping. For example, «Перевір цифри» at 50 pt is 359 pt wide and does not fit in 354, so the message takes six lines.
@@ -254,12 +254,12 @@ Phase 4's large-text capture is the proof for the layout.
 
 Both code fields use one `TextInput` for the whole code, as [MWG sms-otp-form] and [MWG forms] advise. The format hint is in the slot below the field, as the maintainer decided on 2026-12-19. §1.8 keeps it above the keyboard.
 
-| | 6-digit email code | 8-character member code |
+| | 8-digit email code | 8-character member code |
 | --- | --- | --- |
 | Label | «Код із листа» | «Код гостя» |
-| Hint | «6 цифр. Код діє 5 хвилин.» | «Наприклад K7Q4-M2ZX» |
-| Input | `keyboardType="number-pad"`, `textContentType="oneTimeCode"`, `autoComplete="one-time-code"`, `maxLength={6}` | `autoCapitalize="characters"`, `autoCorrect={false}`, `returnKeyType="go"` |
-| Submit | by itself at 6 digits, as today | «Нарахувати за кодом», always shown (§3), or the keyboard's Go key |
+| Hint | «8 цифр. Код діє 5 хвилин.» | «Наприклад K7Q4-M2ZX» |
+| Input | `keyboardType="number-pad"`, `textContentType="oneTimeCode"`, `autoComplete="one-time-code"`, `maxLength={8}` | `autoCapitalize="characters"`, `autoCorrect={false}`, `returnKeyType="go"` |
+| Submit | by itself at 8 digits, as today | «Нарахувати за кодом», always shown (§3), or the keyboard's Go key |
 | Server refusal | field error, digits kept and selected (§1.5) | field error, code kept (§2.1) |
 
 With the hint below the field, the sign-in body text keeps only what the slot does not say: «Надіслали код на {email}.» Today the body also says «6 цифр» and «Код діє 5 хвилин».

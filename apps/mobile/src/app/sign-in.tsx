@@ -1,4 +1,8 @@
-import { EMAIL_MAX_LENGTH, PERSON_NAME_MAX_LENGTH } from "@kavtsya/shared";
+import {
+  EMAIL_MAX_LENGTH,
+  PERSON_NAME_MAX_LENGTH,
+  SIGN_IN_CODE_LENGTH,
+} from "@kavtsya/shared";
 import { FormErrorStrip } from "@/components/form-error";
 import { useTheme } from "@/theme";
 import { Keyboard, View } from "react-native";
@@ -175,7 +179,7 @@ function CustomerSignIn() {
             <TextField
               testID="sign-in.code"
               {...form.code}
-              hint="6 цифр. Код діє 5 хвилин."
+              hint={`${SIGN_IN_CODE_LENGTH} цифр. Код діє 5 хвилин.`}
               busy={busy}
               busyText={
                 state.busy === "verify" ? "Перевіряємо код…" : undefined
@@ -184,7 +188,9 @@ function CustomerSignIn() {
               textContentType="oneTimeCode"
               autoComplete="one-time-code"
               keyboardType="number-pad"
-              maxLength={6}
+              maxLength={SIGN_IN_CODE_LENGTH}
+              // Eight of the widest digits still fit a 320 pt screen.
+              maxFontSizeMultiplier={3}
             />
             <View>
               <FormErrorStrip error={form.formError} testID="sign-in.error" />

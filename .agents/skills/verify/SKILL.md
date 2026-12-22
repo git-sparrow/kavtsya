@@ -40,7 +40,7 @@ pnpm db:up             # local Postgres (docker compose); needs Docker running: 
 pnpm migrate           # apply schema changes before seeding
 pnpm db:seed-demo      # idempotent demo world (additive; safe to re-run mid-demo)
 # pnpm db:seed-demo-fresh   # wipe data tables then reseed — clears accreted junk
-DEV_SIGN_IN_CODE=123456 pnpm dev:api # API on :3000 (PORT=3001 for another) — runs migrations first (predev)
+DEV_SIGN_IN_CODE=12345678 pnpm dev:api # API on :3000 (PORT=3001 for another) — runs migrations first (predev)
 pnpm dev:mobile        # Metro on :8081 (--port 8082 for another; only needed for mobile surfaces)
 pnpm dev:stop          # when done: stops the servers this checkout started, and only those
 ```
@@ -50,18 +50,13 @@ or the [full seed roster](../../../apps/api/scripts/seed-world.ts).
 
 ## 3. API surface (curl on :3000)
 
-With the local API started as above, request a code and exchange it for a
-session cookie. A new address creates an account on successful verification.
+With the local API started as above, sign in and keep the session cookie. A new
+address creates an account. The script reaches `localhost:$PORT` (3000) and
+refuses any other host.
 
 ```sh
-curl -fsS -o /dev/null http://localhost:3000/api/auth/email-otp/send-verification-otp \
-  -H 'content-type: application/json' \
-  -d '{"email":"demo.customer@kavtsya.test","type":"sign-in"}' &&
-curl -si http://localhost:3000/api/auth/sign-in/email-otp \
-  -H 'content-type: application/json' \
-  -d '{"email":"demo.customer@kavtsya.test","otp":"123456"}' \
-  | grep -i '^set-cookie'
-# then: curl -s http://localhost:3000/api/me/balances -H "cookie: <that cookie>"
+cookie=$(DEV_SIGN_IN_CODE=12345678 pnpm -s dev:sign-in demo.customer@kavtsya.test) &&
+curl -s http://localhost:3000/api/me/balances -H "cookie: $cookie"
 ```
 
 Reuse the cookie across checks. Even with `DEV_SIGN_IN_CODE`, sends are
@@ -96,7 +91,7 @@ and permissions. Do not copy simulator IDs or assume another session's app mode.
   acceptance criteria; verify its account, app and device prerequisites before replay.
 - For any other runtime check, read [`docs/argent-howto.md`](../../../docs/argent-howto.md)
   and check the flow's prerequisites first.
-- For camera access, use `argent-settings-permissions` as directed by that skill.
+- For camera access, follow the permissions reference in `argent-ui-testing`.
 - **Observe device storage** (SecureStore) from the JS runtime with
   `debugger-evaluate`. The read is async, so park the result in a global with one
   call, then read the global with a second:
