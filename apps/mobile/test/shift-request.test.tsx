@@ -36,6 +36,7 @@ vi.mock("react-native", () => ({
   ActivityIndicator: "spinner",
   Platform: { OS: "ios" },
   StyleSheet: { create: (styles: unknown) => styles },
+  useWindowDimensions: () => ({ fontScale: 1 }),
   View: "view",
 }));
 vi.mock("@/components/back-header", () => ({ BackHeader: "header" }));
