@@ -119,4 +119,10 @@ async function main() {
   process.exitCode = result.code;
 }
 
-if (import.meta.main) await main();
+if (import.meta.main) {
+  await main().catch((error) => {
+    const { code, lines } = unknown(error.message);
+    console.log(lines.join("\n"));
+    process.exitCode = code;
+  });
+}
