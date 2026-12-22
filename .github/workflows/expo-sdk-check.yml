@@ -75,6 +75,7 @@ jobs:
             echo "via automation (see \`docs/agents/dependency-updates.md\`):"
             echo
             echo '```sh'
+            echo "pnpm expo:ready            # repo root: old enough to install yet?"
             echo "# from apps/mobile"
             echo "npx expo install --check   # report the drift"
             echo "npx expo install --fix     # realign to the SDK's known-good set"

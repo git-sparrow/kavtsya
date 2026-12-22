@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "./support/render-hook";
 vi.mock("react-native", () => ({
   AccessibilityInfo: { sendAccessibilityEvent: vi.fn() },
+  Platform: { OS: "android" },
 }));
 const announce = vi.fn();
 vi.mock("@/lib/announce", () => ({ announce }));
@@ -17,6 +18,7 @@ const authorizeSocialSignIn = vi.fn();
 vi.mock("@/features/account/social-sign-in-native", () => ({
   authorizeSocialSignIn,
 }));
+vi.mock("@/lib/crash-reporting", () => ({ reportNativeSignInError: vi.fn() }));
 vi.mock("@/lib/auth-client", () => ({
   authClient: {
     emailOtp: { sendVerificationOtp: send },
