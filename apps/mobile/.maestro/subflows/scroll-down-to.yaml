@@ -19,8 +19,11 @@ appId: ${APP_ID}
                 start: 50%, 55%
                 end: 50%, 20%
                 duration: 800
+      - assertVisible:
+          id: ${TARGET}
       # `notVisible` ends at the control's first visible edge, and a tap lands on
-      # its centre, so bring in the rest of it.
+      # its centre, so bring in the rest of it. A control whose edge shows from the
+      # start gets no swipe: the caller's next assertion catches a missed tap.
       - swipe:
           start: 50%, 55%
           end: 50%, 30%

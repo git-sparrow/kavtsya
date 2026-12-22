@@ -27,12 +27,20 @@ appId: ${APP_ID}
 # which covers the bottom of later screenshots and takes taps there (#585). Close it;
 # any other toast stays in view. The close button has no id: it is the part of the
 # toast's row to the right of the message.
+# It clears every logged error, so first require the badge a lone one has: more
+# than one shows a number instead of «!», and the flow stops there.
 - runFlow:
     when:
       platform: Android
       visible:
         text: "Can't perform a React state update.*hasn't mounted yet.*"
     commands:
+      - assertVisible:
+          text: "!"
+          childOf:
+            containsChild:
+              containsChild:
+                text: "Can't perform a React state update.*hasn't mounted yet.*"
       - tapOn:
           rightOf:
             text: "Can't perform a React state update.*hasn't mounted yet.*"

@@ -133,7 +133,7 @@ target with `MAESTRO_DEVICE=<udid or adb serial>`.
 | `50-scanner` | The Зміна kiosk + its member-code fallback (needs `CAPTURE_SCANNER=1`) |
 | `60-errors-sign-in` | Empty and malformed email, wrong code, too many wrong codes, the hourly send limit, a locked address, empty name |
 | `61-errors-onboarding` | An empty café name, and one cut at 80 characters; a join code of the wrong shape and an unknown one |
-| `62-errors-owner` | Malformed and unknown member code at the scan fallback, a Reward without details and one the API refuses (a zero discount), an empty campaign message |
+| `62-errors-owner` | Malformed and unknown member code at the scan fallback, a Reward without details and one with a zero discount (both caught in the app), an empty campaign message |
 
 Nothing in `40` is submitted, the delete confirm in `20` is always cancelled, and every
 error lens is refused before anything is written, so the suite is re-runnable against
@@ -289,7 +289,7 @@ Android 15, 2026-09-28.)
 - **Reach a control with `subflows/scroll-down-to.yaml`.** At the largest text size
   most controls start below the fold. `visible` is true from a control's first edge,
   while a tap lands on its centre, so the subflow swipes once more after the control
-  appears. It fails when ten swipes do not find it. `subflows/scroll-to-top.yaml` does
+  appears. It fails when ten swipes do not find the control. `subflows/scroll-to-top.yaml` does
   the same for a header control. After a push, wait for the screen's header, not for a
   control further down.
 - **Don't trust `scrollUntilVisible` on Android.** Under Maestro 2.7.0 it once

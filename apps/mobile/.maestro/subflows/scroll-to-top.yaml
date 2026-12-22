@@ -11,6 +11,8 @@ appId: ${APP_ID}
       - swipe:
           start: 50%, 25%
           end: 50%, 75%
+- assertVisible:
+    id: ${TARGET}
 # A half-scrolled header is visible already, but a tap on its centre can miss.
 - swipe:
     start: 50%, 25%
