@@ -1,9 +1,13 @@
 # Errors — every sign-in validation state reachable on demand (#576): empty
-# email, malformed email, wrong code, too many wrong codes, empty name.
+# email, malformed email, wrong code, too many wrong codes, the hourly send limit,
+# a locked address, empty name.
 #
 # The code and name states sign in with fresh addresses built from capture.sh's
-# RUN_TAG, so no seeded account's send limit or guess lock is touched. The name
+# RUN_TAG, so no seeded account's send limit or guess lock is touched. capture.sh
+# spends the budgets of the errors.hourly and errors.locked addresses. The name
 # state creates one nameless account per pass, which the next flow's reset signs out.
+# Every screenshot waits for the keyboard and the scroll to the error to settle: at
+# large text the keyboard covers the message until then.
 appId: ${APP_ID}
 tags:
   - errors
@@ -23,6 +27,8 @@ tags:
     text: ".*Введи email[.].*"
 - assertVisible:
     id: '^sign-in\.email$'
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/customer/e01-sign-in-empty-email
 - tapOn:
     id: '^sign-in\.email$'
@@ -41,6 +47,8 @@ tags:
 - assertVisible:
     id: '^sign-in\.email$'
     text: "olena@"
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/customer/e02-sign-in-malformed-email
 - tapOn:
     id: '^sign-in\.email$'
@@ -65,6 +73,8 @@ tags:
 - assertVisible:
     id: '^sign-in\.code$'
     text: "${WRONG_CODE}"
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/customer/e03-sign-in-wrong-code
 # allowedAttempts: 3 in apps/api/src/auth.ts; the fourth guess spends the code.
 - repeat:
@@ -88,6 +98,13 @@ tags:
     text: ".*Забагато спроб.*"
 - assertVisible:
     text: ".*Зачекай хвилину й надішли запит на новий код[.].*"
+# At large text the strip is taller than the space above the keyboard. A tap on
+# its top, which is inert and in view, closes the keyboard.
+- tapOn:
+    id: '^sign-in\.error$'
+    point: "50%, 10%"
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/customer/e04-sign-in-too-many-attempts
 # At large text the strip's top is aligned above the keyboard, so the field sits
 # above it. Swipe in the strip's area, clear of the keyboard.
@@ -103,6 +120,44 @@ tags:
 - assertVisible:
     id: '^sign-in\.code$'
     text: "${WRONG_CODE}"
+- runFlow: subflows/reset-to-signed-out.yaml
+- tapOn:
+    id: '^sign-in\.email$'
+- inputText: "errors.hourly+${RUN_TAG}@kavtsya.test"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: '^sign-in\.error$'
+    timeout: 20000
+- assertVisible:
+    text: ".*На цю адресу вже надіслали 5 кодів за годину.*"
+- assertVisible:
+    text: ".*Спробуй пізніше[.].*"
+- tapOn:
+    id: '^sign-in\.error$'
+    point: "50%, 10%"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${SHOTS}/customer/e06-sign-in-hourly-limit
+- runFlow: subflows/reset-to-signed-out.yaml
+- tapOn:
+    id: '^sign-in\.email$'
+- inputText: "errors.locked+${RUN_TAG}@kavtsya.test"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: '^sign-in\.error$'
+    timeout: 20000
+- assertVisible:
+    text: ".*Забагато невдалих спроб для цієї адреси.*"
+- assertVisible:
+    text: ".*Спробуй ще раз через годину[.].*"
+- tapOn:
+    id: '^sign-in\.error$'
+    point: "50%, 10%"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${SHOTS}/customer/e07-sign-in-address-locked
 - runFlow: subflows/reset-to-signed-out.yaml
 - runFlow:
     file: subflows/sign-in.yaml
@@ -125,4 +180,6 @@ tags:
     text: ".*Введи своє ім’я[.].*"
 - assertVisible:
     id: '^sign-in\.name$'
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/customer/e05-sign-in-empty-name

@@ -88,11 +88,16 @@ The app requests a code and submits it automatically on the eighth digit
 Before the first flow, `capture.sh` clears sign-in attempts for
 `@kavtsya.test` addresses in the local database so each capture starts with a
 fresh code budget. Each seeded account used by the capture needs one code per
-enabled theme. The large-text sign-in lens uses fresh addresses per pass.
+enabled theme, or two with the large-text passes. The sign-in lens uses fresh
+addresses per pass. Before that lens, `capture.sh` spends the hourly code limit of one
+of its addresses and the guess limit of another, through the API's own limiter, so
+neither state waits out real cooldowns. The script behind it refuses a non-local
+database and any address outside `@kavtsya.test`.
 
 To rerun a subset, set `FLOWS` to space-separated flow numbers from the table
 below and `PASSES` to space-separated pass names. The script runs only matching
-flow/pass combinations. For example, this runs flow 60, the only large-text lens.
+flow/pass combinations. For example, this runs two error lenses at the largest text
+size in the dark theme.
 
 ```sh
 FLOWS="60 62" PASSES=dark-large-text DEV_SIGN_IN_CODE=12345678 apps/mobile/.maestro/capture.sh
@@ -102,8 +107,8 @@ Leave either selector unset to include all values enabled by `THEMES`,
 `LARGE_TEXT`, and `CAPTURE_SCANNER`. If no flow matches, the script lists the
 available flow numbers and pass names before starting any flow.
 
-Every flow runs once per system theme, and the sign-in error lens runs again at the
-largest accessibility text size (the other error lenses follow in #579): `THEMES="light dark"` and `LARGE_TEXT=1` by default; CI runs
+Every flow runs once per system theme, and the three error lenses run again at the
+largest accessibility text size: `THEMES="light dark"` and `LARGE_TEXT=1` by default; CI runs
 `THEMES=light LARGE_TEXT=0`. `capture.sh` sets the appearance through `xcrun simctl
 ui` on iOS and `adb shell cmd uimode` / `settings put system font_scale` on Android,
 and restores light at the default size on exit. A run stops at the first failed
@@ -126,9 +131,9 @@ target with `MAESTRO_DEVICE=<udid or adb serial>`.
 | `30-owner` | CafeOwner home + all six operator subscreens, incl. both Pro gates, and Settings |
 | `40-owner-onboarding` | The two Settings on-ramps: register a Café, join one as Barista |
 | `50-scanner` | The Зміна kiosk + its member-code fallback (needs `CAPTURE_SCANNER=1`) |
-| `60-errors-sign-in` | Empty and malformed email, wrong code, too many wrong codes, empty name |
-| `61-errors-onboarding` | A café name over 80 characters; a join code of the wrong shape and an unknown one |
-| `62-errors-owner` | Malformed and unknown member code at the scan fallback, a Reward without details and one the API refuses (a zero discount), an empty campaign message |
+| `60-errors-sign-in` | Empty and malformed email, wrong code, too many wrong codes, the hourly send limit, a locked address, empty name |
+| `61-errors-onboarding` | An empty café name, and one cut at 80 characters; a join code of the wrong shape and an unknown one |
+| `62-errors-owner` | Malformed and unknown member code at the scan fallback, a Reward without details and one with a zero discount (both caught in the app), an empty campaign message |
 
 Nothing in `40` is submitted, the delete confirm in `20` is always cancelled, and every
 error lens is refused before anything is written, so the suite is re-runnable against
@@ -209,17 +214,17 @@ opens on a normal mode home.
 
 ### Writing flows against this app
 
-Ten things cost real debugging time here; they are worth knowing before editing
+Eleven things cost real debugging time here; they are worth knowing before editing
 a flow. (Checked against Maestro 2.6.1 / iOS 26.5, 2026-09-04; the tap-delivery
 and keyboard-layout notes 2026-09-07; the two Android notes against Maestro 2.7.0 /
 Android 15, 2026-09-28.)
 
 - **Target `testID`s, not copy.** The flows now select by `id:` throughout — the app
   carries a `testID` on essentially every control, so a redesign turn that rewrites
-  Ukrainian copy no longer breaks the gallery. `id` is *regex-based and unanchored*,
-  so anchor any id that is a prefix of another (`^settings\.delete-account$` would
-  otherwise also match `settings.delete-account.dialog.cancel`), and single-quote it
-  in YAML so `\.` survives.
+  Ukrainian copy no longer breaks the gallery. `id` is a *regex that must
+  match the whole id*: `^owner-home\.` found nothing while `owner-home.settings` was on
+  screen, and `^owner-home\..+$` found it (Maestro 2.7.0, iOS 26.5, 2026-12-22).
+  Single-quote it in YAML so `\.` survives.
 - **The id vocabulary is `<screen>.<element>`,** kebab-case in each segment (#125) —
   `customer-home.settings`, `sign-in.submit`, `program-config.save`,
   `scan.member-code-input`, `scanner.end-shift`. The *screen* segment comes from the
@@ -281,6 +286,12 @@ Android 15, 2026-09-28.)
   its bundle from Metro cold: 8–16s per launch on a Pixel 9 AVD, 30.9s at worst
   (#246). The reset subflow waits 60s for that reason; keep first-paint waits
   generous and let the element assertions do the checking.
+- **Reach a control with `subflows/scroll-down-to.yaml`.** At the largest text size
+  most controls start below the fold. `visible` is true from a control's first edge,
+  while a tap lands on its centre, so the subflow swipes once more after the control
+  appears. It fails when ten swipes do not find the control. `subflows/scroll-to-top.yaml` does
+  the same for a header control. After a push, wait for the screen's header, not for a
+  control further down.
 - **Don't trust `scrollUntilVisible` on Android.** Under Maestro 2.7.0 it once
   reported ElementNotFound for its full timeout while its own hierarchy dump held
   the target on screen. `20-customer-core` scrolls to the Settings gear with the

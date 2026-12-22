@@ -21,8 +21,12 @@ tags:
     id: "owner-home.scan"
 - extendedWaitUntil:
     visible:
-      id: '^scan\.member-code-input$'
+      id: "scan.viewfinder"
     timeout: 20000
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^scan\.member-code-input$'
 - tapOn:
     id: '^scan\.member-code-input$'
 - inputText: "K7Q"
@@ -41,6 +45,8 @@ tags:
 - assertVisible:
     id: '^scan\.member-code-input$'
     text: "K7Q"
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/owner/e20-scan-malformed-code
 - tapOn:
     id: '^scan\.member-code-input$'
@@ -62,26 +68,24 @@ tags:
 - assertVisible:
     id: '^scan\.member-code-input$'
     text: "ZZZZ-ZZZZ"
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/owner/e21-scan-unknown-code
-# hideKeyboard on iOS swipes mid-screen; Maestro docs recommend tapOn instead.
-- tapOn:
-    point: "50%, 20%"
+# The exit sits at the bottom, under the keyboard. A tap on the header closes it.
 - repeat:
-    times: 4
-    while:
-      notVisible:
-        id: "scan.back"
+    times: 2
     commands:
       - swipe:
-          start: 50%, 30%
-          end: 50%, 70%
-- extendedWaitUntil:
-    visible:
-      id: "scan.back"
-    timeout: 10000
-- waitForAnimationToEnd:
-    timeout: 5000
+          start: 50%, 25%
+          end: 50%, 75%
+- tapOn:
+    point: "50%, 12%"
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^scan\.back$'
 # The bounded loop lands the back tap on this screen; see 30-owner.yaml (#249).
+# The home keeps its scroll position, so any of its controls proves the return.
 - repeat:
     times: 3
     while:
@@ -92,41 +96,40 @@ tags:
           id: "scan.back"
       - extendedWaitUntil:
           visible:
-            id: "owner-home.settings"
+            id: '^owner-home\..+$'
           timeout: 6000
           optional: true
 - extendedWaitUntil:
     visible:
-      id: "owner-home.settings"
+      id: '^owner-home\..+$'
     timeout: 20000
 # 2. Program: a Reward that needs details, saved without them.
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^owner-home\.program$'
 - tapOn:
     id: "owner-home.program"
 - extendedWaitUntil:
     visible:
-      id: "program-config.reward.fixed_discount"
+      id: "program-config.back"
     timeout: 20000
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^program-config\.reward\.fixed_discount$'
 - tapOn:
     id: "program-config.reward.fixed_discount"
 # The details field appears only once the tap lands; without it, Save would
 # write the seeded Reward back.
-- extendedWaitUntil:
-    visible:
-      id: '^program-config\.reward-param$'
-    timeout: 10000
-- repeat:
-    times: 4
-    while:
-      notVisible:
-        id: "program-config.save"
-    commands:
-      - swipe:
-          start: 50%, 45%
-          end: 50%, 15%
-- extendedWaitUntil:
-    visible:
-      id: "program-config.save"
-    timeout: 10000
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^program-config\.reward-param$'
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^program-config\.save$'
 - tapOn:
     id: "program-config.save"
 - extendedWaitUntil:
@@ -141,6 +144,8 @@ tags:
     text: ".*Введи знижку[.].*"
 - assertVisible:
     id: '^program-config\.reward-param$'
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/owner/e22-program-reward-details-missing
 - tapOn:
     id: '^program-config\.reward-param$'
@@ -158,29 +163,34 @@ tags:
 - assertVisible:
     id: '^program-config\.reward-param$'
     text: "0"
-- takeScreenshot: ${SHOTS}/owner/e24-program-reward-rejected
-# Maestro taps an element's centre, which lies outside the viewport while the
-# header is half scrolled away, so scroll to the top unconditionally.
-- repeat:
-    times: 3
-    commands:
-      - swipe:
-          direction: DOWN
 - waitForAnimationToEnd:
-    timeout: 5000
+    timeout: 3000
+- takeScreenshot: ${SHOTS}/owner/e24-program-reward-rejected
+- runFlow:
+    file: subflows/scroll-to-top.yaml
+    env:
+      TARGET: '^program-config\.back$'
 - tapOn:
     id: "program-config.back"
 - extendedWaitUntil:
     visible:
-      id: "owner-home.settings"
+      id: '^owner-home\..+$'
     timeout: 20000
 # 3. Campaigns: send with no message.
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^owner-home\.campaigns$'
 - tapOn:
     id: "owner-home.campaigns"
 - extendedWaitUntil:
     visible:
-      id: "campaigns.send"
+      id: "campaigns.back"
     timeout: 20000
+- runFlow:
+    file: subflows/scroll-down-to.yaml
+    env:
+      TARGET: '^campaigns\.send$'
 - tapOn:
     id: "campaigns.send"
 - extendedWaitUntil:
@@ -195,4 +205,6 @@ tags:
     text: ".*Напиши повідомлення[.].*"
 - assertVisible:
     id: '^campaigns\.message$'
+- waitForAnimationToEnd:
+    timeout: 3000
 - takeScreenshot: ${SHOTS}/owner/e23-campaign-empty-message

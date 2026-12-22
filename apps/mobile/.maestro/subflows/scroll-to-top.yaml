@@ -1,0 +1,23 @@
+# Scroll to the top of the screen, where the header with TARGET (an id pattern)
+# scrolls with the content, and fail when TARGET is not there.
+appId: ${APP_ID}
+---
+- repeat:
+    times: 10
+    while:
+      notVisible:
+        id: ${TARGET}
+    commands:
+      - swipe:
+          start: 50%, 25%
+          end: 50%, 75%
+- assertVisible:
+    id: ${TARGET}
+# A half-scrolled header is visible already, but a tap on its centre can miss.
+- swipe:
+    start: 50%, 25%
+    end: 50%, 75%
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    id: ${TARGET}
