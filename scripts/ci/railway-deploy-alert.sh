@@ -2,15 +2,15 @@
 set -euo pipefail
 
 # Turns one Railway commit status into issue state (#421): one open issue per
-# failing service, commented on repeat failures, closed on recovery.
-# Env: CONTEXT STATE SHA MESSAGE TARGET_URL GH_TOKEN; optional REPO, GITHUB_RUN_ID.
+# undeployed service, commented on repeats, closed when a deploy succeeds.
+# Env: CONTEXT STATE DESCRIPTION SHA MESSAGE TARGET_URL GH_TOKEN; optional REPO, GITHUB_RUN_ID.
 
 case "$CONTEXT" in
   "kavtsya - "*) ;;
   *) exit 0 ;;
 esac
 
-title="Railway deploy failing: ${CONTEXT#kavtsya - }"
+title="Railway did not deploy: ${CONTEXT#kavtsya - }"
 repo_args=()
 [ -n "${REPO:-}" ] && repo_args=(--repo "$REPO")
 
@@ -23,11 +23,19 @@ trap 'rm -f "$body"' EXIT
 case "$STATE" in
   failure | error)
     {
+      echo "**${DESCRIPTION:-Deployment failed}**"
+      echo
+      if [[ "${DESCRIPTION:-}" == Skipped* ]]; then
+        echo "Railway never started this deploy, so production still runs the previous version. The check that failed may be unrelated to the code. If \`ci\` passed on this commit, redeploy it: [docs/deploy.md](https://github.com/${REPO:-git-sparrow/kavtsya}/blob/main/docs/deploy.md#a-skipped-deploy)."
+        echo
+      fi
       echo "Commit \`${SHA:0:7}\`: ${MESSAGE%%$'\n'*}"
       echo
       echo "[Railway deployment]($TARGET_URL)"
-      echo
-      echo "Railway keeps build logs for only 7 days on the current plan, so read them now."
+      if [[ "${DESCRIPTION:-}" != Skipped* ]]; then
+        echo
+        echo "Railway keeps build logs for only 7 days on the current plan, so read them now."
+      fi
       if [ -n "${GITHUB_RUN_ID:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
         echo
         echo "_Posted by [railway-deploy-alert](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)._"
@@ -40,6 +48,8 @@ case "$STATE" in
     fi
     ;;
   success)
+    # Railway also reports success when a commit touches none of the service's files.
+    [[ "${DESCRIPTION:-}" == "No deployment needed"* ]] && exit 0
     if [ -n "$number" ]; then
       echo "Recovered at \`${SHA:0:7}\`." >"$body"
       gh issue comment "$number" "${repo_args[@]}" --body-file "$body"
