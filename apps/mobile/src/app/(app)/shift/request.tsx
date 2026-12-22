@@ -31,6 +31,8 @@ export { ScreenErrorBoundary as ErrorBoundary } from "@/components/render-error-
 // Same React 19 strict-JSX workaround as scan-workstation.tsx.
 const CameraView = CameraViewBase as unknown as ComponentType<CameraViewProps>;
 
+type SubmissionSource = "typed" | "camera" | "switch";
+
 /** Corner brackets over the viewfinder — the «наведи камеру» framing (5e). */
 function ViewfinderBrackets() {
   const t = useTheme();
@@ -103,7 +105,7 @@ export default function ScanPosterScreen() {
   const t = useTheme();
   const { reloadShift } = useMode();
   const [permission, requestPermission] = useCameraPermissions();
-  const [sending, setSending] = useState(false);
+  const [sending, setSending] = useState<SubmissionSource | null>(null);
 
   const [manual, setManual] = useState(false);
   const [typedCode, setTypedCode] = useState("");
@@ -124,16 +126,24 @@ export default function ScanPosterScreen() {
     cafeName: string;
     currentCafeName: string;
   } | null>(null);
-  // The camera emits the same barcode many times a second — gate it.
-  const inFlight = useRef(false);
+  const cameraSession = useRef<object | null>({});
+  const inFlight = useRef<{
+    source: SubmissionSource;
+    done: Promise<SubmitOutcome<"code">>;
+  } | null>(null);
 
-  async function handleResult(result: PosterScanResult, posterCode: string) {
+  async function handleResult(
+    result: PosterScanResult,
+    posterCode: string,
+    isCurrent: () => boolean,
+  ) {
     if (result.status === "shift_started") {
-      // The new grant makes the dispatcher land on Scanner Mode.
+      // The Shift may have started even after the camera session was discarded.
       await reloadShift();
-      router.replace("/");
+      if (isCurrent()) router.replace("/");
       return;
     }
+    if (!isCurrent()) return;
     if (result.status === "switch_required") {
       setSwitchTo({
         posterCode,
@@ -161,37 +171,56 @@ export default function ScanPosterScreen() {
     });
   }
 
-  async function submit(
+  function submit(
     posterCode: string,
-    source: "typed" | "camera" | "switch",
-  ): Promise<SubmitOutcome<"code">> {
-    inFlight.current = true;
-    setSending(true);
-    try {
-      const result = await scanPoster(posterCode, source === "switch");
-      await handleResult(result, posterCode);
-      return { ok: true };
-    } catch (error) {
-      if (source === "typed" && error instanceof UnknownPosterError)
-        return { field: "code", error: error.message };
-      return {
-        form: formMessage(
-          error instanceof Error ? error.message : "Не вдалося обробити скан",
-        ),
-      };
-    } finally {
-      inFlight.current = false;
-      setSending(false);
+    source: SubmissionSource,
+    isCurrent = () => true,
+  ) {
+    const previous = inFlight.current;
+    setSending(source);
+    const done = send().finally(() => {
+      if (inFlight.current?.done !== done) return;
+      inFlight.current = null;
+      setSending(null);
+    });
+    inFlight.current = { source, done };
+    return done;
+
+    async function send(): Promise<SubmitOutcome<"code">> {
+      try {
+        // A discarded scan may still mutate the server, so serialize submissions.
+        if (previous) await previous.done;
+        const result = await scanPoster(posterCode, source === "switch");
+        await handleResult(result, posterCode, isCurrent);
+        return { ok: true };
+      } catch (error) {
+        if (source === "typed" && error instanceof UnknownPosterError)
+          return { field: "code", error: error.message };
+        return {
+          form: formMessage(
+            error instanceof Error ? error.message : "Не вдалося обробити скан",
+          ),
+        };
+      }
     }
   }
   function submitTypedCode() {
-    if (!inFlight.current)
+    if (!inFlight.current || inFlight.current.source === "camera")
       return form.submit(() => submit(normalizeMemberCode(typedCode), "typed"));
   }
   async function scan(code: string, source: "camera" | "switch") {
-    if (inFlight.current) return;
+    const session = cameraSession.current;
+    if (inFlight.current || (source === "camera" && !session)) return;
+    const isCurrent = () =>
+      source === "switch" || session === cameraSession.current;
     form.start();
-    form.apply(await submit(code, source));
+    const outcome = await submit(code, source, isCurrent);
+    if (isCurrent()) form.apply(outcome);
+  }
+  function changeEntryMode(manual: boolean) {
+    cameraSession.current = manual ? null : {};
+    form.apply({ ok: true });
+    setManual(manual);
   }
 
   // Terminal: the request landed (5f waiting-state) — the owner takes it from
@@ -263,14 +292,14 @@ export default function ScanPosterScreen() {
           <Button
             title={`Перейти в «${switchTo.cafeName}»`}
             testID="request.switch-confirm"
-            busy={sending}
+            busy={sending === "switch"}
             onPress={() => void scan(switchTo.posterCode, "switch")}
           />
         </View>
         <Button
           title="Скасувати"
           variant="quiet"
-          disabled={sending}
+          disabled={sending === "switch"}
           onPress={() => {
             form.apply({ ok: true });
             setSwitchTo(null);
@@ -302,48 +331,52 @@ export default function ScanPosterScreen() {
       }
       fixedHeader
     >
-      <Muted style={{ textAlign: "left" }}>
-        Бариста? Скануй постер Кавці біля каси своєї кав&apos;ярні.
-      </Muted>
+      {!manual && (
+        <>
+          <Muted style={{ textAlign: "left" }}>
+            Бариста? Скануй постер Кавці біля каси своєї кав&apos;ярні.
+          </Muted>
 
-      {/* The viewfinder — a fixed-dark framed card (a camera preview reads dark
+          {/* The viewfinder — a fixed-dark framed card (a camera preview reads dark
           in both themes), gold corner brackets, caption under the frame. */}
-      <View style={styles.viewfinder}>
-        {permission.granted && !sending ? (
-          <CameraView
-            style={StyleSheet.absoluteFill}
-            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-            onBarcodeScanned={
-              sending ? undefined : ({ data }) => void scan(data, "camera")
-            }
-          />
-        ) : null}
-        <ViewfinderBrackets />
-        {sending ? (
-          <ActivityIndicator
-            color={t.c.primary}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : null}
-        <View style={styles.viewfinderCaption}>
-          {permission.granted ? (
-            <Text style={captionStyle(t)}>Наведи камеру на код постера</Text>
-          ) : (
-            // Permission not granted: a light caption + a gold CTA — a
-            // `secondary` button's dark label would vanish on the dark
-            // viewfinder ground, so this stays a legible `primary`.
-            <View style={{ alignSelf: "stretch", gap: t.space[3] }}>
-              <Text style={captionStyle(t)}>
-                Дозволь доступ до камери, щоб сканувати
-              </Text>
-              <Button
-                title="Дозволити камеру"
-                onPress={() => void requestPermission()}
+          <View style={styles.viewfinder}>
+            {permission.granted && !sending ? (
+              <CameraView
+                style={StyleSheet.absoluteFill}
+                barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                onBarcodeScanned={({ data }) => void scan(data, "camera")}
               />
+            ) : null}
+            <ViewfinderBrackets />
+            {sending ? (
+              <ActivityIndicator
+                color={t.c.primary}
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+            <View style={styles.viewfinderCaption}>
+              {permission.granted ? (
+                <Text style={captionStyle(t)}>
+                  Наведи камеру на код постера
+                </Text>
+              ) : (
+                // Permission not granted: a light caption + a gold CTA — a
+                // `secondary` button's dark label would vanish on the dark
+                // viewfinder ground, so this stays a legible `primary`.
+                <View style={{ alignSelf: "stretch", gap: t.space[3] }}>
+                  <Text style={captionStyle(t)}>
+                    Дозволь доступ до камери, щоб сканувати
+                  </Text>
+                  <Button
+                    title="Дозволити камеру"
+                    onPress={() => void requestPermission()}
+                  />
+                </View>
+              )}
             </View>
-          )}
-        </View>
-      </View>
+          </View>
+        </>
+      )}
 
       {/* The trust rule, shown before the scan (ADR 0013). */}
       <Surface emphasis="promise">
@@ -369,7 +402,7 @@ export default function ScanPosterScreen() {
             autoCapitalize="characters"
             autoCorrect={false}
             autoFocus
-            busy={sending}
+            busy={sending === "typed"}
             returnKeyType="go"
             submitBehavior="submit"
             onSubmitEditing={submitTypedCode}
@@ -379,10 +412,17 @@ export default function ScanPosterScreen() {
             <Button
               title="Продовжити за кодом"
               testID="request.code-submit"
-              busy={sending}
+              busy={sending === "typed"}
               onPress={submitTypedCode}
             />
           </View>
+          <Button
+            title="Повернутися до камери"
+            variant="quiet"
+            testID="request.camera"
+            disabled={sending === "typed"}
+            onPress={() => changeEntryMode(false)}
+          />
         </View>
       ) : null}
 
@@ -395,10 +435,7 @@ export default function ScanPosterScreen() {
               title="Ввести код вручну"
               variant="secondary"
               testID="request.manual"
-              onPress={() => {
-                form.apply({ ok: true });
-                setManual(true);
-              }}
+              onPress={() => changeEntryMode(true)}
             />
           </View>
         </>
