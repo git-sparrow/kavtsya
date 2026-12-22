@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { Icon } from "@/components/icon";
+import { useLargeText } from "@/components/screen-context";
 import { Surface } from "@/components/surface";
 import { Heading, Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
@@ -50,12 +51,18 @@ export function OfferCard({
 /** One checklist line: a `success` check glyph + the promise it stands for. */
 function Benefit({ children }: { children: string }) {
   const t = useTheme();
+  const large = useLargeText();
   return (
-    <View style={{ flexDirection: "row", gap: t.space[3] }}>
+    <View
+      style={{
+        flexDirection: large ? "column" : "row",
+        gap: large ? t.space[1] : t.space[3],
+      }}
+    >
       <Icon name="check" size={20} color={t.c.success} strokeWidth={2.4} />
       <Text
         style={{
-          flex: 1,
+          flex: large ? undefined : 1,
           fontSize: t.font.size.base,
           lineHeight: t.font.size.base * t.font.lineHeight.snug,
           fontFamily: fontFamily.body.regular,

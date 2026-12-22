@@ -2,6 +2,7 @@ import { router } from "expo-router";
 import { Pressable, View } from "react-native";
 
 import { Icon } from "@/components/icon";
+import { useLargeText } from "@/components/screen-context";
 import { Heading } from "@/components/text";
 import { useTheme } from "@/theme";
 
@@ -22,9 +23,14 @@ export function BackHeader({
   onBack?: () => void;
 }) {
   const t = useTheme();
+  const large = useLargeText();
   return (
     <View
-      style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}
+      style={{
+        flexDirection: large ? "column" : "row",
+        alignItems: large ? "flex-start" : "center",
+        gap: t.space[2],
+      }}
     >
       <Pressable
         testID={testID}
