@@ -27,3 +27,15 @@ A **stated guarantee** is an ADR, doc comment or code comment that promises beha
 - **Fix:** tie the result to the state it started from. Key the component by that state, cancel the work on change or unmount, check `finished` or a token before acting, or record the local change (for example, the dismissed id) so a stale result cannot undo it.
 - **Why:** PRs #279 and #236.
 
+### Attempt limits for typed secrets
+
+- **Look for:** a code, PIN or password a person types without a server-side attempt limit per account or address.
+- **Fix:** enforce the limit in shared storage so it survives restarts and holds across API instances. See `apps/api/src/sign-in-limits.ts` (PostgreSQL-backed reservations checked 2026-12-22).
+- **Why:** the #551 audit.
+
+### Account linking by email
+
+- **Look for:** an identity linked to an existing account by matching email outside the conditions in [ADR 0021](docs/adr/0021-passwordless-sign-in.md), or a first email verification that leaves unproven identities or sessions active.
+- **Fix:** link only when both sides verify the email and ADR 0021 accepts the provider's verification for that address. It accepts Apple's for any domain and Google's only for Gmail, Googlemail and Workspace. Otherwise decline the link and ask for an email code. A new provider needs its own entry in the ADR first. Revoke unproven identities and sessions on first verification. See `mapProfileToUser` in `apps/api/src/auth.ts` and `apps/api/src/social-sign-in.ts`.
+- **Why:** #560.
+
