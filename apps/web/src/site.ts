@@ -10,7 +10,7 @@ export const CONTROLLER_NAME = "Олександр Горобець (Oleksandr H
 
 export const CONTACT_MAILTO = `mailto:${CONTACT_EMAIL}`;
 
-export const POLICY_EFFECTIVE_DATE = "16 грудня 2026 року";
+export const POLICY_EFFECTIVE_DATE = "22 грудня 2026 року";
 
 export const SENTRY_RETENTION =
   "Звіти про збої Sentry зберігає 30 днів на нашому поточному безкоштовному плані і 90 днів на платному.";
