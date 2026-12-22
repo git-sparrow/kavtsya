@@ -124,7 +124,7 @@ Prerequisites on the machine: macOS + Xcode (simulators), Node per root `package
 
 ```sh
 pnpm db:up          # local Postgres
-DEV_SIGN_IN_CODE=123456 pnpm dev:api # API on :3000 (runs migrations first)
+DEV_SIGN_IN_CODE=12345678 pnpm dev:api # API on :3000 (runs migrations first)
 pnpm dev:mobile     # Metro
 ```
 
@@ -157,7 +157,7 @@ Tips learned wiring this up (2026-07-10):
   the defined demo world — run it after any `db:reset`, or before a session to pin the state.
   `pnpm db:seed-demo-fresh` truncates the data tables first (clears accreted junk from past runs).
   See `apps/api/scripts/seed-world.ts` for the full roster. Enter the email, tap
-  «Продовжити з email» and type the local API’s `DEV_SIGN_IN_CODE` (`123456` above).
+  «Продовжити з email» and type the local API’s `DEV_SIGN_IN_CODE` (`12345678` above).
   For the two email-otp requests, see the [curl example](../.agents/skills/verify/SKILL.md#3-api-surface-curl-on-3000).
   The two accounts you reach most:
   - CafeOwner `demo.owner@kavtsya.test` — **Free** café «Кавярня «Демо»» (threshold 5, reward =

@@ -113,10 +113,11 @@ makes the API print sign-in codes to its console. The IaC file uses
 checked 2026-12-12).
 
 For App Review, set both `REVIEW_SIGN_IN_EMAIL` and `REVIEW_SIGN_IN_CODE`
-or leave both unset. Use a dedicated account and keep its six-digit code
+or leave both unset. Use a dedicated account and keep its eight-digit code
 secret. No mail goes to this address. Remove the pair when review ends.
+The API refuses to start while the code has any other length.
 
-For local Maestro runs, export the same six-digit `DEV_SIGN_IN_CODE` in the
+For local Maestro runs, export the same eight-digit `DEV_SIGN_IN_CODE` in the
 shells running the API and `apps/mobile/.maestro/capture.sh`. It overrides
 every code, including the review code. Never set it in production. The API
 refuses to start there if it is present.

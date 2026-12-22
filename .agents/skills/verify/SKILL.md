@@ -40,7 +40,7 @@ pnpm db:up             # local Postgres (docker compose); needs Docker running: 
 pnpm migrate           # apply schema changes before seeding
 pnpm db:seed-demo      # idempotent demo world (additive; safe to re-run mid-demo)
 # pnpm db:seed-demo-fresh   # wipe data tables then reseed — clears accreted junk
-DEV_SIGN_IN_CODE=123456 pnpm dev:api # API on :3000 (PORT=3001 for another) — runs migrations first (predev)
+DEV_SIGN_IN_CODE=12345678 pnpm dev:api # API on :3000 (PORT=3001 for another) — runs migrations first (predev)
 pnpm dev:mobile        # Metro on :8081 (--port 8082 for another; only needed for mobile surfaces)
 pnpm dev:stop          # when done: stops the servers this checkout started, and only those
 ```
@@ -59,7 +59,7 @@ curl -fsS -o /dev/null http://localhost:3000/api/auth/email-otp/send-verificatio
   -d '{"email":"demo.customer@kavtsya.test","type":"sign-in"}' &&
 curl -si http://localhost:3000/api/auth/sign-in/email-otp \
   -H 'content-type: application/json' \
-  -d '{"email":"demo.customer@kavtsya.test","otp":"123456"}' \
+  -d '{"email":"demo.customer@kavtsya.test","otp":"12345678"}' \
   | grep -i '^set-cookie'
 # then: curl -s http://localhost:3000/api/me/balances -H "cookie: <that cookie>"
 ```

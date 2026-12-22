@@ -100,7 +100,7 @@ export function failureMessage(action: Action, error?: SignInFailure) {
   if (action === "confirmApple" && error.code === "APPLE_ACCOUNT_CHANGED")
     return "Твій Apple Account змінився. Увійди кодом із листа.";
   if (error.code === "SIGN_IN_ADDRESS_LOCKED")
-    return "Забагато невдалих спроб для цієї адреси. Спробуй пізніше.";
+    return "Забагато невдалих спроб для цієї адреси. Спробуй ще раз через годину.";
   if (error.code === "SIGN_IN_HOURLY_LIMIT")
     return "На цю адресу вже надіслали 5 кодів за годину. Спробуй пізніше.";
   if (error.status === 429 || error.code === "TOO_MANY_ATTEMPTS")

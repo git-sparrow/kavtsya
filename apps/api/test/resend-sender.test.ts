@@ -3,7 +3,7 @@ import { createResendSender } from "../src/resend-sender";
 
 const apiKey = "resend-test-key";
 const from = "Кавця <login@example.com>";
-const message = { email: "customer@example.com", code: "012345" };
+const message = { email: "customer@example.com", code: "01234567" };
 
 test("sends one email containing the code in both formats", async () => {
   const fetch = vi
@@ -24,8 +24,12 @@ test("sends one email containing the code in both formats", async () => {
     from,
     to: [message.email],
     subject: expect.stringContaining(message.code),
-    text: expect.stringContaining(message.code),
-    html: expect.stringContaining(message.code),
+    text: expect.stringContaining(
+      `восьмизначний код для входу: ${message.code}`,
+    ),
+    html: expect.stringContaining(
+      `восьмизначний код для входу: <strong>${message.code}</strong>`,
+    ),
   });
 });
 

@@ -49,14 +49,14 @@ async function begin() {
   return result;
 }
 
-it("sends once and submits the sixth digit automatically", async () => {
+it("sends once and submits the eighth digit automatically", async () => {
   const result = await begin();
   expect(send).toHaveBeenCalledExactlyOnceWith({ email, type: "sign-in" });
   expect(result.current.state).toMatchObject({ step: "code", email });
-  await act(() => result.current.code.onChangeText("01a234"));
+  await act(() => result.current.code.onChangeText("01a23456"));
   expect(verify).not.toHaveBeenCalled();
-  await act(() => result.current.code.onChangeText("012345"));
-  expect(verify).toHaveBeenCalledExactlyOnceWith({ email, otp: "012345" });
+  await act(() => result.current.code.onChangeText("01234567"));
+  expect(verify).toHaveBeenCalledExactlyOnceWith({ email, otp: "01234567" });
   expect(result.current.state).toEqual({ step: "verified", method: "email" });
 });
 
@@ -79,18 +79,19 @@ it("counts down before resending and lets the Customer correct the address", asy
 });
 
 it.each([
-  ["SIGN_IN_ADDRESS_LOCKED", "невдалих спроб"],
+  ["SIGN_IN_ADDRESS_LOCKED", "через годину"],
   ["INVALID_OTP", "не підходить"],
   ["OTP_EXPIRED", "минув"],
   ["TOO_MANY_ATTEMPTS", "Забагато"],
 ])("explains %s and keeps the digits", async (code, copy) => {
   const result = await begin();
   verify.mockResolvedValueOnce({ error: { code, status: 400 } });
-  await act(() => result.current.code.onChangeText("123456"));
+  await act(() => result.current.code.onChangeText("12345678"));
+  const { formError } = result.current;
   expect(
-    result.current.code.error ?? result.current.formError?.title,
+    result.current.code.error ?? `${formError?.title}. ${formError?.detail}`,
   ).toContain(copy);
-  expect(result.current.code.value).toBe("123456");
+  expect(result.current.code.value).toBe("12345678");
 });
 
 it("keeps the address editable when offline", async () => {
@@ -224,11 +225,11 @@ it("selects the retained digits after a failed verification", async () => {
     isFocused: () => false,
   } as unknown as TextInput;
   verify.mockResolvedValueOnce({ error: { code: "INVALID_OTP", status: 400 } });
-  await act(() => result.current.code.onChangeText("123456"));
-  expect(result.current.code.value).toBe("123456");
+  await act(() => result.current.code.onChangeText("12345678"));
+  expect(result.current.code.value).toBe("12345678");
   expect(focus).toHaveBeenCalledOnce();
-  expect(setSelection).toHaveBeenCalledExactlyOnceWith(0, 6);
-  await act(() => result.current.code.onChangeText("654321"));
+  expect(setSelection).toHaveBeenCalledExactlyOnceWith(0, 8);
+  await act(() => result.current.code.onChangeText("87654321"));
   expect(result.current.state).toEqual({ step: "verified", method: "email" });
 });
 
