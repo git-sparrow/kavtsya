@@ -118,6 +118,31 @@ the volume under Setup in [README.md](README.md).
 Issues are tracked in [GitHub Issues](https://github.com/git-sparrow/kavtsya/issues);
 labels and triage are described under `docs/agents/`.
 
+## Navigating the API
+
+[`apps/api/src/index.ts`](apps/api/src/index.ts) starts the HTTP server and passes
+infrastructure such as the database, clock, auth and push provider to
+[`createApp`](apps/api/src/app.ts), which installs middleware and registers the
+routes. For example, `POST /api/purchases` goes through
+[`src/routes/purchases.ts`](apps/api/src/routes/purchases.ts), which parses the
+request, calls `issuePurchase` in [`src/purchases.ts`](apps/api/src/purchases.ts)
+and maps the result to an HTTP response.
+
+Scheduled jobs and migration entrypoints live in
+[`apps/api/scripts/`](apps/api/scripts/). The
+[`prune-push-receipts` job](apps/api/scripts/prune-push-receipts.ts) sets up the
+database and push provider and calls
+[`prunePushReceipts`](apps/api/src/push-receipts.ts). The production
+[`scripts/build.ts`](apps/api/scripts/build.ts) bundles the server and the
+listed scripts into `dist/<name>.mjs`, including `dist/index.mjs` and
+`dist/prune-push-receipts.mjs`, which the API and cron service run respectively.
+
+Put HTTP handling in `src/routes/`, job startup and cleanup in `scripts/`, and
+domain operations in `src/`, including reusable logic with a single scheduled
+caller. Keep infrastructure adapters with the provider they wrap and pass their
+dependencies in at the entrypoint. See the [deployment guide](docs/deploy.md)
+and [coding standards](CODING_STANDARDS.md).
+
 ## Tests
 
 - Prefer test-first at the seams (there's a `/tdd` workflow skill).
