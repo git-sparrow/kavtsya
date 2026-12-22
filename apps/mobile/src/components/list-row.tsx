@@ -4,6 +4,7 @@ import { Pressable, View } from "react-native";
 import { Badge } from "@/components/badge";
 import { Icon, type IconName } from "@/components/icon";
 import { RadioDot } from "@/components/radio-card";
+import { useLargeText } from "@/components/screen-context";
 import { Text } from "@/components/text";
 import { Toggle } from "@/components/toggle";
 import { fontFamily, toShadowStyle, useTheme } from "@/theme";
@@ -50,14 +51,52 @@ export type RowTone = "default" | "danger";
 
 function rowStyle(t: ReturnType<typeof useTheme>) {
   return ({ pressed }: { pressed: boolean }) => ({
-    flexDirection: "row" as const,
-    alignItems: "center" as const,
-    gap: t.space[3],
     minHeight: 52,
+    justifyContent: "center" as const,
     paddingHorizontal: t.space[4],
     paddingVertical: t.space[2],
     backgroundColor: pressed ? t.c["primary-surface"] : "transparent",
   });
+}
+
+/**
+ * A row's content: `leading`, the text, `trailing`. At the accessibility text
+ * sizes the two decorations share a line above the text.
+ */
+export function RowLayout({
+  leading,
+  trailing,
+  children,
+}: {
+  leading?: ReactNode;
+  trailing?: ReactNode;
+  children: ReactNode;
+}) {
+  const t = useTheme();
+  const large = useLargeText();
+  const row = {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: t.space[3],
+  } as const;
+  if (!large)
+    return (
+      <View style={row}>
+        {leading}
+        <View style={{ flex: 1 }}>{children}</View>
+        {trailing}
+      </View>
+    );
+  return (
+    <View style={{ gap: t.space[2] }}>
+      <View style={row}>
+        {leading}
+        <View style={{ flex: 1 }} />
+        {trailing}
+      </View>
+      {children}
+    </View>
+  );
 }
 
 function RowText({
@@ -71,7 +110,7 @@ function RowText({
 }) {
   const t = useTheme();
   return (
-    <View style={{ flex: 1, gap: 2 }}>
+    <View style={{ gap: 2 }}>
       <Text
         style={{
           fontSize: 15,
@@ -136,16 +175,25 @@ export function ListRow({
       onPress={onPress}
       style={(state) => [rowStyle(t)(state), disabled && { opacity: 0.5 }]}
     >
-      <Icon
-        name={icon}
-        size={24}
-        color={tone === "danger" ? t.c.danger : t.c["text-secondary"]}
-      />
-      <RowText title={title} caption={caption} tone={tone} />
-      {badge ? <Badge label={badge} /> : null}
-      {chevron ? (
-        <Icon name="chevron-right" size={20} color={t.c["text-muted"]} />
-      ) : null}
+      <RowLayout
+        leading={
+          <Icon
+            name={icon}
+            size={24}
+            color={tone === "danger" ? t.c.danger : t.c["text-secondary"]}
+          />
+        }
+        trailing={
+          <>
+            {badge ? <Badge label={badge} /> : null}
+            {chevron ? (
+              <Icon name="chevron-right" size={20} color={t.c["text-muted"]} />
+            ) : null}
+          </>
+        }
+      >
+        <RowText title={title} caption={caption} tone={tone} />
+      </RowLayout>
     </Pressable>
   );
 }
@@ -202,11 +250,12 @@ export function RadioRow({
       style={rowStyle(t)}
     >
       {({ pressed }) => (
-        <>
-          <Icon name={icon} size={24} color={t.c["text-secondary"]} />
+        <RowLayout
+          leading={<Icon name={icon} size={24} color={t.c["text-secondary"]} />}
+          trailing={<RadioDot selected={selected} pressed={pressed} />}
+        >
           <RowText title={title} caption={caption} />
-          <RadioDot selected={selected} pressed={pressed} />
-        </>
+        </RowLayout>
       )}
     </Pressable>
   );
@@ -244,8 +293,9 @@ export function ToggleRow({
       onPress={() => onValueChange(!value)}
       style={rowStyle(t)}
     >
-      <RowText title={title} caption={caption} />
-      <Toggle value={value} />
+      <RowLayout trailing={<Toggle value={value} />}>
+        <RowText title={title} caption={caption} />
+      </RowLayout>
     </Pressable>
   );
 }

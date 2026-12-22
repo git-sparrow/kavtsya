@@ -1,5 +1,6 @@
 import { View } from "react-native";
 
+import { useLargeText } from "@/components/screen-context";
 import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
@@ -27,13 +28,14 @@ export function StatCard({
   testID?: string;
 }) {
   const t = useTheme();
+  const large = useLargeText();
   return (
     <View
       testID={testID}
       accessibilityRole={loading ? undefined : "text"}
       accessibilityLabel={loading ? undefined : `${value} ${label}`}
       style={{
-        flex: 1,
+        flex: large ? undefined : 1,
         gap: t.space[1],
         alignItems: "center",
         paddingVertical: t.space[4],

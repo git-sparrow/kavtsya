@@ -1,10 +1,15 @@
+import { isValidElement, type ReactNode } from "react";
 import {
+  StyleSheet,
   Text as NativeText,
   type TextProps,
   useWindowDimensions,
 } from "react-native";
 
+import { hyphenate } from "@/lib/hyphenate";
 import { fontFamily, useTheme } from "@/theme";
+
+import { ACCESSIBILITY_FONT_SCALE } from "./screen-context";
 
 /**
  * React Native's `Text`; render all app text through it. Workaround for
@@ -18,11 +23,61 @@ import { fontFamily, useTheme } from "@/theme";
  */
 export type AppTextProps = Omit<TextProps, "nativeID" | "id">;
 
+/** A nested `Text` without a size of its own sits in body copy. */
+const INHERITED_FONT_SIZE = 16;
+
+function plainText(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return `${node}`;
+  if (Array.isArray(node)) return node.map(plainText).join("");
+  return isValidElement<{ children?: ReactNode }>(node)
+    ? plainText(node.props.children)
+    : "";
+}
+
+/** Nested `Text` elements hyphenate themselves. */
+function hyphenateStrings(node: ReactNode, maxLetters: number): ReactNode {
+  if (typeof node === "string") return hyphenate(node, maxLetters);
+  if (Array.isArray(node))
+    return node.map((child) => hyphenateStrings(child, maxLetters));
+  return node;
+}
+
+/**
+ * At the accessibility text sizes, a word that may not fit its line breaks on a
+ * hyphen. A word qualifies when it has more letters than the window is ems
+ * wide: a letter averages about 0.6 em, and the narrowest text column is about
+ * two thirds of the window. Assistive tech gets the text without the hyphens.
+ */
+function largeTextProps(
+  { children, style }: TextProps,
+  fontScale: number,
+  windowWidth: number,
+): TextProps {
+  const fontSize = StyleSheet.flatten(style)?.fontSize ?? INHERITED_FONT_SIZE;
+  return {
+    children: hyphenateStrings(children, windowWidth / (fontSize * fontScale)),
+    accessibilityLabel: plainText(children) || undefined,
+    // With the default, Android 15 still breaks mid-syllable with no hyphen.
+    android_hyphenationFrequency: "normal",
+  };
+}
+
 export function Text(props: AppTextProps) {
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
   // Strip both at runtime too: React Native resolves `id ?? nativeID`.
   const { id: _id, nativeID: _nativeID, ...rest } = props as TextProps;
-  return <NativeText {...rest} nativeID={`font-scale-${fontScale}`} />;
+  const large =
+    fontScale >= ACCESSIBILITY_FONT_SCALE
+      ? largeTextProps(rest, fontScale, width)
+      : undefined;
+  return (
+    <NativeText
+      {...rest}
+      {...large}
+      accessibilityLabel={rest.accessibilityLabel ?? large?.accessibilityLabel}
+      nativeID={`font-scale-${fontScale}`}
+    />
+  );
 }
 
 /**

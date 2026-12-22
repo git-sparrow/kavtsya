@@ -6,6 +6,7 @@ import { View } from "react-native";
 import { BeanRow } from "@/components/bean-row";
 import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
+import { useLargeText } from "@/components/screen-context";
 import { RewardBadge, StatusStrip } from "@/components/status-strip";
 import { Surface } from "@/components/surface";
 import { Heading, Text } from "@/components/text";
@@ -38,6 +39,7 @@ export function CafeBalances({
   reloadSignal?: string | null;
 }) {
   const t = useTheme();
+  const large = useLargeText();
   const { balances, error, reload } = useHomeBalances();
   // The Café whose Redemption sheet is open, if any (1g).
   const [redeeming, setRedeeming] = useState<CafeBalance | null>(null);
@@ -80,7 +82,7 @@ export function CafeBalances({
         <Heading size={20}>Перше зернятко чекає</Heading>
         <Text
           style={{
-            maxWidth: 240,
+            maxWidth: large ? undefined : 240,
             textAlign: "center",
             fontSize: 13.5,
             lineHeight: 20,
@@ -171,6 +173,7 @@ function CafeRow({ cafe }: { cafe: CafeBalance }) {
  */
 function ClosedCafeRow({ cafe }: { cafe: CafeBalance }) {
   const t = useTheme();
+  const large = useLargeText();
   return (
     <View
       accessible
@@ -179,9 +182,9 @@ function ClosedCafeRow({ cafe }: { cafe: CafeBalance }) {
     >
       <View
         style={{
-          flexDirection: "row",
+          flexDirection: large ? "column" : "row",
           justifyContent: "space-between",
-          alignItems: "baseline",
+          alignItems: large ? "flex-start" : "baseline",
           gap: 8,
         }}
       >
@@ -229,13 +232,14 @@ function RewardReadyCard({
   onRedeem: () => void;
 }) {
   const t = useTheme();
+  const large = useLargeText();
   return (
     <Surface emphasis="reward" style={{ paddingVertical: 16, gap: 10 }}>
       <View
         style={{
-          flexDirection: "row",
+          flexDirection: large ? "column" : "row",
           justifyContent: "space-between",
-          alignItems: "center",
+          alignItems: large ? "flex-start" : "center",
           gap: 8,
         }}
       >

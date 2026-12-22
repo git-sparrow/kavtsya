@@ -7,9 +7,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Text } from "@/components/text";
+import { Wordmark } from "@/components/wordmark";
 import { useKeyboardVisible } from "@/lib/use-keyboard-visible";
-import { fontFamily, useTheme } from "@/theme";
+import { useTheme } from "@/theme";
 
 import {
   ACCESSIBILITY_FONT_SCALE,
@@ -104,33 +104,7 @@ export function Screen({
                 paddingBottom: bottomInset + t.space[6],
               }}
             >
-              {headerIsFixed ? null : hasHeader ? (
-                header
-              ) : (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: t.space[3],
-                  }}
-                >
-                  <Text style={{ fontSize: t.font.size.xl, color: t.c.accent }}>
-                    ✦
-                  </Text>
-                  <Text
-                    style={{
-                      fontSize: t.font.size.display,
-                      fontFamily: fontFamily.display.bold,
-                      color: t.c.foreground,
-                    }}
-                  >
-                    Кавця
-                  </Text>
-                  <Text style={{ fontSize: t.font.size.xl, color: t.c.accent }}>
-                    ✦
-                  </Text>
-                </View>
-              )}
+              {headerIsFixed ? null : hasHeader ? header : <Wordmark />}
               {children}
             </View>
           </ScrollView>
