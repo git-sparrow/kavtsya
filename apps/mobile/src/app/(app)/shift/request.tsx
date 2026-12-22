@@ -7,7 +7,7 @@ import {
 } from "expo-camera";
 import { router } from "expo-router";
 import type { ComponentType } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 
 import { BackHeader } from "@/components/back-header";
@@ -126,6 +126,13 @@ export default function ScanPosterScreen() {
     cafeName: string;
     currentCafeName: string;
   } | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const cameraSession = useRef<object | null>({});
   const inFlight = useRef<{
     source: SubmissionSource;
@@ -140,7 +147,7 @@ export default function ScanPosterScreen() {
     if (result.status === "shift_started") {
       // The Shift may have started even after the camera session was discarded.
       await reloadShift();
-      if (isCurrent()) router.replace("/");
+      if (mounted.current && isCurrent()) router.replace("/");
       return;
     }
     if (!isCurrent()) return;
@@ -190,6 +197,8 @@ export default function ScanPosterScreen() {
       try {
         // A discarded scan may still mutate the server, so serialize submissions.
         if (previous) await previous.done;
+        // Whoever left while the code was queued no longer asks to join.
+        if (!mounted.current) return { ok: true };
         const result = await scanPoster(posterCode, source === "switch");
         await handleResult(result, posterCode, isCurrent);
         return { ok: true };

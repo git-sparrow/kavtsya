@@ -183,6 +183,29 @@ it("lets manual entry submit while a discarded scan settles, then shows the type
   expect(control("request.code-submit").props.busy).toBe(false);
 });
 
+it("drops a queued code and stays put once the person leaves the screen", async () => {
+  const response = startScan();
+  openManual();
+  act(() => control("request.code").props.onChangeText("k7q4-m2zx"));
+  act(() => {
+    void control("request.code-submit").props.onPress();
+  });
+  act(() => root.unmount());
+  await act(async () => response.resolve(shiftStarted));
+
+  expect(scanPoster).toHaveBeenCalledTimes(1);
+  expect(replace).not.toHaveBeenCalled();
+});
+
+it("does not navigate when a scan starts a Shift after the person leaves", async () => {
+  const response = startScan();
+  act(() => root.unmount());
+  await act(async () => response.resolve(shiftStarted));
+
+  expect(reloadShift).toHaveBeenCalledOnce();
+  expect(replace).not.toHaveBeenCalled();
+});
+
 it("accepts a new scan on return to the camera and opens Scanner Mode", async () => {
   const first = startScan();
   openManual();
