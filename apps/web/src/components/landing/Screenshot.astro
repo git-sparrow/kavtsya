@@ -46,8 +46,8 @@ const style = crop
     overflow: hidden;
   }
 
-  /* The source PNGs carry a baked-in device shadow on the right and bottom
-     edges; the frame shows only the screen area (598 of 632 px). */
+  /* Every source PNG is 632x1312 and the frame shows its top-left 598x1278.
+     Some carry a baked-in device shadow outside that area. */
   .phone {
     aspect-ratio: 598 / 1278;
     border: 1px solid var(--l-phone-border);

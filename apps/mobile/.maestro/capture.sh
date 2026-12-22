@@ -89,7 +89,7 @@ if [[ "$MAESTRO_ACTUAL" != "$MAESTRO_EXPECTED" ]]; then
 fi
 
 APP_ID="${APP_ID:-com.kavtsya.app}"                        # standalone dev build (app.json bundleIdentifier)
-DEV_SIGN_IN_CODE="${DEV_SIGN_IN_CODE:?Set the same six-digit DEV_SIGN_IN_CODE as the local API}"
+DEV_SIGN_IN_CODE="${DEV_SIGN_IN_CODE:?Set the same eight-digit DEV_SIGN_IN_CODE as the local API}"
 SHOTS="${SHOTS:-$REPO/docs/flows/shots}"
 
 # Every run's Maestro artifacts (commands.json, logs, failure screenshots + view
@@ -102,7 +102,7 @@ ARTIFACTS="${ARTIFACTS:-$(mktemp -d "${TMPDIR:-/tmp}/kavtsya-maestro.XXXXXX")}"
 # ("gallery") as ${SHOTS}, and run() copies what lands under it into the real
 # gallery directory afterwards.
 # The error lens's wrong guess must differ from the code the API accepts.
-WRONG_CODE="$([[ "$DEV_SIGN_IN_CODE" == 000000 ]] && echo 111111 || echo 000000)"
+WRONG_CODE="$([[ "$DEV_SIGN_IN_CODE" == 00000000 ]] && echo 11111111 || echo 00000000)"
 COMMON_ENV=(--env "APP_ID=$APP_ID" --env "DEV_SIGN_IN_CODE=$DEV_SIGN_IN_CODE"
             --env "WRONG_CODE=$WRONG_CODE" --env "SHOTS=gallery")
 

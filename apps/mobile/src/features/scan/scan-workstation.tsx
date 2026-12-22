@@ -330,20 +330,28 @@ function Viewfinder({
           opacity: 0.85,
         }}
       />
-      <Text
+      <View
         style={{
           position: "absolute",
           left: 12,
           right: 12,
           bottom: 18,
-          textAlign: "center",
-          fontSize: 13.5,
-          fontFamily: fontFamily.body.semibold,
-          color: t.color.neutral[100],
+          backgroundColor: t.color.secondary[900],
+          borderRadius: t.radius.sm,
+          padding: t.space[2],
         }}
       >
-        Наведи камеру на QR-код гостя
-      </Text>
+        <Text
+          style={{
+            textAlign: "center",
+            fontSize: 13.5,
+            fontFamily: fontFamily.body.semibold,
+            color: t.color.neutral[100],
+          }}
+        >
+          Наведи камеру на QR-код гостя
+        </Text>
+      </View>
     </View>
   );
 }
@@ -432,7 +440,7 @@ function IssuedOutcome({
               style={{
                 fontSize: 16,
                 fontFamily: fontFamily.body.semibold,
-                color: t.c["text-secondary"],
+                color: t.c["card-text-secondary"],
               }}
             >
               {result.balance} з {result.threshold}
@@ -490,7 +498,7 @@ function RewardConfirmCard({
           fontSize: 14,
           lineHeight: 20,
           fontFamily: fontFamily.body.regular,
-          color: t.c["text-secondary"],
+          color: t.c["card-text-secondary"],
         }}
       >
         Підтверди — спишеться {result.threshold}{" "}
@@ -559,7 +567,7 @@ function RedeemedOutcome({
           style={{
             fontSize: 15,
             fontFamily: fontFamily.body.semibold,
-            color: t.c["text-secondary"],
+            color: t.c["card-text-secondary"],
             textAlign: "center",
           }}
         >
@@ -569,7 +577,7 @@ function RedeemedOutcome({
           style={{
             fontSize: 13,
             fontFamily: fontFamily.body.regular,
-            color: t.c["text-muted"],
+            color: t.c["card-text-muted"],
             textAlign: "center",
           }}
         >

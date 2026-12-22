@@ -74,7 +74,7 @@ export function SegmentedControl<T extends string>({
                   : fontFamily.body.medium,
                 color: selected
                   ? t.c["primary-foreground"]
-                  : t.c["text-secondary"],
+                  : t.c["card-text-secondary"],
               }}
             >
               {option.label}

@@ -47,7 +47,7 @@ jobs:
     env:
       DATABASE_URL: postgres://kavtsya:kavtsya@localhost:5432/kavtsya_e2e
       PORT: "3000"
-      DEV_SIGN_IN_CODE: "123456"
+      DEV_SIGN_IN_CODE: "12345678"
       BETTER_AUTH_URL: http://localhost:3000
 
     steps:

@@ -1,4 +1,5 @@
 import type { DeletionPreview, OwnedCafeClosure } from "@kavtsya/shared";
+import type { Auth } from "./auth";
 import type { Database } from "./db";
 import { countCustomersHoldingBeans, listBalances } from "./purchases";
 
@@ -93,8 +94,22 @@ export async function deleteAccount(
   db: Database,
   userId: string,
   now: Date,
-): Promise<string[]> {
-  return db.begin(async (tx) => {
+  auth: Auth,
+  confirmedEmail?: string,
+): Promise<boolean> {
+  const { revokeAppleTokens } = await auth.$context;
+  const tokens = await db.begin(async (tx) => {
+    // Email support must still have exactly the confirmed mailbox at claim time.
+    const mailbox =
+      confirmedEmail === undefined
+        ? tx``
+        : tx`
+      and "email" = ${confirmedEmail}
+      and not exists (
+        select 1 from "user" where "deleted_at" is null
+          and lower("email") = lower(${confirmedEmail}) and "id" <> ${userId}
+      )
+    `;
     // Claim the deletion first: `deleted_at is null` makes this the idempotency
     // gate for everything below it, and the row lock it takes serializes a
     // double-tap into one winner.
@@ -108,9 +123,9 @@ export async function deleteAccount(
           "image" = null,
           "member_code" = null,
           "push_consent" = false
-      where "id" = ${userId} and "deleted_at" is null
+      where "id" = ${userId} and "deleted_at" is null ${mailbox}
     `;
-    if (claimed.count === 0) return [];
+    if (claimed.count === 0) return null;
 
     // The Café closes rather than disappears (ADR 0014): its ledger stays whole
     // and its Customers keep — frozen — what they earned. `archived_at is null`
@@ -176,6 +191,9 @@ export async function deleteAccount(
     await tx`delete from "session" where "userId" = ${userId}`;
     return tokens.map(({ refreshToken }) => refreshToken);
   });
+  if (!tokens) return false;
+  await revokeAppleTokens(tokens);
+  return true;
 }
 
 /**

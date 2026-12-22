@@ -169,7 +169,7 @@ export function ConfirmDialog({
                   fontSize: t.font.size.base,
                   lineHeight: t.font.size.base * t.font.lineHeight.snug,
                   fontFamily: fontFamily.body.regular,
-                  color: t.c["text-secondary"],
+                  color: t.c["card-text-secondary"],
                 }}
               >
                 {body}

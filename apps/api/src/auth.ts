@@ -4,7 +4,12 @@ import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins";
 import type { Pool } from "pg";
-import { EMAIL_MAX_LENGTH, personNameSchema } from "@kavtsya/shared";
+import {
+  EMAIL_MAX_LENGTH,
+  personNameSchema,
+  SIGN_IN_CODE_LENGTH,
+  signInCodeSchema,
+} from "@kavtsya/shared";
 import { z } from "zod";
 import { APPLE_BUNDLE_ID, type AppleClient } from "./apple";
 import { socialSignIn, socialPath } from "./social-sign-in";
@@ -120,6 +125,17 @@ export function createAuth({
           },
         },
       },
+      verification: {
+        delete: {
+          // Better Auth 1.7.29 answers INVALID_OTP to a wrong guess, a missing
+          // code and a lost race alike. Only the request that takes a live code
+          // out to compare it gets here before its expiry.
+          async after({ expiresAt }, ctx) {
+            if (ctx?.path === verify && expiresAt >= new Date())
+              Object.assign(ctx.context, { guessedLiveCode: true });
+          },
+        },
+      },
     },
     database,
     secret,
@@ -140,6 +156,8 @@ export function createAuth({
           throw new APIError("BAD_REQUEST");
         const email = z.email().max(EMAIL_MAX_LENGTH).safeParse(body?.email);
         if (!email.success) throw new APIError("BAD_REQUEST");
+        if (path === verify && !signInCodeSchema.safeParse(body?.otp).success)
+          throw new APIError("BAD_REQUEST", { code: "INVALID_OTP" });
         const attemptId = await reserveAttempt(
           database,
           email.data.toLowerCase(),
@@ -155,9 +173,9 @@ export function createAuth({
         if (!deliveryFailed && ctx.path !== verify) return;
         const result = ctx.context.returned;
         if (
+          "guessedLiveCode" in ctx.context &&
           isAPIError(result) &&
-          (result.body?.code === "INVALID_OTP" ||
-            result.body?.code === "TOO_MANY_ATTEMPTS")
+          result.body?.code === "INVALID_OTP"
         )
           return;
         await database.query("delete from sign_in_attempts where id = $1", [
@@ -170,6 +188,7 @@ export function createAuth({
       expo(),
       emailOTP({
         storeOTP: "hashed",
+        otpLength: SIGN_IN_CODE_LENGTH,
         expiresIn: 300,
         allowedAttempts: 3,
         generateOTP({ email }) {
@@ -178,7 +197,10 @@ export function createAuth({
           // Reserve the review code even when a random draw would coincide.
           let code: string;
           do {
-            code = String(randomInt(1_000_000)).padStart(6, "0");
+            code = String(randomInt(10 ** SIGN_IN_CODE_LENGTH)).padStart(
+              SIGN_IN_CODE_LENGTH,
+              "0",
+            );
           } while (code === review.code);
           return code;
         },

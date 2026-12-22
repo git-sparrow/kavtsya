@@ -85,7 +85,7 @@ export function ConsentCard() {
           fontSize: 13.5,
           lineHeight: 20,
           fontFamily: fontFamily.body.regular,
-          color: t.c["text-secondary"],
+          color: t.c["card-text-secondary"],
         }}
       >
         Хочеш новини і подарунки від твоїх кав&apos;ярень? Лише від тих, де ти

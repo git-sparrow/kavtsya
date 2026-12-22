@@ -1,14 +1,13 @@
 import { serve } from "@hono/node-server";
 import { Pool } from "pg";
-import { createAppleClient } from "./apple";
 import { createApp } from "./app";
-import { assertProductionOrigins, createAuth } from "./auth";
+import { assertProductionOrigins } from "./auth";
 import { systemClock } from "./clock";
 import { createDb } from "./db";
 import { loadDotEnv, loadEnv } from "./env";
 import { createPlatformConfig } from "./platform-config";
 import { createPushProvider } from "./push";
-import { createResendSender } from "./resend-sender";
+import { createRuntimeAuth } from "./runtime-auth";
 
 loadDotEnv();
 const env = loadEnv();
@@ -16,36 +15,7 @@ const db = createDb(env.DATABASE_URL);
 // Better Auth needs its own pg Pool against the same database (no postgres.js
 // adapter); the rest of the app keeps using `db` (postgres.js).
 const authPool = new Pool({ connectionString: env.DATABASE_URL });
-const auth = createAuth({
-  database: authPool,
-  apple: env.apple
-    ? await createAppleClient({ ...env.apple, fetch, clock: systemClock })
-    : undefined,
-  google: env.google,
-  secret: env.BETTER_AUTH_SECRET,
-  baseURL: env.BETTER_AUTH_URL,
-  sendSignInCode:
-    env.RESEND_API_KEY && env.SIGN_IN_EMAIL_FROM
-      ? createResendSender({
-          apiKey: env.RESEND_API_KEY,
-          from: env.SIGN_IN_EMAIL_FROM,
-          fetch,
-        })
-      : env.NODE_ENV === "production"
-        ? undefined
-        : async ({ email, code }) => {
-            console.log(`Sign-in code for ${email}: ${code}`);
-          },
-  ...(env.DEV_SIGN_IN_CODE && { devCode: env.DEV_SIGN_IN_CODE }),
-  ...(env.REVIEW_SIGN_IN_EMAIL &&
-    env.REVIEW_SIGN_IN_CODE && {
-      review: {
-        email: env.REVIEW_SIGN_IN_EMAIL,
-        code: env.REVIEW_SIGN_IN_CODE,
-      },
-    }),
-  production: env.NODE_ENV === "production",
-});
+const auth = await createRuntimeAuth(env, authPool);
 if (env.NODE_ENV === "production") await assertProductionOrigins(auth);
 const app = createApp({
   db,

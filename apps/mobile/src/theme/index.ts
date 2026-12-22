@@ -10,7 +10,7 @@
 //
 // `fontFamily` — RN font-face names (see fonts.ts).
 export { tokens } from "./theme.generated";
-export { ThemeProvider, useTheme, type ThemeName } from "./theme";
+export { CardGround, ThemeProvider, useTheme, type ThemeName } from "./theme";
 export {
   DEFAULT_THEME_PREFERENCE,
   parseThemePreference,

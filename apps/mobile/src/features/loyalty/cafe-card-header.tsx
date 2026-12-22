@@ -37,7 +37,7 @@ export function CafeCardHeader({ cafe }: { cafe: CafeBalance }) {
           style={{
             fontSize: 12,
             fontFamily: fontFamily.body.semibold,
-            color: t.c["text-secondary"],
+            color: t.c["card-text-secondary"],
           }}
         >
           {rewardLabel(cafe.reward)}

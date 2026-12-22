@@ -99,7 +99,7 @@ export function RedemptionSheet({
             style={{
               fontSize: 13.5,
               fontFamily: fontFamily.body.semibold,
-              color: t.c["text-secondary"],
+              color: t.c["card-text-secondary"],
               textAlign: "center",
             }}
           >
@@ -112,7 +112,7 @@ export function RedemptionSheet({
               fontSize: 13.5,
               lineHeight: 20,
               fontFamily: fontFamily.body.regular,
-              color: t.c["text-secondary"],
+              color: t.c["card-text-secondary"],
               textAlign: "center",
             }}
           >
@@ -169,7 +169,7 @@ function RedemptionSuccess({
           style={{
             fontSize: 13,
             fontFamily: fontFamily.body.regular,
-            color: t.c["text-muted"],
+            color: t.c["card-text-muted"],
           }}
         >
           {remaining} {pluralizeUk(remaining, BEAN_FORMS)} збережено · ще{" "}

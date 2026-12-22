@@ -39,7 +39,7 @@ function runCapture(options) {
         env: {
           PATH: `${tmp}:${process.env.PATH}`,
           HOME: tmp,
-          DEV_SIGN_IN_CODE: "123456",
+          DEV_SIGN_IN_CODE: "12345678",
           ARTIFACTS: path.join(tmp, "artifacts"),
           SHOTS: path.join(tmp, "shots"),
           STUB_MAESTRO_VERSION: readFileSync(

@@ -73,7 +73,7 @@ function IdentityCard({
           style={{
             fontSize: 13,
             fontFamily: fontFamily.body.regular,
-            color: t.c["text-muted"],
+            color: t.c["card-text-muted"],
           }}
         >
           {email}

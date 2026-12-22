@@ -40,7 +40,7 @@ pnpm db:up             # local Postgres (docker compose); needs Docker running: 
 pnpm migrate           # apply schema changes before seeding
 pnpm db:seed-demo      # idempotent demo world (additive; safe to re-run mid-demo)
 # pnpm db:seed-demo-fresh   # wipe data tables then reseed — clears accreted junk
-DEV_SIGN_IN_CODE=123456 pnpm dev:api # API on :3000 (PORT=3001 for another) — runs migrations first (predev)
+DEV_SIGN_IN_CODE=12345678 pnpm dev:api # API on :3000 (PORT=3001 for another) — runs migrations first (predev)
 pnpm dev:mobile        # Metro on :8081 (--port 8082 for another; only needed for mobile surfaces)
 pnpm dev:stop          # when done: stops the servers this checkout started, and only those
 ```
@@ -55,7 +55,7 @@ address creates an account. The script reaches `localhost:$PORT` (3000) and
 refuses any other host.
 
 ```sh
-cookie=$(DEV_SIGN_IN_CODE=123456 pnpm -s dev:sign-in demo.customer@kavtsya.test) &&
+cookie=$(DEV_SIGN_IN_CODE=12345678 pnpm -s dev:sign-in demo.customer@kavtsya.test) &&
 curl -s http://localhost:3000/api/me/balances -H "cookie: $cookie"
 ```
 
