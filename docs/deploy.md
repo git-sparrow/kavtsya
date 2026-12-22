@@ -22,7 +22,7 @@ for its service, which closes on the next successful deploy.
 
 When a Debian advisory or scan identifies a fix available for a package in the
 API image, increment `DEBIAN_SECURITY_REFRESH` in the Dockerfile and merge the
-change. The Dockerfile is covered by `/apps/api/**` in the Railway watch paths,
+change. Never lower it: an old number can bring its old cached layer back. The Dockerfile is covered by `/apps/api/**` in the Railway watch paths,
 so the bump alone triggers the build. With an unchanged base image, the bump
 reruns the runtime upgrade and lets the dependency build reuse its cache.
 Without a bump, a build can reuse an older upgrade layer. A fresh run applies
