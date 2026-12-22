@@ -16,6 +16,7 @@ import {
 } from "jose";
 import { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { runDeletion } from "../scripts/delete-account";
 import { APPLE_BUNDLE_ID, createAppleClient } from "../src/apple";
 import { createAuth, type Auth, type AuthOptions } from "../src/auth";
 import { fixedClock } from "../src/clock";
@@ -373,6 +374,35 @@ test("without Apple configured, each skipped revocation logs only a fixed messag
   const message =
     "Apple token revocation skipped: Apple sign-in not configured";
   expect(log.mock.calls).toEqual([[message], [message]]);
+});
+
+test("email deletion uses the registered relay and revokes the Apple token only on confirmation", async () => {
+  appleFetch
+    .mockResolvedValueOnce(
+      Response.json({
+        refresh_token: "refresh-secret",
+        id_token: await sign("apple"),
+      }),
+    )
+    .mockResolvedValueOnce(new Response(null));
+  const res = await login(
+    "apple",
+    { email: relay },
+    {
+      ...codeHeader,
+      [CONFIRM_NEW_ACCOUNT_HEADER]: "true",
+    },
+  );
+  expect(res.status).toBe(200);
+  const { preview } = await runDeletion(db, auth, relay, []);
+  const confirm = ["--confirm", preview!.id];
+  await expect(runDeletion(db, auth, email, confirm)).rejects.toThrow();
+  expect(appleFetch).toHaveBeenCalledTimes(1);
+  await runDeletion(db, auth, relay, confirm);
+  expect(appleFetch).toHaveBeenCalledTimes(2);
+  const [url, init] = appleFetch.mock.calls[1]!;
+  expect(url).toBe(issuer + "/auth/revoke");
+  expect((init?.body as URLSearchParams).get("token")).toBe("refresh-secret");
 });
 
 test.each([200, 503])(

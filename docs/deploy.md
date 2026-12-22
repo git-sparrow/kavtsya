@@ -11,6 +11,8 @@ the image is [`apps/api/Dockerfile`](../apps/api/Dockerfile).
 | `generate-fortunes`, `prune-push-receipts`, `prune-expired-sessions` | Cron jobs on the API image (schedules in UTC, in `.railway/railway.ts`) |
 | `database-backup` | Nightly PostgreSQL archive to private R2 storage on its dedicated `ops/backup/Dockerfile` image |
 
+For deletion requests by email, follow the [account support runbook](account-support.md).
+
 ## Shipping code
 
 Merge to `main`. Railway rebuilds the services whose watch paths changed, once
@@ -63,6 +65,24 @@ To read one service's deploy state, `railway service status -s <service> --json`
 gives its status and `railway deployment list -s <service> --limit 1 --json` its
 commit. Region, cron schedule and image digest are only in `railway status --json`.
 (Checked on 2026-11-30 with Railway CLI 5.77.0 against `database-backup`.)
+
+### Verify obsolete password removal (maintainer)
+
+After the deploy that applies `0019_clear_account_passwords.sql`, verify it on
+the production database using only these aggregate and migration queries.
+
+```sql
+select count(*) as remaining_passwords
+from "account" where "password" is not null;
+
+select name, applied_at from schema_migrations
+where name = '0019_clear_account_passwords.sql';
+```
+
+Expect a count of zero and one migration row. Record the deployment commit,
+count, migration name and `applied_at` on #565. Keep password
+values out of verification output. An application rollback cannot restore the
+cleared passwords. Backups taken before the migration can retain them until expiry.
 
 ## Changing infrastructure
 

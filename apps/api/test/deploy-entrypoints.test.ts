@@ -18,6 +18,10 @@ function bundlesRunByDeploy(): Set<string> {
   return new Set(names);
 }
 
-test("the deploy runs only bundles the build produces, and every one of them", () => {
-  expect([...bundlesRunByDeploy()].sort()).toEqual([...bundleNames].sort());
+test("the deploy runs every built entrypoint except manual account deletion", () => {
+  const deployed = bundlesRunByDeploy();
+  expect(deployed.has("delete-account")).toBe(false);
+  expect([...deployed, "delete-account"].sort()).toEqual(
+    [...bundleNames].sort(),
+  );
 });
