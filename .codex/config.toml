@@ -290,10 +290,10 @@ approval_mode = "approve"
 approval_mode = "approve"
 
 [mcp_servers.argent.tools.uninstall-app]
-approval_mode = "approve"
+approval_mode = "prompt"
 
 [mcp_servers.argent.tools.system-settings]
-approval_mode = "approve"
+approval_mode = "prompt"
 
 [mcp_servers.argent.tools.gesture-hover]
 approval_mode = "approve"
@@ -308,7 +308,7 @@ approval_mode = "approve"
 approval_mode = "approve"
 
 [mcp_servers.argent.tools.clear-app-data]
-approval_mode = "approve"
+approval_mode = "prompt"
 
 [mcp_servers.argent.tools.device-logs-start]
 approval_mode = "approve"
