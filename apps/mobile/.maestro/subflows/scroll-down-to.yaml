@@ -1,0 +1,31 @@
+# Bring the control named by TARGET (an id pattern) into view from below, and
+# fail when it never shows. At the largest text size almost every control starts
+# below the fold. `scrollUntilVisible` is unreliable on Android (docs/flows/README.md).
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      notVisible:
+        id: ${TARGET}
+    commands:
+      # Swipes start above an open keyboard.
+      - repeat:
+          times: 10
+          while:
+            notVisible:
+              id: ${TARGET}
+          commands:
+            - swipe:
+                start: 50%, 55%
+                end: 50%, 20%
+                duration: 800
+      # `notVisible` ends at the control's first visible edge, and a tap lands on
+      # its centre, so bring in the rest of it.
+      - swipe:
+          start: 50%, 55%
+          end: 50%, 30%
+          duration: 800
+      - waitForAnimationToEnd:
+          timeout: 3000
+- assertVisible:
+    id: ${TARGET}

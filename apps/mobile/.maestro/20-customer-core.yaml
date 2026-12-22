@@ -57,9 +57,7 @@ tags:
     id: "settings.appearance.system"
 # The permanent exit (#81, #143) only *opens* the question here — the confirm is
 # captured and dismissed, never answered, so the seeded account survives the run.
-# `id` is regex-based and unanchored, so a bare "settings.delete-account" would
-# also match the dialog ids nested under it — anchor it. Single-quoted so YAML
-# leaves the regex backslashes alone.
+# `id` is a regex, single-quoted so YAML leaves its backslashes alone.
 # The АКАУНТ section sits below the fold on a 6.1" screen, so scroll it into
 # view. `centerElement` keeps the row clear of the bottom edge (where the
 # scroll-indicator overlay sits), and the settle wait lets scroll momentum finish

@@ -53,7 +53,10 @@ function runCapture(options) {
     return {
       status,
       stderr,
-      calls: stdout.split("\n").filter((line) => /^(pnpm|maestro):/.test(line)),
+      calls: stdout
+        .split("\n")
+        .filter((line) => /^(pnpm|maestro):/.test(line))
+        .map((line) => line.replace(/\+\d+-/, "+RUN-")),
     };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -62,7 +65,24 @@ function runCapture(options) {
 
 const reset =
   "pnpm:--filter @kavtsya/api exec tsx scripts/reset-demo-sign-in-attempts.ts";
+const largeTextFlows = [
+  "60-errors-sign-in",
+  "61-errors-onboarding",
+  "62-errors-owner",
+];
 const shift = "pnpm:--filter @kavtsya/api demo-shift";
+
+/** The calls one capture makes: the sign-in lens first spends its two limits. */
+function captured(pass, flow) {
+  const spend = (kind, name) =>
+    `pnpm:--filter @kavtsya/api exec tsx scripts/exhaust-demo-sign-in-attempts.ts ${kind} ${name}+RUN-${pass}@kavtsya.test`;
+  return [
+    ...(flow === "60-errors-sign-in"
+      ? [spend("send", "errors.hourly"), spend("guess", "errors.locked")]
+      : []),
+    `maestro:${pass}/${flow}`,
+  ];
+}
 
 it("runs only the intersection of selected flows and passes", () => {
   const { status, stderr, calls } = runCapture({
@@ -73,7 +93,8 @@ it("runs only the intersection of selected flows and passes", () => {
   assert.deepEqual(calls, [
     reset,
     `${shift} end`,
-    "maestro:dark-large-text/60-errors-sign-in",
+    ...captured("dark-large-text", "60-errors-sign-in"),
+    ...captured("dark-large-text", "62-errors-owner"),
   ]);
 });
 
@@ -93,10 +114,11 @@ it("runs the default gallery in its original order", () => {
     reset,
     `${shift} end`,
     ...["light", "dark"].flatMap((pass) =>
-      flows.map((flow) => `maestro:${pass}/${flow}`),
+      flows.flatMap((flow) => captured(pass, flow)),
     ),
-    "maestro:light-large-text/60-errors-sign-in",
-    "maestro:dark-large-text/60-errors-sign-in",
+    ...["light-large-text", "dark-large-text"].flatMap((pass) =>
+      largeTextFlows.flatMap((flow) => captured(pass, flow)),
+    ),
   ]);
 });
 

@@ -18,4 +18,8 @@ fi
 
 xcrun simctl spawn "$udid" defaults write .GlobalPreferences AppleKeyboards \
   -array "en_US@sw=QWERTY;hw=Automatic" "emoji@sw=Emoji"
+# On a fresh simulator the first keyboard opens as a swipe-typing introduction that
+# covers the keys (iOS 26.5, 2026-12-22). Mark it as seen.
+xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences \
+  DidShowContinuousPathIntroduction -bool true
 echo "▶ pinned simulator $udid's keyboard to en_US"
