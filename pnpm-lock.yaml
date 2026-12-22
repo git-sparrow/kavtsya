@@ -36,8 +36,8 @@ importers:
   .:
     devDependencies:
       '@swmansion/argent':
-        specifier: 0.35.0
-        version: 0.35.0
+        specifier: 0.39.0
+        version: 0.39.0
       eslint:
         specifier: ^9.39.4
         version: 9.39.4
@@ -2429,8 +2429,25 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@swmansion/argent@0.35.0':
-    resolution: {integrity: sha512-ibRVGPpP0w8DeLMZCGFfwfOS0vSYC5eZudG/ve74ePc8+WKOTawE0CYW02W0UA3zq9QHaPuv9gGDoo3usehxsg==}
+  '@swmansion/argent-cloud-darwin-arm64@1.10.1':
+    resolution: {integrity: sha512-WL7nI7V83gR5P9hZ0g/ILpPaLXtd3owHgxl2tLvSyS+taoYr7wWBVOoedZPsmdEAA2KQjuG+obOEadIxG+TG5Q==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@swmansion/argent-cloud-linux-arm64@1.10.1':
+    resolution: {integrity: sha512-HadPdx+RC+ULLoIp107ODDivX+F/jzGG5R+L1wnuaZE/XquxOr6C+Iboe7u+vusr2l9oxxS8ptTrBsoOizlZvA==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@swmansion/argent-cloud-linux-x64@1.10.1':
+    resolution: {integrity: sha512-0WC97wJrOArlBt4G/mdjOHkjjx0IFJxpK75RPJ5h94zKbkd2crK68a9Ap5j65aqP5pwyGVQr7L8NP0S7qwYCbw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@swmansion/argent@0.39.0':
+    resolution: {integrity: sha512-W8LHIpFb6EAdmfZYV43y9POeI+5OSa9BBho0yiqeJMCzRnIfH77IEXyzIa7qbtaNKBuiUXx5tqDtVByul6QluA==}
     engines: {node: ^22.18.0 || >=23.8.0}
     hasBin: true
 
@@ -2880,6 +2897,11 @@ packages:
 
   arg@5.0.2:
     resolution: {integrity: sha512-PYjyFOLKQ9y57JvQ6QLo8dAgNqswh8M1RMJYdQduT6xbWSgK36P/Z/v+p888pM69jMMfS8Xd8F6I1kQ/I9HUGg==}
+
+  argent-cloud@1.10.1:
+    resolution: {integrity: sha512-tmWEJyk+T0FuJPmCAF8TGZ7S3scDm6haA8SHsiIp6m2DCsMgivbGLHChN/DTMVsV3SGRSnERlIvzWOW1lD3oHQ==}
+    engines: {node: '>=18'}
+    hasBin: true
 
   argparse@2.0.1:
     resolution: {integrity: sha512-8+9WqebbFzpX9OR+Wa6O29asIogeRMzcGtAINdpMHHyAg10f05aSFVBbcEqGf/PXw1EjAZ+q2/bEBg3DvurK3Q==}
@@ -8931,11 +8953,21 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@swmansion/argent@0.35.0':
+  '@swmansion/argent-cloud-darwin-arm64@1.10.1':
+    optional: true
+
+  '@swmansion/argent-cloud-linux-arm64@1.10.1':
+    optional: true
+
+  '@swmansion/argent-cloud-linux-x64@1.10.1':
+    optional: true
+
+  '@swmansion/argent@0.39.0':
     dependencies:
       '@fails-components/webtransport': 1.6.12
       '@fails-components/webtransport-transport-http3-quiche': 1.6.12
       '@modelcontextprotocol/sdk': 1.32.1
+      argent-cloud: 1.10.1
       tree-sitter: 0.21.1
       tree-sitter-typescript: 0.23.2(tree-sitter@0.21.1)
     optionalDependencies:
@@ -9412,6 +9444,12 @@ snapshots:
       picomatch: 2.3.2
 
   arg@5.0.2: {}
+
+  argent-cloud@1.10.1:
+    optionalDependencies:
+      '@swmansion/argent-cloud-darwin-arm64': 1.10.1
+      '@swmansion/argent-cloud-linux-arm64': 1.10.1
+      '@swmansion/argent-cloud-linux-x64': 1.10.1
 
   argparse@2.0.1: {}
 
