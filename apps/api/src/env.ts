@@ -1,16 +1,16 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { signInCodeSchema } from "@kavtsya/shared";
 import { z } from "zod";
 
-const code = z.string().regex(/^\d{6}$/);
 const credential = z.string().trim().min(1);
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
   REVIEW_SIGN_IN_EMAIL: z.email().optional(),
-  REVIEW_SIGN_IN_CODE: code.optional(),
-  DEV_SIGN_IN_CODE: code.optional(),
+  REVIEW_SIGN_IN_CODE: signInCodeSchema.optional(),
+  DEV_SIGN_IN_CODE: signInCodeSchema.optional(),
   APPLE_TEAM_ID: credential.optional(),
   APPLE_KEY_ID: credential.optional(),
   APPLE_PRIVATE_KEY: credential

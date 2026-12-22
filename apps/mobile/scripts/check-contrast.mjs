@@ -1,5 +1,5 @@
 // WCAG 2.x contrast audit for the semantic theme tokens (#576). Each pair is a
-// foreground/background combination the app uses; the ratio must meet the threshold for its `kind` in BOTH themes.
+// foreground/background combination the app uses in the specified theme(s).
 // Run: `pnpm --filter @kavtsya/mobile contrast:check` (part of `pnpm verify`).
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -9,21 +9,26 @@ import { tokens } from "../src/theme/theme.generated.ts";
 /** WCAG 2.x minimum contrast ratio per kind: 1.4.3 text, 1.4.11 non-text. */
 export const THRESHOLD = { text: 4.5, "non-text": 3 };
 
-/** `only` limits a pair to one theme when the code picks the token per theme. `where` names the file that uses the pair. */
+/**
+ * `only` limits a pair to one theme, and dotted names resolve against the palette.
+ * @type {{role: string, fg: string, bg: string, bgOverlay?: {color: string, opacity: number}, kind: keyof typeof THRESHOLD, only?: "light" | "dark", where: string}[]}
+ */
 export const PAIRS = [
   {
     role: "body text",
     fg: "foreground",
     bg: "background",
     kind: "text",
-    where: "text.tsx Body/Title/Heading on screens, status-strip.tsx info",
+    where:
+      "text.tsx Body/Title/Heading on screens, status-strip.tsx info, VorozhkaReveal Café name and fortune body outside the glow (forced dark)",
   },
   {
     role: "body text on card",
     fg: "foreground",
     bg: "surface",
     kind: "text",
-    where: "text.tsx on cards, text-field.tsx value, notice-banner.tsx info",
+    where:
+      "text.tsx on cards, text-field.tsx value, notice-banner.tsx info, ClosedCafeRow name/closure/balance in cafe-balances.tsx",
   },
   {
     role: "body text on raised",
@@ -42,10 +47,22 @@ export const PAIRS = [
   },
   {
     role: "secondary text on card",
-    fg: "text-secondary",
+    fg: "card-text-secondary",
     bg: "surface",
     kind: "text",
-    where: "cafe-balances.tsx, notice-banner.tsx info dismiss",
+    where: [
+      "CafeCardHeader Reward name (collecting and redemption success)",
+      "RewardReadyCard balance",
+      "VorozhkaReveal ordinary progress remainder (forced dark)",
+      "ConfirmDialog consequences (account deletion, remove barista, end shift)",
+      "ScanWorkstation issued balance and reward-ready spend summary",
+      "RedemptionSheet Reward/Café and instructions before redemption",
+      "SegmentedControl unselected Analytics period",
+      "Program editor unselected Reward type (RadioCard) and saved-program explanation",
+      "Campaigns Free offer detail",
+      "CafeOwner home returning-Customer stat",
+      "NoticeBanner info detail (shift ended)",
+    ].join(", "),
   },
   {
     role: "muted text / hint",
@@ -56,10 +73,18 @@ export const PAIRS = [
   },
   {
     role: "muted text on card",
-    fg: "text-muted",
+    fg: "card-text-muted",
     bg: "surface",
     kind: "text",
-    where: "cafe-balances.tsx, scan-workstation.tsx",
+    where: [
+      "CafeRow collecting balance",
+      "RedemptionSuccess remaining balance and QRPlate cues in the open RedemptionSheet",
+      "Analytics default StatCard labels and peak-hours heading/hour ticks",
+      "Settings identity email and ListGroup row captions at rest",
+      "Roster poster help, pending request and barista details",
+      "Shifts active and ended row details",
+      "Program editor unselected discount unit (RadioCard)",
+    ].join(", "),
   },
   {
     role: "field label",
@@ -78,31 +103,134 @@ export const PAIRS = [
   },
   {
     role: "secondary text on primary surface",
-    fg: "text-secondary",
+    fg: "card-text-secondary",
     bg: "primary-surface",
     kind: "text",
-    where: "scan-workstation.tsx redeemed reward and customer",
+    where: [
+      "ScanWorkstation redeemed Reward and Customer",
+      "ConsentCard push permission explanation",
+      "ConsentCard quiet button",
+      "MemberCodeCard hint",
+      "PriceStrip plan details on Campaigns/Analytics Free",
+    ].join(", "),
   },
   {
     role: "muted text on primary surface",
-    fg: "text-muted",
+    fg: "card-text-muted",
     bg: "primary-surface",
     kind: "text",
-    where: "scan-workstation.tsx redeemed balance",
-  },
-  {
-    role: "link text",
-    fg: "link",
-    bg: "background",
-    kind: "text",
-    where: "scan-workstation.tsx, vorozhka-reveal.tsx",
+    where:
+      "ScanWorkstation redeemed balance, Analytics repeat-Customer StatCard label, Program editor selected discount unit (RadioCard), Settings ListGroup captions while pressed",
   },
   {
     role: "link text on card",
     fg: "link",
     bg: "surface",
     kind: "text",
-    where: "scan-workstation.tsx, vorozhka-reveal.tsx",
+    where: "ScanWorkstation reward-ready label on its confirm card",
+  },
+  {
+    role: "reveal gold over screen",
+    fg: "primary",
+    bg: "background",
+    kind: "text",
+    only: "dark",
+    where: "VorozhkaReveal heading and fortune lead outside the glow",
+  },
+  {
+    role: "reveal gold over peak glow",
+    fg: "primary",
+    bg: "background",
+    bgOverlay: { color: "primary.400", opacity: 0.26 },
+    kind: "text",
+    only: "dark",
+    where: "VorozhkaReveal heading and fortune lead over the radial glow",
+  },
+  {
+    role: "reveal body text over peak glow",
+    fg: "foreground",
+    bg: "background",
+    bgOverlay: { color: "primary.400", opacity: 0.26 },
+    kind: "text",
+    only: "dark",
+    where: "VorozhkaReveal Café name and fortune body over the radial glow",
+  },
+  {
+    role: "reveal ordinary progress increment",
+    fg: "primary",
+    bg: "surface",
+    kind: "text",
+    only: "dark",
+    where: "VorozhkaReveal ordinary progress '+1 Зернятко'",
+  },
+  {
+    role: "reveal reward-ready label",
+    fg: "link",
+    bg: "primary-surface",
+    kind: "text",
+    only: "dark",
+    where: "VorozhkaReveal reward-ready progress label",
+  },
+  {
+    role: "Scanner Mode banner text",
+    fg: "neutral.100",
+    bg: "secondary",
+    kind: "text",
+    only: "light",
+    where: "ShiftBanner Café and barista name",
+  },
+  {
+    role: "Scanner Mode banner text",
+    fg: "foreground",
+    bg: "surface",
+    kind: "text",
+    only: "dark",
+    where: "ShiftBanner Café and barista name",
+  },
+  {
+    role: "Badge text",
+    fg: "neutral.100",
+    bg: "secondary",
+    kind: "text",
+    only: "light",
+    where: "Badge in Settings identity and CafeOwner home PRO rows",
+  },
+  {
+    role: "Badge text",
+    fg: "primary-foreground",
+    bg: "primary",
+    kind: "text",
+    only: "dark",
+    where: "Badge in Settings identity and CafeOwner home PRO rows",
+  },
+  {
+    role: "camera caption",
+    fg: "neutral.100",
+    bg: "secondary.900",
+    kind: "text",
+    where:
+      "ScanWorkstation live Customer QR caption, shift/request.tsx live/submitting and permission captions",
+  },
+  {
+    role: "toggle on knob",
+    fg: "primary-foreground",
+    bg: "primary",
+    kind: "non-text",
+    where: "Settings push consent switch on",
+  },
+  {
+    role: "toggle off knob and outline",
+    fg: "text-muted",
+    bg: "surface",
+    kind: "non-text",
+    where: "Settings push consent switch off at rest",
+  },
+  {
+    role: "toggle off knob and outline while pressed",
+    fg: "text-muted",
+    bg: "primary-surface",
+    kind: "non-text",
+    where: "Settings push consent switch off while pressed",
   },
   {
     role: "error text",
@@ -153,7 +281,8 @@ export const PAIRS = [
     fg: "text-secondary",
     bg: "background",
     kind: "text",
-    where: "button.tsx quiet",
+    where:
+      "button.tsx quiet, VorozhkaReveal reward-ready 'Пізніше' (forced dark)",
   },
   {
     role: "danger strip text",
@@ -228,10 +357,17 @@ export const PAIRS = [
   },
   {
     role: "info strip icon on card",
-    fg: "text-muted",
+    fg: "card-text-muted",
     bg: "surface",
     kind: "non-text",
     where: "notice-banner.tsx",
+  },
+  {
+    role: "info notice dismiss icon",
+    fg: "card-text-secondary",
+    bg: "surface",
+    kind: "non-text",
+    where: "NoticeBanner shift-ended dismiss",
   },
   {
     role: "field border on card",
@@ -292,6 +428,13 @@ export const PAIRS = [
     where: "radio-card.tsx",
   },
   {
+    role: "unselected radio ring while pressed",
+    fg: "text-muted",
+    bg: "primary-surface",
+    kind: "non-text",
+    where: "Settings appearance RadioRow",
+  },
+  {
     role: "focus ring on card",
     fg: "focus",
     bg: "surface",
@@ -311,12 +454,54 @@ export const PAIRS = [
  * Exact baseline ratios for failing pairs, keyed `theme:role`.
  * Remove an entry once its pair meets the threshold.
  */
-export const KNOWN_FAILURES = new Map([
-  ["dark:secondary text on card", 4.042317573903476],
-  ["dark:muted text on card", 3.0416513395777454],
-  ["dark:secondary text on primary surface", 4.042317573903476],
-  ["dark:muted text on primary surface", 3.0416513395777454],
+export const KNOWN_FAILURES = new Map();
+
+/**
+ * Uses of `text-secondary` and `text-muted` per file, `<Icon color>` aside. In
+ * dark both are too faint for text on a card, which takes `card-text-*`. List a
+ * use here only when it is not card text, or when `CardGround` resolves it.
+ */
+export const QUIET_TOKEN_USES = new Map([
+  ["components/button.tsx", 1],
+  ["components/notice-banner.tsx", 1],
+  ["components/radio-card.tsx", 1],
+  ["components/status-strip.tsx", 2],
+  ["components/text-field.tsx", 1],
+  ["components/text.tsx", 3],
+  ["components/toggle.tsx", 2],
+  ["components/waiting-state.tsx", 1],
+  ["features/account/social-sign-in-buttons.tsx", 1],
+  ["features/loyalty/cafe-balances.tsx", 1],
 ]);
+
+/** Files whose quiet-token uses differ from the allowed count. */
+export function auditQuietTokenUses(sources, allowed = QUIET_TOKEN_USES) {
+  return [...new Set([...sources.keys(), ...allowed.keys()])].flatMap(
+    (file) => {
+      const uses = (sources.get(file) ?? "")
+        .replace(/\bcolor=\{[^{}]*\}/g, "")
+        .match(/\["text-(?:secondary|muted)"\]/g);
+      const found = uses?.length ?? 0;
+      const expected = allowed.get(file) ?? 0;
+      return found === expected
+        ? []
+        : [
+            `${file}: ${found} uses of text-secondary/text-muted, ${expected} allowed. Text on a card takes card-text-*; otherwise update QUIET_TOKEN_USES.`,
+          ];
+    },
+  );
+}
+
+/** Every `.tsx` file under `src`, keyed by its path from there. */
+export function readSources() {
+  const src = fileURLToPath(new URL("../src/", import.meta.url));
+  return new Map(
+    fs
+      .readdirSync(src, { recursive: true })
+      .filter((file) => file.endsWith(".tsx"))
+      .map((file) => [file, fs.readFileSync(src + file, "utf8")]),
+  );
+}
 
 const hex = (c) => {
   const m = /^#([0-9a-f]{6})$/i.exec(c);
@@ -324,18 +509,40 @@ const hex = (c) => {
   return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255);
 };
 
-/** WCAG 2.x relative luminance of an opaque `#rrggbb` colour. */
-export function luminance(color) {
-  const [r, g, b] = hex(color).map((v) =>
+function rgbLuminance(rgb) {
+  const [r, g, b] = rgb.map((v) =>
     v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
   );
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** WCAG 2.x contrast ratio, 1 to 21, order-independent. */
-export function contrastRatio(a, b) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+/** WCAG 2.x relative luminance of an opaque `#rrggbb` colour. */
+export function luminance(color) {
+  return rgbLuminance(hex(color));
+}
+
+/** WCAG 2.x contrast, with an optional source-over layer behind the foreground. */
+export function contrastRatio(fg, bg, overlay) {
+  let ground = hex(bg);
+  if (overlay) {
+    const { color, opacity } = overlay;
+    if (!(opacity >= 0 && opacity <= 1))
+      throw new Error(`Overlay opacity must be between 0 and 1: ${opacity}`);
+    const layer = hex(color);
+    ground = ground.map(
+      (channel, i) => channel * (1 - opacity) + layer[i] * opacity,
+    );
+  }
+  const [hi, lo] = [luminance(fg), rgbLuminance(ground)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
+}
+
+function resolveColor(ref, colors) {
+  const [scale, shade] = ref.split(".");
+  const color =
+    shade === undefined ? colors[ref] : tokens.color[scale]?.[shade];
+  if (color === undefined) throw new Error(`Unknown token: ${ref}`);
+  return color;
 }
 
 /** Evaluate every pair in each theme against its threshold and baseline. */
@@ -344,11 +551,15 @@ export function evaluate(themes, pairs = PAIRS, known = KNOWN_FAILURES) {
   for (const [theme, colors] of Object.entries(themes)) {
     for (const p of pairs) {
       if (p.only && p.only !== theme) continue;
-      const fg = colors[p.fg];
-      const bg = colors[p.bg];
-      if (fg === undefined || bg === undefined)
-        throw new Error(`Unknown token in "${p.role}": ${p.fg} / ${p.bg}`);
-      const ratio = contrastRatio(fg, bg);
+      const { bgOverlay } = p;
+      const ratio = contrastRatio(
+        resolveColor(p.fg, colors),
+        resolveColor(p.bg, colors),
+        bgOverlay && {
+          ...bgOverlay,
+          color: resolveColor(bgOverlay.color, colors),
+        },
+      );
       const threshold = THRESHOLD[p.kind];
       const floor = known.get(`${theme}:${p.role}`);
       const passes = ratio >= threshold;
@@ -362,7 +573,10 @@ export function evaluate(themes, pairs = PAIRS, known = KNOWN_FAILURES) {
         theme,
         role: p.role,
         fg: p.fg,
-        bg: p.bg,
+        bg: bgOverlay
+          ? `${p.bg} + ${bgOverlay.color} at ${bgOverlay.opacity * 100}%`
+          : p.bg,
+        where: p.where,
         ratio,
         threshold,
         floor,
@@ -375,10 +589,10 @@ export function evaluate(themes, pairs = PAIRS, known = KNOWN_FAILURES) {
 
 export function renderTable(rows) {
   const head =
-    "| theme | role | fg | bg | ratio | threshold | floor | result |\n|---|---|---|---|---|---|---|---|";
+    "| theme | role | fg | bg | ratio | threshold | floor | result | where |\n|---|---|---|---|---|---|---|---|---|";
   const body = rows.map(
     (r) =>
-      `| ${r.theme} | ${r.role} | ${r.fg} | ${r.bg} | ${r.ratio.toFixed(2)} | ${r.threshold} | ${r.floor?.toFixed(2) ?? "—"} | ${r.status} |`,
+      `| ${r.theme} | ${r.role} | ${r.fg} | ${r.bg} | ${r.ratio.toFixed(2)} | ${r.threshold} | ${r.floor?.toFixed(2) ?? "—"} | ${r.status} | ${r.where} |`,
   );
   return [head, ...body].join("\n");
 }
@@ -393,6 +607,11 @@ function main() {
   console.log(renderTable(rows));
   if (hasFailures(rows)) {
     console.error("\ncontrast:check failed: see FAIL rows above.");
+    process.exitCode = 1;
+  }
+  const misuses = auditQuietTokenUses(readSources());
+  if (misuses.length > 0) {
+    console.error(`\ncontrast:check failed:\n${misuses.join("\n")}`);
     process.exitCode = 1;
   }
 }

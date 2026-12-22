@@ -3,9 +3,11 @@ import {
   CONFIRM_NEW_ACCOUNT_HEADER,
   HIDDEN_EMAIL_NEW_ACCOUNT,
 } from "@kavtsya/shared";
+import { Platform } from "react-native";
 
 import { type FormError, formMessage } from "@/features/form/form-state";
 import { authClient } from "@/lib/auth-client";
+import { reportNativeSignInError } from "@/lib/crash-reporting";
 
 import {
   authorizeSocialSignIn,
@@ -56,18 +58,25 @@ export function socialFailure(
   };
 }
 
-function errorCode(error: unknown) {
-  return typeof error === "object" && error !== null && "code" in error
-    ? error.code
-    : undefined;
-}
-
-function nativeFailure(provider: Provider, error: unknown): SocialFailure {
-  const code = errorCode(error);
+function nativeFailure(
+  provider: Provider,
+  code: string | undefined,
+  domain: unknown,
+): SocialFailure {
   if (provider === "apple" && code === "ERR_REQUEST_UNKNOWN")
     return "appleAccount";
-  if (provider === "google" && code === "PLAY_SERVICES_NOT_AVAILABLE")
-    return "playServices";
+  if (provider === "google") {
+    if (code === "PLAY_SERVICES_NOT_AVAILABLE") return "playServices";
+    // Google Play services' NETWORK_ERROR crosses the Android bridge as "7".
+    if (code === "7" && Platform.OS === "android") return "connection";
+    // The iOS bridge also forwards NSError domains and stringified codes.
+    if (
+      Platform.OS === "ios" &&
+      domain === "NSURLErrorDomain" &&
+      (code === "-1005" || code === "-1009")
+    )
+      return "connection";
+  }
   return "native";
 }
 
@@ -100,7 +109,7 @@ export function failureMessage(action: Action, error?: SignInFailure) {
   if (action === "confirmApple" && error.code === "APPLE_ACCOUNT_CHANGED")
     return "Твій Apple Account змінився. Увійди кодом із листа.";
   if (error.code === "SIGN_IN_ADDRESS_LOCKED")
-    return "Забагато невдалих спроб для цієї адреси. Спробуй пізніше.";
+    return "Забагато невдалих спроб для цієї адреси. Спробуй ще раз через годину.";
   if (error.code === "SIGN_IN_HOURLY_LIMIT")
     return "На цю адресу вже надіслали 5 кодів за годину. Спробуй пізніше.";
   if (error.status === 429 || error.code === "TOO_MANY_ATTEMPTS")
@@ -147,9 +156,19 @@ export async function submitSocialSignIn(
     try {
       fresh = await authorizeSocialSignIn(provider);
     } catch (error) {
-      const code = errorCode(error);
+      const details = typeof error === "object" && error !== null ? error : {};
+      const code =
+        "code" in details && typeof details.code === "string"
+          ? details.code
+          : undefined;
+      const failure = nativeFailure(
+        provider,
+        code,
+        "domain" in details ? details.domain : undefined,
+      );
+      if (failure === "native") reportNativeSignInError(provider, code);
       return fail(
-        nativeFailure(provider, error),
+        failure,
         code === "ERR_REQUEST_UNKNOWN" ? { code } : undefined,
       );
     }

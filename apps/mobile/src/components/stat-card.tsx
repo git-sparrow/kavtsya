@@ -73,7 +73,7 @@ export function StatCard({
         style={{
           fontSize: 12,
           fontFamily: fontFamily.body.medium,
-          color: t.c["text-muted"],
+          color: t.c["card-text-muted"],
           textAlign: "center",
         }}
       >

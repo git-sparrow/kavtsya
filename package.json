@@ -10,10 +10,12 @@
     "dev:api": "node scripts/dev.mjs api",
     "dev:mobile": "node scripts/dev.mjs metro",
     "dev:stop": "node scripts/dev.mjs stop",
+    "dev:sign-in": "node scripts/dev-sign-in.mjs",
     "db:up": "docker compose up -d --wait db",
     "db:down": "docker compose down",
     "db:reset": "docker compose down -v && docker compose up -d --wait db",
     "env:worktree": "node scripts/env-worktree.mjs",
+    "expo:ready": "node scripts/expo-ready.mjs",
     "db:seed-demo": "pnpm --filter @kavtsya/api seed-demo",
     "db:seed-demo-fresh": "pnpm --filter @kavtsya/api seed-demo-fresh",
     "migrate": "pnpm --filter @kavtsya/api migrate",
@@ -34,7 +36,7 @@
     "sim:pin-keyboard": "scripts/sim-pin-keyboard.sh"
   },
   "devDependencies": {
-    "@swmansion/argent": "0.35.0",
+    "@swmansion/argent": "0.39.0",
     "eslint": "^9.39.4",
     "eslint-config-expo": "^57.0.0",
     "eslint-config-prettier": "^10.1.9",

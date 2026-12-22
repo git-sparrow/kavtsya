@@ -38,7 +38,7 @@ function ReturningStat({ count }: { count: number }) {
             flex: 1,
             fontSize: t.font.size.base,
             fontFamily: fontFamily.body.medium,
-            color: t.c["text-secondary"],
+            color: t.c["card-text-secondary"],
           }}
         >
           {count} {noun}{" "}

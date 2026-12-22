@@ -1,3 +1,4 @@
+import type { SignInProviders } from "@kavtsya/shared";
 import * as Sentry from "@sentry/react-native";
 
 import { crashReportPrivacy } from "@/lib/crash-report-privacy";
@@ -9,8 +10,7 @@ import { crashReportPrivacy } from "@/lib/crash-report-privacy";
  *
  * A build without `EXPO_PUBLIC_SENTRY_DSN` (local development, tests) starts
  * nothing. Once started, the SDK reports uncaught errors and unhandled promise
- * rejections by itself; handled failures, such as a read `useApiResource`
- * turns into a StatusStrip, are never reported.
+ * rejections by itself. ADR 0019 governs explicit reports.
  *
  * Release and dist are left to the SDK, which reads them from the native build
  * (`<bundle id>@<version>+<build>`), the same identity the build uploads its
@@ -34,4 +34,17 @@ export function initCrashReporting(): void {
  */
 export function reportRenderError(error: Error): void {
   Sentry.captureException(error);
+}
+
+export function reportNativeSignInError(
+  provider: keyof SignInProviders,
+  code: string | undefined,
+): void {
+  Sentry.captureMessage("Native sign-in failed", {
+    level: "error",
+    tags: {
+      sign_in_provider: provider,
+      ...(code && { sign_in_code: code }),
+    },
+  });
 }

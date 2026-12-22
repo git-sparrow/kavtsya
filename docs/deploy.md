@@ -11,6 +11,8 @@ the image is [`apps/api/Dockerfile`](../apps/api/Dockerfile).
 | `generate-fortunes`, `prune-push-receipts`, `prune-expired-sessions` | Cron jobs on the API image (schedules in UTC, in `.railway/railway.ts`) |
 | `database-backup` | Nightly PostgreSQL archive to private R2 storage on its dedicated `ops/backup/Dockerfile` image |
 
+For deletion requests by email, follow the [account support runbook](account-support.md).
+
 ## Shipping code
 
 Merge to `main`. Railway rebuilds the services whose watch paths changed, once
@@ -32,14 +34,55 @@ If `ci` passed on `main`'s latest commit, deploy it by hand, once per service:
 instead. We keep the gate because it also stops two PRs that pass alone but
 break together (#356).
 
-Each build applies Debian's current security updates, so two builds of one
-commit can differ. Scan the image Railway built, not a local one: check the
-packages a scan flagged with `railway ssh -s api -- dpkg-query -W <package>`.
+### Refreshing Debian packages
+
+When a Debian advisory or scan identifies a fix available for a package in the
+API image, increment `DEBIAN_SECURITY_REFRESH` in the Dockerfile and merge the
+change. Never lower it: an old number can bring its old cached layer back. The Dockerfile is covered by `/apps/api/**` in the Railway watch paths,
+so the bump alone triggers the build. With an unchanged base image, the bump
+reruns the runtime upgrade and lets the dependency build reuse its cache.
+Without a bump, a build can reuse an older upgrade layer. A fresh run applies
+the updates available at build time, so two builds of one commit can differ.
+(Checked on 2026-12-22 against the repository config, the
+[Railway watch path docs](https://docs.railway.com/builds/build-configuration#configure-watch-paths)
+and the [Docker build argument docs](https://docs.docker.com/reference/dockerfile/#impact-on-build-caching).)
+
+In the build log, find the `RUN apt-get update && apt-get upgrade` step.
+`CACHED` means Docker reused the layer. A fresh run shows APT fetching package
+indexes and reporting its upgrade result, which can be zero upgrades.
+
+After each deploy, rescan the Railway-built image or verify the flagged packages
+on the deployed API. From the linked production environment, run
+`railway ssh -s api -- dpkg-query -W <package>` for each flagged package and
+compare the installed version with the Debian advisory's fixed version.
+Record the deployment commit, scan or package-version results, and the upgrade
+step from the build log for a refresh deploy. Local build logs show cache
+behavior. The Railway build log and deployed package evidence are the
+maintainer's verification. (SSH command options checked with
+`railway ssh --help` on CLI 5.77.0, 2026-12-22.)
 
 To read one service's deploy state, `railway service status -s <service> --json`
 gives its status and `railway deployment list -s <service> --limit 1 --json` its
 commit. Region, cron schedule and image digest are only in `railway status --json`.
 (Checked on 2026-11-30 with Railway CLI 5.77.0 against `database-backup`.)
+
+### Verify obsolete password removal (maintainer)
+
+After the deploy that applies `0019_clear_account_passwords.sql`, verify it on
+the production database using only these aggregate and migration queries.
+
+```sql
+select count(*) as remaining_passwords
+from "account" where "password" is not null;
+
+select name, applied_at from schema_migrations
+where name = '0019_clear_account_passwords.sql';
+```
+
+Expect a count of zero and one migration row. Record the deployment commit,
+count, migration name and `applied_at` on #565. Keep password
+values out of verification output. An application rollback cannot restore the
+cleared passwords. Backups taken before the migration can retain them until expiry.
 
 ## Changing infrastructure
 
@@ -127,10 +170,11 @@ makes the API print sign-in codes to its console. The IaC file uses
 checked 2026-12-12).
 
 For App Review, set both `REVIEW_SIGN_IN_EMAIL` and `REVIEW_SIGN_IN_CODE`
-or leave both unset. Use a dedicated account and keep its six-digit code
+or leave both unset. Use a dedicated account and keep its eight-digit code
 secret. No mail goes to this address. Remove the pair when review ends.
+The API refuses to start while the code has any other length.
 
-For local Maestro runs, export the same six-digit `DEV_SIGN_IN_CODE` in the
+For local Maestro runs, export the same eight-digit `DEV_SIGN_IN_CODE` in the
 shells running the API and `apps/mobile/.maestro/capture.sh`. It overrides
 every code, including the review code. Never set it in production. The API
 refuses to start there if it is present.
@@ -156,8 +200,8 @@ together on Railway’s `api` service. Enable Apple before Google in production.
   `apksigner verify --print-certs --max-sdk-version 36` (plain `verify` fails
   on the post-quantum block). Each key upgrade adds keys, so add an Android
   client per new SHA-1 and keep the old ones. A missing client makes Google
-  sign-in fail on Android with `DEVELOPER_ERROR`. The app shows only a
-  connection error (#567); `adb logcat -d | grep GetTokenResponseHandler`
+  sign-in fail on Android with `DEVELOPER_ERROR`. Sentry then gets an event
+  tagged with the provider and code `10`; `adb logcat -d | grep GetTokenResponseHandler`
   shows Play services' reason. On 2026-12-17 an API 35
   emulator was refused until the previous key had a client (#26). Google asks
   for all three fingerprints

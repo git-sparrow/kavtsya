@@ -86,7 +86,7 @@ function RowText({
           style={{
             fontSize: 12.5,
             fontFamily: fontFamily.body.regular,
-            color: t.c["text-muted"],
+            color: t.c["card-text-muted"],
           }}
         >
           {caption}
@@ -201,9 +201,13 @@ export function RadioRow({
       onPress={onSelect}
       style={rowStyle(t)}
     >
-      <Icon name={icon} size={24} color={t.c["text-secondary"]} />
-      <RowText title={title} caption={caption} />
-      <RadioDot selected={selected} />
+      {({ pressed }) => (
+        <>
+          <Icon name={icon} size={24} color={t.c["text-secondary"]} />
+          <RowText title={title} caption={caption} />
+          <RadioDot selected={selected} pressed={pressed} />
+        </>
+      )}
     </Pressable>
   );
 }

@@ -34,11 +34,20 @@ export function RadioGroup({
  * single-choice control. Decorative — the enclosing row carries the `radio` role
  * and its checked state.
  */
-export function RadioDot({ selected }: { selected: boolean }) {
+export function RadioDot({
+  selected,
+  pressed = false,
+}: {
+  selected: boolean;
+  /** The row behind is showing its `primary-surface` press highlight. */
+  pressed?: boolean;
+}) {
   const t = useTheme();
   // Standing dark rule: the selection cue is `link` in light, `primary` in dark
   // — `link` is the light theme's deep espresso and would sink into a dark card.
   const on = t.themeName === "dark" ? t.c.primary : t.c.link;
+  // `border-strong` is under 3:1 on light `primary-surface`.
+  const off = pressed ? t.c["text-muted"] : t.c["border-strong"];
   return (
     <View
       style={{
@@ -46,7 +55,7 @@ export function RadioDot({ selected }: { selected: boolean }) {
         height: 22,
         borderRadius: t.radius.full,
         borderWidth: 2,
-        borderColor: selected ? on : t.c["border-strong"],
+        borderColor: selected ? on : off,
         alignItems: "center",
         justifyContent: "center",
       }}
@@ -114,7 +123,7 @@ export function RadioCard({
           fontFamily: selected
             ? fontFamily.body.semibold
             : fontFamily.body.regular,
-          color: selected ? t.c.foreground : t.c["text-secondary"],
+          color: selected ? t.c.foreground : t.c["card-text-secondary"],
         }}
       >
         {label}
@@ -125,7 +134,7 @@ export function RadioCard({
           style={{
             fontSize: t.font.size.lg,
             fontFamily: fontFamily.body.medium,
-            color: t.c["text-muted"],
+            color: t.c["card-text-muted"],
           }}
         >
           {trailing}

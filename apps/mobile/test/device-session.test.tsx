@@ -231,7 +231,7 @@ it("signs in on an API host whose name contains get-session", async () => {
 
   const { data, error } = await authClient.signIn.emailOtp({
     email: "user-a@example.com",
-    otp: "123456",
+    otp: "12345678",
   });
 
   expect(error).toBeNull();
