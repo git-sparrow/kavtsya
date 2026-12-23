@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { API_TESTS, uncoveredPackages } from "./verify.mjs";
 
 const module = path.join(import.meta.dirname, "verify.mjs");
@@ -187,5 +190,26 @@ exit ${up}`,
 
   it("fails when it cannot stop the database it started", () => {
     assert.equal(run({ stop: 1 }).status, 1);
+  });
+
+  it("stops the database it started when the run is interrupted", async () => {
+    const log = path.join(dir, "calls");
+    stub("docker", '[ "$2 $3" = "ps -q" ] && echo abc123; exit 0');
+    stub(
+      "pnpm",
+      `[ "$1" = db:up ] && { echo " Container kavtsya-db-1 Started "; exit 0; }
+touch "${dir}/testing"; exec sleep 20`,
+    );
+    const child = spawn("sh", ["-c", API_TESTS], {
+      env: stubbedEnv(),
+      stdio: "ignore",
+      detached: true, // its own process group, to signal as a terminal does
+    });
+    const closed = once(child, "close");
+    while (!existsSync(path.join(dir, "testing"))) await setTimeout(20);
+    process.kill(-child.pid, "SIGINT");
+    const [status] = await closed;
+    assert.notEqual(status, 0);
+    assert.match(readFileSync(log, "utf8"), /docker stop abc123/);
   });
 });

@@ -19,7 +19,9 @@ const root = path.resolve(import.meta.dirname, "..");
 // it is neither recreated after a changed port or image nor stopped. Compose prints
 // "Started" only when this run started it, not when someone else just did. The
 // container is stopped by id, because the service may have a new one by then.
+// On Ctrl-C the trap ends the tests but not this shell, so it still cleans up.
 export const API_TESTS = `
+trap : INT TERM HUP
 running=$(docker compose ps --status running -q db) || exit 1
 up=$(COMPOSE_PROGRESS=plain pnpm db:up \${running:+--no-recreate} 2>&1)
 status=$?
