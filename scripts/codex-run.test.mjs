@@ -35,19 +35,21 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 /** Runs the script against a stub `codex` that logs a line, then writes `report` to its `-o`. */
 function run(
   mode,
-  { report, status = 0, out = "report.md", relative = false },
+  { report, status = 0, out = "report.md", relative = false, logged = "" },
 ) {
   const files = {
     args: path.join(dir, "args"),
     stdin: path.join(dir, "stdin"),
     next: path.join(dir, "next"),
   };
+  writeFileSync(path.join(dir, "logged"), `${logged}\n`);
   if (report !== undefined) writeFileSync(files.next, report);
   writeFileSync(
     path.join(dir, "codex"),
     `#!/bin/sh
 echo "$*" > "${files.args}"
 cat > "${files.stdin}"
+cat "${dir}/logged"
 echo "ERROR: You've hit your usage limit."
 while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
 if [ -f "${files.next}" ]; then cp "${files.next}" "$out"; else rm "$out"; fi
@@ -97,6 +99,15 @@ describe("codex-run", () => {
       assert.match(stderr, /You've hit your usage limit/);
     });
   }
+
+  it("shows the final error after a very long log line", () => {
+    const { status, stderr } = run("implement", {
+      logged: "x".repeat(500_000),
+    });
+    assert.equal(status, 1);
+    assert.match(stderr, /You've hit your usage limit/);
+    assert.ok(stderr.length < 20_000);
+  });
 
   it("runs nothing and changes no file when an output path is taken", () => {
     const taken = path.join(dir, "taken.log");
