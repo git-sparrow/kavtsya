@@ -22,6 +22,11 @@ let dir;
 beforeEach(() => {
   // Absolute, because the stubs go on PATH and the gate runs from the repo root.
   dir = realpathSync(mkdtempSync(path.join(tmpdir(), "verify-")));
+  // PATH would split such a folder into several.
+  assert.ok(
+    !dir.includes(path.delimiter),
+    `TMPDIR contains "${path.delimiter}"`,
+  );
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -101,12 +106,12 @@ function stubbedEnv() {
 
 describe("stubbedEnv", () => {
   it("hides the real tools", () => {
-    for (const tool of ["pnpm", "docker"]) {
-      const { status } = spawnSync("sh", ["-c", `command -v ${tool}`], {
-        env: stubbedEnv(),
-      });
-      assert.notEqual(status, 0, tool);
-    }
+    const { stdout } = spawnSync(
+      "sh",
+      ["-c", "command -v pnpm || command -v docker || echo none"],
+      { encoding: "utf8", env: stubbedEnv() },
+    );
+    assert.equal(stdout, "none\n");
   });
 });
 
