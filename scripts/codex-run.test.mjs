@@ -102,6 +102,10 @@ describe("codex-run", () => {
       ["brief.md", "brief.md"],
       ["notes.log", "notes"],
       ["link.md", "notes"],
+      // One file only where the filesystem ignores case, as on macOS.
+      ...(existsSync(path.join(dir, "BRIEF.md"))
+        ? [["brief.md", "BRIEF.md"]]
+        : []),
     ]) {
       const { status, stderr, args } = run("implement", { brief, out });
       assert.equal(status, 1);
@@ -141,6 +145,7 @@ describe("codex-run", () => {
       `APPROVE ${head}`,
       `**CHANGES REQUESTED** — \`${head}\``,
       `__APPROVE__: ${head}.`,
+      `APPROVE ${head.toUpperCase()}`,
     ]) {
       const { status, stdout } = run("review", { report: `${line}\n\nWhy.` });
       assert.equal(status, 0);

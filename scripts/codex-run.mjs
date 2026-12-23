@@ -7,7 +7,6 @@ import {
   existsSync,
   openSync,
   readFileSync,
-  realpathSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -25,34 +24,34 @@ const SANDBOX = {
 const LOG_TAIL_LINES = 20;
 /** One verdict and one full SHA, alone on the line apart from Markdown marks. */
 const VERDICT =
-  /^[\s#*_`]*(?:APPROVE|CHANGES REQUESTED)[\s*_`:—–-]+([0-9a-f]{40})[\s*_`.]*$/;
+  /^[\s#*_`]*(?:APPROVE|CHANGES REQUESTED)[\s*_`:—–-]+([0-9a-fA-F]{40})[\s*_`.]*$/;
 
 function fail(message) {
   console.error(message);
   process.exit(1);
 }
 
-const [mode, worktree, briefArg, reportArg, ...extra] = process.argv.slice(2);
+const [mode, worktree, brief, reportArg, ...extra] = process.argv.slice(2);
 if (!Object.hasOwn(SANDBOX, mode ?? "") || !reportArg || extra.length) {
   fail(
     "Usage: node scripts/codex-run.mjs <implement|review> <worktree> <brief> <report>",
   );
 }
-if (!existsSync(briefArg) || statSync(briefArg).size === 0) {
-  fail(`The brief is missing or empty: ${briefArg}`);
+if (!existsSync(brief) || statSync(brief).size === 0) {
+  fail(`The brief is missing or empty: ${brief}`);
 }
-if (!existsSync(path.dirname(reportArg))) {
-  fail(`The report's folder does not exist: ${path.dirname(reportArg)}`);
-}
-// Real paths, so that two spellings of one file compare equal.
-const brief = realpathSync(briefArg);
-const report = path.join(
-  realpathSync(path.dirname(reportArg)),
-  path.basename(reportArg),
-);
+const report = path.resolve(reportArg);
 const logPath = `${report}.log`;
-if (brief === report || brief === logPath) {
-  fail(`The run would overwrite its own brief: ${brief}`);
+if (!existsSync(path.dirname(report))) {
+  fail(`The report's folder does not exist: ${path.dirname(report)}`);
+}
+// By file identity: on macOS `Brief.md` and `brief.md` are one file.
+const { dev, ino } = statSync(brief);
+for (const output of [report, logPath]) {
+  const existing = statSync(output, { throwIfNoEntry: false });
+  if (existing?.dev === dev && existing.ino === ino) {
+    fail(`The run would overwrite its own brief: ${output}`);
+  }
 }
 
 let prompt = readFileSync(brief, "utf8");
@@ -96,7 +95,7 @@ const text = existsSync(report) ? readFileSync(report, "utf8") : "";
 if (!text.trim()) failRun("the report is missing or empty");
 
 const [firstLine] = text.split("\n");
-if (mode === "review" && VERDICT.exec(firstLine)?.[1] !== head) {
+if (mode === "review" && VERDICT.exec(firstLine)?.[1].toLowerCase() !== head) {
   failRun(`the report's first line is not a verdict on ${head}: ${firstLine}`);
 }
 console.log(`${firstLine}\nReport: ${report}`);
