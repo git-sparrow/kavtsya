@@ -159,7 +159,7 @@ pnpm verify                       # every check and the full test suite; starts 
 pnpm db:up && pnpm --filter @kavtsya/api test   # just the API suite
 ```
 
-`pnpm verify` is the same gate CI runs and the one to run before pushing — see
+`pnpm verify` is the gate to run before pushing. CI has its own steps — see
 [`CONTRIBUTING.md`](CONTRIBUTING.md). The Maestro flows in `apps/mobile/.maestro/` double
 as E2E smoke tests; [`docs/flows/README.md`](docs/flows/README.md) covers running them.
 

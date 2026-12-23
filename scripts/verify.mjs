@@ -17,10 +17,10 @@ const root = path.resolve(import.meta.dirname, "..");
 
 // Leaves Postgres as it found it: a server that was already up may be in use.
 export const API_TESTS = `
-running=$(docker compose ps --status running -q db)
+running=$(docker compose ps --status running -q db) || exit 1
 pnpm db:up && pnpm --filter @kavtsya/api test
 status=$?
-[ -n "$running" ] || docker compose stop db
+[ -n "$running" ] || docker compose stop db || status=1
 exit $status`;
 
 const GROUPS = {

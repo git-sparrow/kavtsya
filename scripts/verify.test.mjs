@@ -76,25 +76,55 @@ describe("uncoveredPackages", () => {
   });
 });
 
+/** Puts a stub on PATH that logs its call, then runs `body`. */
+function stub(name, body) {
+  writeFileSync(
+    path.join(dir, name),
+    `#!/bin/sh\necho "${name} $*" >> "${path.join(dir, "calls")}"\n${body}\n`,
+  );
+  chmodSync(path.join(dir, name), 0o755);
+}
+const stubbedEnv = () => ({
+  ...process.env,
+  PATH: `${dir}:${process.env.PATH}`,
+  TMPDIR: dir,
+});
+
+describe("pnpm verify", () => {
+  /** Runs the script itself, with every command it starts stubbed. */
+  function run(pnpm) {
+    stub("docker", "exit 0");
+    stub("pnpm", pnpm);
+    return spawnSync(process.execPath, [module], {
+      encoding: "utf8",
+      env: stubbedEnv(),
+    });
+  }
+
+  it("exits 0 when every check passes", () => {
+    const { status, stdout } = run("exit 0");
+    assert.equal(status, 0, stdout);
+  });
+
+  it("exits 1 when one check fails", () => {
+    const { status, stdout } = run('[ "$1" != lint ]');
+    assert.equal(status, 1);
+    assert.deepEqual(stdout.match(/^FAILED \S+/gm), ["FAILED lint"]);
+  });
+});
+
 describe("API_TESTS", () => {
   /** Runs the group with stub `docker` and `pnpm`; returns its status and their calls. */
-  function run({ running, testStatus = 0 }) {
+  function run({ running = false, probe = 0, up = 0, tests = 0, stop = 0 }) {
     const log = path.join(dir, "calls");
     writeFileSync(log, "");
-    const stub = (name, body) => {
-      writeFileSync(
-        path.join(dir, name),
-        `#!/bin/sh\necho "${name} $*" >> "${log}"\n${body}\n`,
-      );
-      chmodSync(path.join(dir, name), 0o755);
-    };
     stub(
       "docker",
-      `[ "$2" = ps ] && echo "${running ? "abc123" : ""}"; exit 0`,
+      `case "$2" in ps) echo "${running ? "abc123" : ""}"; exit ${probe} ;; stop) exit ${stop} ;; esac`,
     );
-    stub("pnpm", `[ "$1" = db:up ] || exit ${testStatus}`);
+    stub("pnpm", `[ "$1" = db:up ] && exit ${up}; exit ${tests}`);
     const { status } = spawnSync("sh", ["-c", API_TESTS], {
-      env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+      env: stubbedEnv(),
     });
     return { status, calls: readFileSync(log, "utf8") };
   }
@@ -104,9 +134,25 @@ describe("API_TESTS", () => {
     assert.doesNotMatch(run({ running: true }).calls, /compose stop/);
   });
 
-  it("keeps the tests' exit code after stopping the database", () => {
-    const { status, calls } = run({ running: false, testStatus: 1 });
+  it("touches no database when it cannot tell whether one is running", () => {
+    const { status, calls } = run({ probe: 1 });
+    assert.equal(status, 1);
+    assert.doesNotMatch(calls, /db:up|compose stop/);
+  });
+
+  it("skips the tests when the database does not start", () => {
+    const { status, calls } = run({ up: 1 });
+    assert.equal(status, 1);
+    assert.doesNotMatch(calls, /@kavtsya\/api test/);
+  });
+
+  it("fails when the tests fail, after stopping the database", () => {
+    const { status, calls } = run({ tests: 1 });
     assert.equal(status, 1);
     assert.match(calls, /docker compose stop db/);
+  });
+
+  it("fails when it cannot stop the database it started", () => {
+    assert.equal(run({ stop: 1 }).status, 1);
   });
 });
