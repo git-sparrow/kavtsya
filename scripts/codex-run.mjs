@@ -59,8 +59,9 @@ function create(file) {
   }
 }
 closeSync(create(reportArg));
-// Absolute, because Codex runs in the worktree.
-const report = realpathSync(reportArg);
+// Absolute, because Codex runs in the worktree. Native, because the JavaScript
+// version drops `..` before it follows symlinks and can name another file.
+const report = realpathSync.native(reportArg);
 const logPath = `${report}.log`;
 const log = create(logPath);
 const codex = spawnSync(
@@ -85,7 +86,7 @@ if (codex.status !== 0) {
     codex.signal ? `killed by ${codex.signal}` : `exit code ${codex.status}`,
   );
 }
-const text = readFileSync(report, "utf8");
+const text = existsSync(report) ? readFileSync(report, "utf8") : "";
 if (!text.trim()) failRun("it left no report");
 
 const [firstLine] = text.split("\n");

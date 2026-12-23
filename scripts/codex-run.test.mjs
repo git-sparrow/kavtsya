@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -49,7 +50,7 @@ echo "$*" > "${files.args}"
 cat > "${files.stdin}"
 echo "ERROR: You've hit your usage limit."
 while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
-if [ -f "${files.next}" ]; then cp "${files.next}" "$out"; fi
+if [ -f "${files.next}" ]; then cp "${files.next}" "$out"; else rm "$out"; fi
 exit ${status}
 `,
   );
@@ -123,6 +124,21 @@ describe("codex-run", () => {
       "Look at the diff.",
     );
     assert.ok(!existsSync(path.join(dir, "nowhere")));
+  });
+
+  it("gives Codex the file it created when the path has .. after a symlink", () => {
+    mkdirSync(path.join(dir, "a/b"), { recursive: true });
+    symlinkSync(path.join(dir, "a/b"), path.join(dir, "link"));
+    writeFileSync(path.join(dir, "notes.md"), "keep");
+    // The filesystem reads this as a/notes.md, a textual cleanup as notes.md.
+    const { status, args } = run("implement", {
+      report: "Done.",
+      out: "link/../notes.md",
+      relative: true,
+    });
+    assert.equal(status, 0);
+    assert.ok(args.includes(` -o ${dir}/a/notes.md `), args);
+    assert.equal(readFileSync(path.join(dir, "notes.md"), "utf8"), "keep");
   });
 
   it("gives Codex an absolute path for a relative report", () => {
