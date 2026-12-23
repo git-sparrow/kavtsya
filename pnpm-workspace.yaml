@@ -12,11 +12,11 @@ packages:
 catalog:
   typescript: ~6.0.3
   vitest: ^5.1.2
-  vite: ^8.4.1
+  vite: ^8.4.4
   zod: ^4.6.7
-  better-auth: ^1.7.29
-  "@better-auth/expo": ^1.7.29
-  better-call: ~1.4.5
+  better-auth: ^1.7.31
+  "@better-auth/expo": ^1.7.31
+  better-call: ~1.4.9
 # Writing pnpm's 24h default out makes it strict: a too-fresh version fails the
 # install instead of being added to minimumReleaseAgeExclude. Commit no
 # exclusions. See docs/agents/dependency-updates.md#expo-track.

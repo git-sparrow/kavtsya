@@ -39,12 +39,12 @@
     "@swmansion/argent": "0.39.0",
     "eslint": "^9.39.4",
     "eslint-config-expo": "^57.0.0",
-    "eslint-config-prettier": "^10.1.9",
+    "eslint-config-prettier": "^10.2.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
-    "prettier": "^3.10.2",
-    "railway": "^3.20.3",
+    "prettier": "^3.10.3",
+    "railway": "^3.26.0",
     "typescript": "catalog:",
-    "typescript-eslint": "^8.74.0"
+    "typescript-eslint": "^8.76.0"
   }
 }
