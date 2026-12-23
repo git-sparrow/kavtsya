@@ -14,9 +14,10 @@ commit; runtime verification drives the actual surface the diff touches.
 pnpm verify
 ```
 
-One root script = `agents:check && encoding:check && deps:check && typecheck && lint && format:check && web build && test`
-(`typecheck`/`test` fan out with `pnpm -r`; `lint` is one repo-wide eslint) —
-also run in `.github/workflows/ci.yml`. CI additionally runs Expo Doctor, and on a
+`scripts/verify.mjs` runs every check in groups at once: agent setup, encoding,
+dependencies, contrast, types, lint, format, the web build and all test suites. It
+starts this checkout's Postgres when it is down and leaves it running. `.github/workflows/ci.yml` runs the same checks except contrast as its own
+steps. CI additionally runs Expo Doctor, and on a
 web-only PR (`scripts/ci/changed-scope.mjs`) skips Expo Doctor and `pnpm test`, and runs only `pnpm --filter @kavtsya/web test`. Green
 gate ≠ verified — exercise the changed surface next. For agent setup changes,
 that means configuration/skill discovery, not an unrelated simulator run.

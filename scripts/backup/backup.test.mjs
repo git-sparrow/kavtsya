@@ -260,7 +260,7 @@ test("termination removes the partial archive and never uploads", async (t) => {
   const finished = new Promise((resolve) => child.on("exit", resolve));
   for (
     let attempt = 0;
-    attempt < 100 && !existsSync(join(f.dir, "ready"));
+    attempt < 1500 && !existsSync(join(f.dir, "ready"));
     attempt++
   )
     await setTimeout(20);

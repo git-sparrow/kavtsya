@@ -26,7 +26,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "pnpm agents:check && pnpm encoding:check && pnpm deps:check && pnpm contrast:check && pnpm typecheck && pnpm lint && pnpm format:check && pnpm --filter @kavtsya/web build && pnpm test",
+    "verify": "node scripts/verify.mjs",
     "prepare": "husky",
     "agents:check": "node scripts/check-agent-setup.mjs",
     "encoding:check": "node scripts/check-encoding.mjs",
