@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -17,7 +18,8 @@ const module = path.join(import.meta.dirname, "verify.mjs");
 
 let dir;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(tmpdir(), "verify-"));
+  // Absolute, because the stubs go on PATH and the gate runs from the repo root.
+  dir = realpathSync(mkdtempSync(path.join(tmpdir(), "verify-")));
   // Such a folder cannot go on PATH, and the stubs would give way to the real tools.
   assert.ok(
     !dir.includes(path.delimiter),
