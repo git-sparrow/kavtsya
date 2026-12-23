@@ -147,27 +147,26 @@ and personal memory are not the handoff.
 
 ### Run Codex headless
 
-The Claude owner prepares the worktree and sets `worktree`, `brief`, and `out`
-to the checkout, task brief, and final report paths.
+The Claude owner prepares the worktree and the task brief, then runs:
 
 ```sh
-rm -f "$out"
-codex exec -C "$worktree" -s workspace-write \
-  -c sandbox_workspace_write.network_access=true -o "$out" - < "$brief" \
-  > "$out.log" 2>&1
-test -s "$out" || { tail -n 20 "$out.log"; false; }
+node scripts/codex-run.mjs implement "$worktree" "$brief" "$report"
 ```
 
-An empty or missing report means the run failed, as it did on an exhausted usage
-quota on 2026-12-09. The log says why; read it before retrying.
+To review a committed head instead, use `review` in place of `implement`. Give
+each run a new report path: the script refuses one that exists, or whose `.log`
+does.
+
+The script exits non-zero with the end of `$report.log` when Codex fails or leaves
+no report, as it does on an exhausted usage quota. Read the reason before retrying.
+A `review` runs read-only, and its report must open with APPROVE or CHANGES
+REQUESTED and the full head SHA; the script adds that instruction to the brief.
 
 Codex edits the worktree, runs the relevant checks, and leaves the changes
 uncommitted. The Claude owner reviews the diff, runs `pnpm verify`, commits,
-pushes, and opens the PR. The recipe is short enough to need no wrapper script; Claude Code ran it on 2026-12-09 without a dedicated permission
-rule. Follow the independent review and status steps above.
-Use `codex exec -s read-only` for a Codex reviewer.
+pushes, and opens the PR. Follow the independent review and status steps above.
 
-The local `codex exec --help` on 2026-12-09 confirmed the flags in CLI 0.174.0.
+The local `codex exec --help` on 2026-12-23 confirmed the flags in CLI 0.178.0.
 The [Codex config reference](https://learn.chatgpt.com/docs/config-file/config-reference)
 documents the network override.
 
