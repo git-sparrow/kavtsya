@@ -131,29 +131,35 @@ describe("API_TESTS", () => {
     writeFileSync(log, "");
     stub(
       "docker",
-      `case "$2" in ps) echo "${running ? "abc123" : ""}"; exit ${probe} ;; stop) exit ${stop} ;; esac`,
+      `case "$*" in
+  "stop abc123") exit ${stop} ;;
+  "compose ps --status running -q db") echo "${running ? "abc123" : ""}"; exit ${probe} ;;
+  "compose ps -q db") echo abc123 ;;
+  *) exit 64 ;;
+esac`,
     );
     stub(
       "pnpm",
       `[ "$1" = db:up ] || exit ${tests}
-echo " Container kavtsya-db-1 ${startedByUs ? "Started" : "Running"} " >&2
+[ "$COMPOSE_PROGRESS" = plain ] && echo " Container kavtsya-db-1 ${startedByUs ? "Started" : "Running"} " >&2
 exit ${up}`,
     );
     const { status } = spawnSync("sh", ["-c", API_TESTS], {
-      env: stubbedEnv(),
+      // A shell that silences Compose must not hide who started the database.
+      env: { ...stubbedEnv(), COMPOSE_PROGRESS: "quiet" },
     });
     return { status, calls: readFileSync(log, "utf8") };
   }
 
   it("stops the database only if this run started it", () => {
-    assert.match(run({ running: false }).calls, /docker compose stop db/);
-    assert.doesNotMatch(run({ running: true }).calls, /compose stop/);
+    assert.match(run({ running: false }).calls, /docker stop abc123/);
+    assert.doesNotMatch(run({ running: true }).calls, /docker stop/);
   });
 
   it("leaves a database that someone else started after the probe", () => {
     const { status, calls } = run({ running: false, startedByUs: false });
     assert.equal(status, 0);
-    assert.doesNotMatch(calls, /compose stop/);
+    assert.doesNotMatch(calls, /docker stop/);
   });
 
   it("does not recreate a database that is already running", () => {
@@ -164,7 +170,7 @@ exit ${up}`,
   it("touches no database when it cannot tell whether one is running", () => {
     const { status, calls } = run({ probe: 1 });
     assert.equal(status, 1);
-    assert.doesNotMatch(calls, /db:up|compose stop/);
+    assert.doesNotMatch(calls, /db:up|docker stop/);
   });
 
   it("skips the tests when the database does not start", () => {
@@ -176,7 +182,7 @@ exit ${up}`,
   it("fails when the tests fail, after stopping the database", () => {
     const { status, calls } = run({ tests: 1 });
     assert.equal(status, 1);
-    assert.match(calls, /docker compose stop db/);
+    assert.match(calls, /docker stop abc123/);
   });
 
   it("fails when it cannot stop the database it started", () => {
