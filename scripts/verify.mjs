@@ -15,10 +15,11 @@ import path from "node:path";
 const LOG_TAIL_LINES = 40;
 const root = path.resolve(import.meta.dirname, "..");
 
-// Leaves Postgres as it found it: a server that was already up may be in use.
+// Leaves Postgres as it found it: a server that was already up may be in use, so
+// it is neither stopped nor recreated after a changed port or image.
 export const API_TESTS = `
 running=$(docker compose ps --status running -q db) || exit 1
-pnpm db:up && pnpm --filter @kavtsya/api test
+pnpm db:up \${running:+--no-recreate} && pnpm --filter @kavtsya/api test
 status=$?
 [ -n "$running" ] || docker compose stop db || status=1
 exit $status`;
@@ -44,7 +45,10 @@ export const PACKAGE_TESTS = {
 export function uncoveredPackages(cwd) {
   return globSync("{apps,packages}/*/package.json", { cwd })
     .map((file) => JSON.parse(readFileSync(path.join(cwd, file), "utf8")))
-    .filter(({ name, scripts }) => scripts?.test && !PACKAGE_TESTS[name])
+    .filter(
+      ({ name, scripts }) =>
+        scripts?.test && !Object.hasOwn(PACKAGE_TESTS, name),
+    )
     .map(({ name }) => name);
 }
 

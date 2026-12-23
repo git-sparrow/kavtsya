@@ -64,6 +64,7 @@ describe("uncoveredPackages", () => {
     for (const [folder, name, scripts] of [
       ["apps/api", "@kavtsya/api", { test: "vitest run" }],
       ["packages/new", "@kavtsya/new", { test: "vitest run" }],
+      ["packages/odd", "constructor", { test: "vitest run" }],
       ["packages/shared", "@kavtsya/shared", { typecheck: "tsc" }],
     ]) {
       mkdirSync(path.join(dir, folder), { recursive: true });
@@ -72,7 +73,10 @@ describe("uncoveredPackages", () => {
         JSON.stringify({ name, scripts }),
       );
     }
-    assert.deepEqual(uncoveredPackages(dir), ["@kavtsya/new"]);
+    assert.deepEqual(uncoveredPackages(dir).sort(), [
+      "@kavtsya/new",
+      "constructor",
+    ]);
   });
 });
 
@@ -132,6 +136,11 @@ describe("API_TESTS", () => {
   it("stops the database only if this run started it", () => {
     assert.match(run({ running: false }).calls, /docker compose stop db/);
     assert.doesNotMatch(run({ running: true }).calls, /compose stop/);
+  });
+
+  it("does not recreate a database that is already running", () => {
+    assert.match(run({ running: true }).calls, /^pnpm db:up --no-recreate$/m);
+    assert.match(run({ running: false }).calls, /^pnpm db:up$/m);
   });
 
   it("touches no database when it cannot tell whether one is running", () => {
