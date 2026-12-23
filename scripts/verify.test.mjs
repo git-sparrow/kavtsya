@@ -57,7 +57,7 @@ describe("runGroups", () => {
   it("runs the groups at once", () => {
     // Each group waits for a file that only the other one writes.
     const wait = (mine, other) =>
-      `touch ${dir}/${mine}; for i in $(seq 50); do [ -e ${dir}/${other} ] && exit 0; sleep 0.1; done; exit 1`;
+      `cd "$TMPDIR"; touch ${mine}; for i in $(seq 50); do [ -e ${other} ] && exit 0; sleep 0.1; done; exit 1`;
     assert.equal(run({ a: wait("a", "b"), b: wait("b", "a") }).status, 0);
   });
 });
@@ -125,6 +125,7 @@ describe("API_TESTS", () => {
   function run({
     running = false,
     startedByUs = !running,
+    replaced = false,
     probe = 0,
     up = 0,
     tests = 0,
@@ -137,13 +138,15 @@ describe("API_TESTS", () => {
       `case "$*" in
   "stop abc123") exit ${stop} ;;
   "compose ps --status running -q db") echo "${running ? "abc123" : ""}"; exit ${probe} ;;
-  "compose ps -q db") echo abc123 ;;
+  "compose create db") exit 0 ;;
+  "compose ps --all -q db") [ -e "${dir}/replaced" ] && echo def456 || echo abc123 ;;
   *) exit 64 ;;
 esac`,
     );
     stub(
       "pnpm",
       `[ "$1" = db:up ] || exit ${tests}
+${replaced ? `touch "${dir}/replaced"` : ""}
 [ "$COMPOSE_PROGRESS" = plain ] && echo " Container kavtsya-db-1 ${startedByUs ? "Started" : "Running"} " >&2
 exit ${up}`,
     );
@@ -165,15 +168,22 @@ exit ${up}`,
     assert.doesNotMatch(calls, /docker stop/);
   });
 
+  it("never stops a container that replaced its own", () => {
+    const { calls } = run({ replaced: true });
+    assert.match(calls, /^docker stop abc123$/m);
+    assert.doesNotMatch(calls, /def456/);
+  });
+
   it("does not recreate a database that is already running", () => {
-    assert.match(run({ running: true }).calls, /^pnpm db:up --no-recreate$/m);
-    assert.match(run({ running: false }).calls, /^pnpm db:up$/m);
+    const { calls } = run({ running: true });
+    assert.match(calls, /^pnpm db:up --no-recreate$/m);
+    assert.doesNotMatch(calls, /compose create/);
   });
 
   it("touches no database when it cannot tell whether one is running", () => {
     const { status, calls } = run({ probe: 1 });
     assert.equal(status, 1);
-    assert.doesNotMatch(calls, /db:up|docker stop/);
+    assert.doesNotMatch(calls, /db:up|compose create|docker stop/);
   });
 
   it("skips the tests when the database does not start", () => {
@@ -194,7 +204,7 @@ exit ${up}`,
 
   it("stops the database it started when the run is interrupted", async () => {
     const log = path.join(dir, "calls");
-    stub("docker", '[ "$2 $3" = "ps -q" ] && echo abc123; exit 0');
+    stub("docker", '[ "$2 $3" = "ps --all" ] && echo abc123; exit 0');
     stub(
       "pnpm",
       `[ "$1" = db:up ] && { echo " Container kavtsya-db-1 Started "; exit 0; }

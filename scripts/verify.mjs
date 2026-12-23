@@ -17,24 +17,24 @@ const root = path.resolve(import.meta.dirname, "..");
 
 // Leaves Postgres as it found it: a server that was already up may be in use, so
 // it is neither recreated after a changed port or image nor stopped. Compose prints
-// "Started" only when this run started it, not when someone else just did. The
-// container is stopped by id, because the service may have a new one by then.
+// "Started" only when this run started it, not when someone else just did. The id is
+// read before the start, so a container that replaces this one is never stopped.
 // On Ctrl-C the trap ends the tests but not this shell, so it still cleans up.
 export const API_TESTS = `
 trap : INT TERM HUP
 running=$(docker compose ps --status running -q db) || exit 1
-up=$(COMPOSE_PROGRESS=plain pnpm db:up \${running:+--no-recreate} 2>&1)
+[ -n "$running" ] || docker compose create db || exit 1
+id=$(docker compose ps --all -q db) || exit 1
+up=$(COMPOSE_PROGRESS=plain pnpm db:up --no-recreate 2>&1)
 status=$?
 echo "$up"
-started=
-case "$up" in
-  *Container*" Started"*) started=$(docker compose ps -q db) || status=1 ;;
-esac
 if [ $status -eq 0 ]; then
   pnpm --filter @kavtsya/api test
   status=$?
 fi
-[ -z "$started" ] || docker stop "$started" || status=1
+case "$up" in
+  *Container*" Started"*) docker stop "$id" || status=1 ;;
+esac
 exit $status`;
 
 const GROUPS = {
