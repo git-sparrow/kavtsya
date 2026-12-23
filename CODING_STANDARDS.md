@@ -39,3 +39,8 @@ A **stated guarantee** is an ADR, doc comment or code comment that promises beha
 - **Fix:** link only when both sides verify the email and ADR 0021 accepts the provider's verification for that address. It accepts Apple's for any domain and Google's only for Gmail, Googlemail and Workspace. Otherwise decline the link and ask for an email code. A new provider needs its own entry in the ADR first. Revoke unproven identities and sessions on first verification. See `mapProfileToUser` in `apps/api/src/auth.ts` and `apps/api/src/social-sign-in.ts`.
 - **Why:** #560.
 
+### API changes and installed builds
+
+- **Look for:** an API change that the latest released mobile build cannot work with, such as a new required field, a removed or renamed response field, or a tighter input format. The API deploys on merge; installed apps update later, or never.
+- **Fix:** keep the old behaviour working alongside the new one. Otherwise name in the PR's **Merge Danger** the build that must ship first, with the maintainer's agreement.
+- **Why:** #606 moved sign-in codes from six digits to eight, and email sign-in stopped on every installed build when the API deployed.
