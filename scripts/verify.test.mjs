@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
+import { spawnSync } from "node:child_process";
 import {
   chmodSync,
-  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,7 +11,6 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { setTimeout } from "node:timers/promises";
 import { API_TESTS, uncoveredPackages } from "./verify.mjs";
 
 const module = path.join(import.meta.dirname, "verify.mjs");
@@ -21,6 +18,11 @@ const module = path.join(import.meta.dirname, "verify.mjs");
 let dir;
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "verify-"));
+  // Such a folder cannot go on PATH, and the stubs would give way to the real tools.
+  assert.ok(
+    !dir.includes(path.delimiter),
+    `TMPDIR contains "${path.delimiter}"`,
+  );
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -111,6 +113,23 @@ describe("pnpm verify", () => {
   it("exits 0 when every check passes", () => {
     const { status, stdout } = run("exit 0");
     assert.equal(status, 0, stdout);
+    const calls = readFileSync(path.join(dir, "calls"), "utf8").trim();
+    assert.deepEqual(calls.split("\n").sort(), [
+      "docker compose ps --status running -q db",
+      "pnpm --filter @kavtsya/api test",
+      "pnpm --filter @kavtsya/mobile test",
+      "pnpm --filter @kavtsya/web build",
+      "pnpm --filter @kavtsya/web test",
+      "pnpm agents:check",
+      "pnpm contrast:check",
+      "pnpm db:up",
+      "pnpm deps:check",
+      "pnpm encoding:check",
+      "pnpm format:check",
+      "pnpm lint",
+      "pnpm test:scripts",
+      "pnpm typecheck",
+    ]);
   });
 
   it("exits 1 when one check fails", () => {
@@ -122,104 +141,37 @@ describe("pnpm verify", () => {
 
 describe("API_TESTS", () => {
   /** Runs the group with stub `docker` and `pnpm`; returns its status and their calls. */
-  function run({
-    running = false,
-    startedByUs = !running,
-    replaced = false,
-    probe = 0,
-    up = 0,
-    tests = 0,
-    stop = 0,
-  }) {
-    const log = path.join(dir, "calls");
-    writeFileSync(log, "");
-    stub(
-      "docker",
-      `case "$*" in
-  "stop abc123") exit ${stop} ;;
-  "compose ps --status running -q db") echo "${running ? "abc123" : ""}"; exit ${probe} ;;
-  "compose create db") exit 0 ;;
-  "compose ps --all -q db") [ -e "${dir}/replaced" ] && echo def456 || echo abc123 ;;
-  *) exit 64 ;;
-esac`,
-    );
-    stub(
-      "pnpm",
-      `[ "$1" = db:up ] || exit ${tests}
-${replaced ? `touch "${dir}/replaced"` : ""}
-[ "$COMPOSE_PROGRESS" = plain ] && echo " Container kavtsya-db-1 ${startedByUs ? "Started" : "Running"} " >&2
-exit ${up}`,
-    );
+  function run({ running = false, probe = 0, up = 0, tests = 0 }) {
+    stub("docker", `echo "${running ? "abc123" : ""}"; exit ${probe}`);
+    stub("pnpm", `[ "$1" = db:up ] && exit ${up}; exit ${tests}`);
     const { status } = spawnSync("sh", ["-c", API_TESTS], {
-      // A shell that silences Compose must not hide who started the database.
-      env: { ...stubbedEnv(), COMPOSE_PROGRESS: "quiet" },
+      env: stubbedEnv(),
     });
-    return { status, calls: readFileSync(log, "utf8") };
+    const calls = readFileSync(path.join(dir, "calls"), "utf8");
+    return { status, calls: calls.trim().split("\n").slice(1) };
   }
+  const TESTS = "pnpm --filter @kavtsya/api test";
 
-  it("stops the database only if this run started it", () => {
-    assert.match(run({ running: false }).calls, /docker stop abc123/);
-    assert.doesNotMatch(run({ running: true }).calls, /docker stop/);
-  });
-
-  it("leaves a database that someone else started after the probe", () => {
-    const { status, calls } = run({ running: false, startedByUs: false });
-    assert.equal(status, 0);
-    assert.doesNotMatch(calls, /docker stop/);
-  });
-
-  it("never stops a container that replaced its own", () => {
-    const { calls } = run({ replaced: true });
-    assert.match(calls, /^docker stop abc123$/m);
-    assert.doesNotMatch(calls, /def456/);
+  it("starts the database, then tests", () => {
+    assert.deepEqual(run({}), { status: 0, calls: ["pnpm db:up", TESTS] });
   });
 
   it("does not recreate a database that is already running", () => {
-    const { calls } = run({ running: true });
-    assert.match(calls, /^pnpm db:up --no-recreate$/m);
-    assert.doesNotMatch(calls, /compose create/);
+    assert.deepEqual(run({ running: true }), {
+      status: 0,
+      calls: ["pnpm db:up --no-recreate", TESTS],
+    });
   });
 
   it("touches no database when it cannot tell whether one is running", () => {
-    const { status, calls } = run({ probe: 1 });
-    assert.equal(status, 1);
-    assert.doesNotMatch(calls, /db:up|compose create|docker stop/);
+    assert.deepEqual(run({ probe: 1 }), { status: 1, calls: [] });
   });
 
   it("skips the tests when the database does not start", () => {
-    const { status, calls } = run({ up: 1 });
-    assert.equal(status, 1);
-    assert.doesNotMatch(calls, /@kavtsya\/api test/);
+    assert.deepEqual(run({ up: 1 }), { status: 1, calls: ["pnpm db:up"] });
   });
 
-  it("fails when the tests fail, after stopping the database", () => {
-    const { status, calls } = run({ tests: 1 });
-    assert.equal(status, 1);
-    assert.match(calls, /docker stop abc123/);
-  });
-
-  it("fails when it cannot stop the database it started", () => {
-    assert.equal(run({ stop: 1 }).status, 1);
-  });
-
-  it("stops the database it started when the run is interrupted", async () => {
-    const log = path.join(dir, "calls");
-    stub("docker", '[ "$2 $3" = "ps --all" ] && echo abc123; exit 0');
-    stub(
-      "pnpm",
-      `[ "$1" = db:up ] && { echo " Container kavtsya-db-1 Started "; exit 0; }
-touch "${dir}/testing"; exec sleep 20`,
-    );
-    const child = spawn("sh", ["-c", API_TESTS], {
-      env: stubbedEnv(),
-      stdio: "ignore",
-      detached: true, // its own process group, to signal as a terminal does
-    });
-    const closed = once(child, "close");
-    while (!existsSync(path.join(dir, "testing"))) await setTimeout(20);
-    process.kill(-child.pid, "SIGINT");
-    const [status] = await closed;
-    assert.notEqual(status, 0);
-    assert.match(readFileSync(log, "utf8"), /docker stop abc123/);
+  it("fails when the tests fail", () => {
+    assert.equal(run({ tests: 1 }).status, 1);
   });
 });
