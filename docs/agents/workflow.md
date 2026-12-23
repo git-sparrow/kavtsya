@@ -153,8 +153,9 @@ The Claude owner prepares the worktree and the task brief, then runs:
 node scripts/codex-run.mjs implement "$worktree" "$brief" "$report"
 ```
 
-To review a committed head instead, use `review` in place of `implement`, with a
-brief and a report path of its own.
+To review a committed head instead, use `review` in place of `implement`. Give
+each run a new report path: the script refuses one that exists, or whose `.log`
+does.
 
 The script exits non-zero with the end of `$report.log` when Codex fails or leaves
 no report, as it does on an exhausted usage quota. Read the reason before retrying.

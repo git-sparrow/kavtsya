@@ -1,16 +1,15 @@
 // Runs `codex exec` headless and fails when it leaves no usable report.
 // Usage: node scripts/codex-run.mjs <implement|review> <worktree> <brief> <report>
-// Codex's own output goes to <report>.log.
+// Codex's own output goes to <report>.log. Neither file may exist yet.
 import { spawnSync } from "node:child_process";
 import {
   closeSync,
   existsSync,
   openSync,
   readFileSync,
-  rmSync,
+  realpathSync,
   statSync,
 } from "node:fs";
-import path from "node:path";
 
 const SANDBOX = {
   implement: [
@@ -40,20 +39,6 @@ if (!Object.hasOwn(SANDBOX, mode ?? "") || !reportArg || extra.length) {
 if (!existsSync(brief) || statSync(brief).size === 0) {
   fail(`The brief is missing or empty: ${brief}`);
 }
-const report = path.resolve(reportArg);
-const logPath = `${report}.log`;
-if (!existsSync(path.dirname(report))) {
-  fail(`The report's folder does not exist: ${path.dirname(report)}`);
-}
-// By file identity: on macOS `Brief.md` and `brief.md` are one file.
-const { dev, ino } = statSync(brief);
-for (const output of [report, logPath]) {
-  const existing = statSync(output, { throwIfNoEntry: false });
-  if (existing?.dev === dev && existing.ino === ino) {
-    fail(`The run would overwrite its own brief: ${output}`);
-  }
-}
-
 let prompt = readFileSync(brief, "utf8");
 let head;
 if (mode === "review") {
@@ -65,10 +50,19 @@ if (mode === "review") {
   prompt += `\n\nThe first line of your final message is the verdict, APPROVE or CHANGES REQUESTED, then the full head SHA you reviewed: ${head}\n`;
 }
 
-// A report left by an earlier run must not pass for this one's.
-rmSync(report, { force: true });
-rmSync(logPath, { force: true });
-const log = openSync(logPath, "w");
+/** Creates `file`, never touching an existing one, so no run can pass off or destroy another's. */
+function create(file) {
+  try {
+    return openSync(file, "wx");
+  } catch (error) {
+    return fail(`Give each run a new report path: ${error.message}`);
+  }
+}
+closeSync(create(reportArg));
+// Absolute, because Codex runs in the worktree.
+const report = realpathSync(reportArg);
+const logPath = `${report}.log`;
+const log = create(logPath);
 const codex = spawnSync(
   "codex",
   ["exec", "-C", worktree, ...SANDBOX[mode], "-o", report, "-"],
@@ -91,8 +85,8 @@ if (codex.status !== 0) {
     codex.signal ? `killed by ${codex.signal}` : `exit code ${codex.status}`,
   );
 }
-const text = existsSync(report) ? readFileSync(report, "utf8") : "";
-if (!text.trim()) failRun("the report is missing or empty");
+const text = readFileSync(report, "utf8");
+if (!text.trim()) failRun("it left no report");
 
 const [firstLine] = text.split("\n");
 if (mode === "review" && VERDICT.exec(firstLine)?.[1].toLowerCase() !== head) {

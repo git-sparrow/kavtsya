@@ -34,7 +34,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 /** Runs the script against a stub `codex` that logs a line, then writes `report` to its `-o`. */
 function run(
   mode,
-  { report, status = 0, brief = "brief.md", out = "report.md" },
+  { report, status = 0, out = "report.md", relative = false },
 ) {
   const files = {
     args: path.join(dir, "args"),
@@ -56,8 +56,15 @@ exit ${status}
   chmodSync(path.join(dir, "codex"), 0o755);
   const result = spawnSync(
     process.execPath,
-    [script, mode, dir, path.join(dir, brief), path.join(dir, out)],
+    [
+      script,
+      mode,
+      dir,
+      path.join(dir, "brief.md"),
+      relative ? out : path.join(dir, out),
+    ],
     {
+      cwd: dir,
       encoding: "utf8",
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
     },
@@ -85,44 +92,42 @@ describe("codex-run", () => {
     it(`fails with the log tail when the report is ${name}`, () => {
       const { status, stderr } = run("implement", { report });
       assert.equal(status, 1);
-      assert.match(stderr, /report is missing or empty/);
+      assert.match(stderr, /left no report/);
       assert.match(stderr, /You've hit your usage limit/);
     });
   }
 
-  it("does not mistake an earlier run's report for this one's", () => {
-    writeFileSync(path.join(dir, "report.md"), "Done.\n");
-    assert.equal(run("implement", {}).status, 1);
-  });
-
-  it("refuses to overwrite its own brief", () => {
-    writeFileSync(path.join(dir, "notes.log"), "Look at the diff.");
-    symlinkSync(path.join(dir, "notes.log"), path.join(dir, "link.md"));
-    for (const [brief, out] of [
-      ["brief.md", "brief.md"],
-      ["notes.log", "notes"],
-      ["link.md", "notes"],
-      // One file only where the filesystem ignores case, as on macOS.
-      ...(existsSync(path.join(dir, "BRIEF.md"))
-        ? [["brief.md", "BRIEF.md"]]
-        : []),
+  it("runs nothing and changes no file when an output path is taken", () => {
+    const taken = path.join(dir, "taken.log");
+    writeFileSync(taken, "keep");
+    symlinkSync(taken, path.join(dir, "link.md"));
+    symlinkSync(path.join(dir, "nowhere"), path.join(dir, "dangling.md"));
+    for (const out of [
+      "brief.md",
+      "taken",
+      "taken.log",
+      "link.md",
+      "dangling.md",
     ]) {
-      const { status, stderr, args } = run("implement", { brief, out });
-      assert.equal(status, 1);
-      assert.match(stderr, /overwrite its own brief/);
+      const { status, stderr, args } = run("implement", {
+        report: "Done.",
+        out,
+      });
+      assert.equal(status, 1, out);
+      assert.match(stderr, /new report path: EEXIST/);
       assert.equal(args, "");
-      assert.equal(
-        readFileSync(path.join(dir, brief), "utf8"),
-        "Look at the diff.",
-      );
     }
+    assert.equal(readFileSync(taken, "utf8"), "keep");
+    assert.equal(
+      readFileSync(path.join(dir, "brief.md"), "utf8"),
+      "Look at the diff.",
+    );
+    assert.ok(!existsSync(path.join(dir, "nowhere")));
   });
 
-  it("replaces a log symlink instead of writing through it", () => {
-    writeFileSync(path.join(dir, "other"), "keep");
-    symlinkSync(path.join(dir, "other"), path.join(dir, "report.md.log"));
-    assert.equal(run("implement", { report: "Done." }).status, 0);
-    assert.equal(readFileSync(path.join(dir, "other"), "utf8"), "keep");
+  it("gives Codex an absolute path for a relative report", () => {
+    const { args } = run("implement", { report: "Done.", relative: true });
+    assert.match(args, new RegExp(` -o ${dir}/report\\.md -`));
   });
 
   it("fails when Codex fails after writing a report", () => {
@@ -141,20 +146,23 @@ describe("codex-run", () => {
   });
 
   it("accepts either verdict on the head", () => {
-    for (const line of [
+    for (const [i, line] of [
       `APPROVE ${head}`,
       `**CHANGES REQUESTED** — \`${head}\``,
       `__APPROVE__: ${head}.`,
       `APPROVE ${head.toUpperCase()}`,
-    ]) {
-      const { status, stdout } = run("review", { report: `${line}\n\nWhy.` });
+    ].entries()) {
+      const { status, stdout } = run("review", {
+        report: `${line}\n\nWhy.`,
+        out: `${i}.md`,
+      });
       assert.equal(status, 0);
       assert.ok(stdout.startsWith(line), stdout);
     }
   });
 
   it("rejects a review without a verdict on the head", () => {
-    for (const line of [
+    for (const [i, line] of [
       "All good.",
       "APPROVE",
       `APPROVE ${head.slice(0, 8)}`,
@@ -163,8 +171,11 @@ describe("codex-run", () => {
       `APPROVE or CHANGES REQUESTED ${head}`,
       `APPROVE ${"0".repeat(40)} (expected ${head})`,
       `\nAPPROVE ${head}`,
-    ]) {
-      const { status, stderr } = run("review", { report: line });
+    ].entries()) {
+      const { status, stderr } = run("review", {
+        report: line,
+        out: `${i}.md`,
+      });
       assert.equal(status, 1, line);
       assert.match(stderr, /not a verdict/);
     }
