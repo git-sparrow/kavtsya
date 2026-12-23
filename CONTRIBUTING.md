@@ -65,10 +65,10 @@ drift check reads the registry, so an offline push can land there too.
 3. **Run the gate locally before you push:**
 
    ```sh
-   pnpm verify   # agent setup + dependency graph + typecheck + lint + format:check + web build + full test suite
+   pnpm verify   # every static check, the web build and the full test suite, in parallel
    ```
 
-   The API suite needs Postgres — `pnpm db:up` first (see below). This is the
+   The API suite needs Postgres, so Docker must be running. This is the
    local gate; CI also runs Expo Doctor; a web-only PR skips it and runs only the web tests. Check the actual PR checks before merging.
 
 4. **Push your branch and open a PR:**

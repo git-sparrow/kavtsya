@@ -155,9 +155,8 @@ the primary test seam ([ADR 0005](docs/adr/0005-raw-sql-no-orm.md)). It runs aga
 (`apps/api/test/helpers/`).
 
 ```bash
-pnpm db:up
-pnpm verify                       # typecheck + lint + format:check + full test suite
-pnpm --filter @kavtsya/api test   # just the API suite
+pnpm verify                       # every check and the full test suite; starts Postgres itself
+pnpm db:up && pnpm --filter @kavtsya/api test   # just the API suite
 ```
 
 `pnpm verify` is the same gate CI runs and the one to run before pushing — see
@@ -176,7 +175,7 @@ as E2E smoke tests; [`docs/flows/README.md`](docs/flows/README.md) covers runnin
 | `pnpm db:reset` | Drop the volume and recreate a fresh Postgres |
 | `pnpm db:seed-demo` | Seed the demo world (`db:seed-demo-fresh` resets first) |
 | `pnpm migrate` | Apply pending migrations to the dev database |
-| `pnpm verify` | The full gate: typecheck + lint + format:check + tests |
+| `pnpm verify` | The full gate: every static check, the web build and all tests |
 | `pnpm test` / `typecheck` / `lint` / `format` | The individual steps (`lint:fix`, `format:check`) |
 
 Formatting and linting also run on staged files via a Husky pre-commit hook, and a
