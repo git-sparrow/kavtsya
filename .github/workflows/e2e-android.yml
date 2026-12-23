@@ -143,12 +143,19 @@ jobs:
           pnpm --filter @kavtsya/api start > "$RUNNER_TEMP/e2e/api.log" 2>&1 &
           CI=1 pnpm --filter @kavtsya/mobile exec expo start --no-dev --minify --port 8081 \
             > "$RUNNER_TEMP/e2e/metro.log" 2>&1 &
-          for i in $(seq 1 60); do
+          up() {
             curl -fsS http://localhost:3000/api/auth/ok >/dev/null 2>&1 \
-              && curl -fsS http://localhost:8081/status >/dev/null 2>&1 && exit 0
-            sleep 2
-          done
-          echo "API or Metro did not come up" >&2; exit 1
+              && curl -fsS http://localhost:8081/status >/dev/null 2>&1
+          }
+          for i in $(seq 1 60); do up && break; sleep 2; done
+          up || { echo "API or Metro did not come up" >&2; exit 1; }
+          # Build the bundle now: a cold build takes over 30 s, which the first
+          # flow would spend inside its first-paint wait. Metro reuses a build
+          # only for the same options, so this is the debug app's own request,
+          # captured on an emulator (React Native 0.86.3, 2026-12-23). The app
+          # sets dev and minify itself; the flags above do not change them.
+          curl -fsS --max-time 300 -o /dev/null -w 'Bundle ready in %{time_total}s\n' \
+            'http://localhost:8081/.expo/.virtual-metro-entry.bundle?platform=android&dev=true&lazy=true&minify=false&app=com.kavtsya.app&modulesOnly=false&runModule=true&excludeSource=true&sourcePaths=url-server'
 
       # Hardware-accelerated emulators on Linux runners need /dev/kvm opened up.
       - name: Enable KVM
