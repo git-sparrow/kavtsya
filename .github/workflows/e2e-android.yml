@@ -154,7 +154,7 @@ jobs:
           # only for the same options, so this is the debug app's own request,
           # captured on an emulator (React Native 0.86.3, 2026-12-23). The app
           # sets dev and minify itself; the flags above do not change them.
-          curl -fsS --max-time 300 -o /dev/null -w 'Bundle ready in %{time_total}s\n' \
+          curl -fsS --max-time 300 -o /dev/null -w 'Bundle request took %{time_total}s\n' \
             'http://localhost:8081/.expo/.virtual-metro-entry.bundle?platform=android&dev=true&lazy=true&minify=false&app=com.kavtsya.app&modulesOnly=false&runModule=true&excludeSource=true&sourcePaths=url-server'
 
       # Hardware-accelerated emulators on Linux runners need /dev/kvm opened up.
