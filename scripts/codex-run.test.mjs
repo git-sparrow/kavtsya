@@ -5,7 +5,9 @@ import {
   existsSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +18,7 @@ const script = path.join(import.meta.dirname, "codex-run.mjs");
 
 let dir, head;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(tmpdir(), "codex-run-"));
+  dir = realpathSync(mkdtempSync(path.join(tmpdir(), "codex-run-")));
   const git = (...args) =>
     execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   git("init", "-q");
@@ -29,10 +31,12 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-/** Runs the script against a stub `codex` that logs a line, then writes `report`. */
-function run(mode, { report, status = 0 }) {
+/** Runs the script against a stub `codex` that logs a line, then writes `report` to its `-o`. */
+function run(
+  mode,
+  { report, status = 0, brief = "brief.md", out = "report.md" },
+) {
   const files = {
-    out: path.join(dir, "report.md"),
     args: path.join(dir, "args"),
     stdin: path.join(dir, "stdin"),
     next: path.join(dir, "next"),
@@ -44,14 +48,15 @@ function run(mode, { report, status = 0 }) {
 echo "$*" > "${files.args}"
 cat > "${files.stdin}"
 echo "ERROR: You've hit your usage limit."
-if [ -f "${files.next}" ]; then cp "${files.next}" "${files.out}"; fi
+while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
+if [ -f "${files.next}" ]; then cp "${files.next}" "$out"; fi
 exit ${status}
 `,
   );
   chmodSync(path.join(dir, "codex"), 0o755);
   const result = spawnSync(
     process.execPath,
-    [script, mode, dir, path.join(dir, "brief.md"), files.out],
+    [script, mode, dir, path.join(dir, brief), path.join(dir, out)],
     {
       encoding: "utf8",
       env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
@@ -65,7 +70,10 @@ describe("codex-run", () => {
   it("passes an implementation brief through and accepts any report", () => {
     const { status, args, stdin } = run("implement", { report: "Done.\n" });
     assert.equal(status, 0);
-    assert.match(args, /-s workspace-write .*network_access=true/);
+    assert.equal(
+      args.trim(),
+      `exec -C ${dir} -s workspace-write -c sandbox_workspace_write.network_access=true -o ${dir}/report.md -`,
+    );
     assert.equal(stdin, "Look at the diff.");
   });
 
@@ -87,6 +95,32 @@ describe("codex-run", () => {
     assert.equal(run("implement", {}).status, 1);
   });
 
+  it("refuses to overwrite its own brief", () => {
+    writeFileSync(path.join(dir, "notes.log"), "Look at the diff.");
+    symlinkSync(path.join(dir, "notes.log"), path.join(dir, "link.md"));
+    for (const [brief, out] of [
+      ["brief.md", "brief.md"],
+      ["notes.log", "notes"],
+      ["link.md", "notes"],
+    ]) {
+      const { status, stderr, args } = run("implement", { brief, out });
+      assert.equal(status, 1);
+      assert.match(stderr, /overwrite its own brief/);
+      assert.equal(args, "");
+      assert.equal(
+        readFileSync(path.join(dir, brief), "utf8"),
+        "Look at the diff.",
+      );
+    }
+  });
+
+  it("replaces a log symlink instead of writing through it", () => {
+    writeFileSync(path.join(dir, "other"), "keep");
+    symlinkSync(path.join(dir, "other"), path.join(dir, "report.md.log"));
+    assert.equal(run("implement", { report: "Done." }).status, 0);
+    assert.equal(readFileSync(path.join(dir, "other"), "utf8"), "keep");
+  });
+
   it("fails when Codex fails after writing a report", () => {
     const { status, stderr } = run("implement", { report: "Half", status: 3 });
     assert.equal(status, 1);
@@ -95,7 +129,10 @@ describe("codex-run", () => {
 
   it("asks a read-only reviewer for a verdict on the head", () => {
     const { args, stdin } = run("review", { report: "" });
-    assert.match(args, /-s read-only/);
+    assert.equal(
+      args.trim(),
+      `exec -C ${dir} -s read-only -o ${dir}/report.md -`,
+    );
     assert.match(stdin, new RegExp(`^Look at the diff\\.[^]*${head}`));
   });
 
@@ -103,6 +140,7 @@ describe("codex-run", () => {
     for (const line of [
       `APPROVE ${head}`,
       `**CHANGES REQUESTED** — \`${head}\``,
+      `__APPROVE__: ${head}.`,
     ]) {
       const { status, stdout } = run("review", { report: `${line}\n\nWhy.` });
       assert.equal(status, 0);
@@ -117,6 +155,9 @@ describe("codex-run", () => {
       `APPROVE ${head.slice(0, 8)}`,
       `APPROVE ${"0".repeat(40)}`,
       `I cannot APPROVE ${head}`,
+      `APPROVE or CHANGES REQUESTED ${head}`,
+      `APPROVE ${"0".repeat(40)} (expected ${head})`,
+      `\nAPPROVE ${head}`,
     ]) {
       const { status, stderr } = run("review", { report: line });
       assert.equal(status, 1, line);
