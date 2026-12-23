@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,11 +22,6 @@ let dir;
 beforeEach(() => {
   // Absolute, because the stubs go on PATH and the gate runs from the repo root.
   dir = realpathSync(mkdtempSync(path.join(tmpdir(), "verify-")));
-  // Such a folder cannot go on PATH, and the stubs would give way to the real tools.
-  assert.ok(
-    !dir.includes(path.delimiter),
-    `TMPDIR contains "${path.delimiter}"`,
-  );
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -95,10 +92,22 @@ function stub(name, body) {
   );
   chmodSync(path.join(dir, name), 0o755);
 }
-const stubbedEnv = () => ({
-  ...process.env,
-  PATH: `${dir}:${process.env.PATH}`,
-  TMPDIR: dir,
+/** Only the stubs and `sh` are on PATH, so a broken stub can never reach a real tool. */
+function stubbedEnv() {
+  if (!existsSync(path.join(dir, "sh")))
+    symlinkSync("/bin/sh", path.join(dir, "sh"));
+  return { ...process.env, PATH: dir, TMPDIR: dir };
+}
+
+describe("stubbedEnv", () => {
+  it("hides the real tools", () => {
+    for (const tool of ["pnpm", "docker"]) {
+      const { status } = spawnSync("sh", ["-c", `command -v ${tool}`], {
+        env: stubbedEnv(),
+      });
+      assert.notEqual(status, 0, tool);
+    }
+  });
 });
 
 describe("pnpm verify", () => {
