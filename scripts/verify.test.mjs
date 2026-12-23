@@ -119,14 +119,26 @@ describe("pnpm verify", () => {
 
 describe("API_TESTS", () => {
   /** Runs the group with stub `docker` and `pnpm`; returns its status and their calls. */
-  function run({ running = false, probe = 0, up = 0, tests = 0, stop = 0 }) {
+  function run({
+    running = false,
+    startedByUs = !running,
+    probe = 0,
+    up = 0,
+    tests = 0,
+    stop = 0,
+  }) {
     const log = path.join(dir, "calls");
     writeFileSync(log, "");
     stub(
       "docker",
       `case "$2" in ps) echo "${running ? "abc123" : ""}"; exit ${probe} ;; stop) exit ${stop} ;; esac`,
     );
-    stub("pnpm", `[ "$1" = db:up ] && exit ${up}; exit ${tests}`);
+    stub(
+      "pnpm",
+      `[ "$1" = db:up ] || exit ${tests}
+echo " Container kavtsya-db-1 ${startedByUs ? "Started" : "Running"} " >&2
+exit ${up}`,
+    );
     const { status } = spawnSync("sh", ["-c", API_TESTS], {
       env: stubbedEnv(),
     });
@@ -136,6 +148,12 @@ describe("API_TESTS", () => {
   it("stops the database only if this run started it", () => {
     assert.match(run({ running: false }).calls, /docker compose stop db/);
     assert.doesNotMatch(run({ running: true }).calls, /compose stop/);
+  });
+
+  it("leaves a database that someone else started after the probe", () => {
+    const { status, calls } = run({ running: false, startedByUs: false });
+    assert.equal(status, 0);
+    assert.doesNotMatch(calls, /compose stop/);
   });
 
   it("does not recreate a database that is already running", () => {

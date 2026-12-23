@@ -20,7 +20,7 @@ Branch protection on `main` requires the `ci` status context (`gh api repos/git-
 
 `scripts/ci/changed-scope.mjs` lists the changed paths with `git diff --name-only --no-renames HEAD^1` and prints `web` only when every path is under `apps/web/`. Everything else prints `full`: any root file, lockfile, shared package or workflow edit, an empty diff, and any error running git. The filter fails open. `--no-renames` lists both sides of a move, so a file moved out of `apps/web/` still counts. Only a `pull_request` run can print `web`: its checkout is the merge commit, so `HEAD^1` is the base (`fetch-depth: 2` is already set). Every other event, including a push to `main`, is `full`, because after a rebase merge `HEAD^1` covers only the last commit.
 
-On `web`, CI skips Expo Doctor and the full test step (the API, mobile and script suites), and runs the web suite alone (`pnpm --filter @kavtsya/web test`). On `full`, `pnpm test` runs every workspace suite, the web one included. It always runs install, `agents:check`, `deps:check`, typecheck, lint, the format check and the web build. `pnpm verify` runs the same web build and `pnpm test` locally. A PR that edits `ci.yml` or the root manifests is `full`, so it runs everything.
+On `web`, CI skips Expo Doctor and the full test step (the API, mobile and script suites), and runs the web suite alone (`pnpm --filter @kavtsya/web test`). On `full`, `pnpm test` runs every workspace suite, the web one included. It always runs install, `agents:check`, `deps:check`, typecheck, lint, the format check and the web build. `pnpm verify` runs the same web build and every suite locally. A PR that edits `ci.yml` or the root manifests is `full`, so it runs everything.
 
 ## Formatting `.astro` files
 

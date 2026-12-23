@@ -16,12 +16,20 @@ const LOG_TAIL_LINES = 40;
 const root = path.resolve(import.meta.dirname, "..");
 
 // Leaves Postgres as it found it: a server that was already up may be in use, so
-// it is neither stopped nor recreated after a changed port or image.
+// it is neither recreated after a changed port or image nor stopped. Compose prints
+// "Started" only when this run started it, not when someone else just did.
 export const API_TESTS = `
 running=$(docker compose ps --status running -q db) || exit 1
-pnpm db:up \${running:+--no-recreate} && pnpm --filter @kavtsya/api test
+up=$(pnpm db:up \${running:+--no-recreate} 2>&1)
 status=$?
-[ -n "$running" ] || docker compose stop db || status=1
+echo "$up"
+if [ $status -eq 0 ]; then
+  pnpm --filter @kavtsya/api test
+  status=$?
+fi
+case "$up" in
+  *Container*" Started"*) docker compose stop db || status=1 ;;
+esac
 exit $status`;
 
 const GROUPS = {

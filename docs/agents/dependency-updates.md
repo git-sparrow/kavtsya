@@ -131,7 +131,7 @@ web-only DOM components, so it sits in `ignoreMissing`. Rendering React Native c
 
 Every update PR passes the gate in `.github/workflows/ci.yml` before it can merge:
 
-- `pnpm verify`: `agents:check`, `deps:check` (peers clean, `apps/api` off the Expo
+- The checks of `pnpm verify`, except contrast: `agents:check`, `encoding:check`, `deps:check` (peers clean, `apps/api` off the Expo
   graph, no `react-dom`), `typecheck`, `lint`, `format:check`, the web build, and `test`,
   where the API suite runs against a real Postgres. A PR that touches only `apps/web/`
   skips Expo Doctor and runs only the web tests (`scripts/ci/changed-scope.mjs`); a push to `main` always
