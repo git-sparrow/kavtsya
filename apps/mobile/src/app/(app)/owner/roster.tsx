@@ -303,9 +303,9 @@ export default function OwnerRoster() {
 }
 
 /**
- * One `Text`, so a long press copies the whole code. At the accessibility text
- * sizes each group takes its own line, at a size that fits it whole; entry
- * strips the copied line break (`normalizeMemberCode`).
+ * One `Text`, so the whole code can be selected and copied. At the
+ * accessibility text sizes each group takes its own line, at a size that fits it
+ * whole; entry strips the copied line break (`normalizeMemberCode`).
  */
 function PosterCode({ code }: { code: string }) {
   const t = useTheme();
