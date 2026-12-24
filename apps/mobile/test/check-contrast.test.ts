@@ -346,6 +346,60 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
       /^card-text-muted dimmed/,
     ],
     [
+      "opacity on the label of a button that may dim when disabled",
+      "components/button.tsx",
+      [["color: label,", "color: label, opacity: 0.1,"]],
+      /dimmed by components\/button\.tsx: opacity: 0\.1/,
+    ],
+    [
+      "the theme inside a custom hook",
+      card,
+      [
+        [
+          component,
+          `function useInk() {
+             const t = useTheme();
+             return t.themeName === "dark" ? t.c.surface : t.c.foreground;
+           }
+           ${component}`,
+        ],
+        [hooks, `${hooks} const ink = useInk();`],
+        [label, "color: ink"],
+      ],
+      /^surface on surface in dark/,
+    ],
+    [
+      "a default for an argument passed as undefined",
+      card,
+      [
+        [
+          component,
+          `const ink = (t, tone = "plain") =>
+             tone === "plain" ? t.c.background : t.c.foreground;
+           ${component}`,
+        ],
+        [label, 'color: ink(t, accent ? "accent" : undefined)'],
+      ],
+      /^background on surface/,
+    ],
+    [
+      "spread header options",
+      "app/(app)/_layout.tsx",
+      [
+        [
+          "headerShown: false",
+          'headerShown: true, ...{ headerStyle: { backgroundColor: "#ffffff" } }',
+        ],
+      ],
+      /cannot measure `headerStyle`/,
+    ],
+    [
+      "header options it cannot read",
+      "app/(app)/_layout.tsx",
+      [["headerShown: false", "...useHeader()"]],
+      /cannot tell all of `screenOptions`/,
+    ],
+    [
       "a write to a style",
       card,
       [
@@ -367,6 +421,21 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
       "a Text that changes the colour it gets",
       "components/text.tsx",
       [["{...large}", '{...large} style={[rest.style, { color: "#eeeeee" }]}']],
+      /Text changes the `color`/,
+    ],
+    [
+      "a Text that changes colour in dark only",
+      "components/text.tsx",
+      [
+        [
+          "const { fontScale, width } = useWindowDimensions();",
+          "const { fontScale, width } = useWindowDimensions(); const t = useTheme();",
+        ],
+        [
+          "{...large}",
+          '{...large} style={[rest.style, t.themeName === "dark" && { color: t.c.background }]}',
+        ],
+      ],
       /Text changes the `color`/,
     ],
   ])("sees %s", (_name, file, edits, message) => {

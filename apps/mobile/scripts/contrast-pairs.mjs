@@ -6,7 +6,8 @@
 //
 // A colour, style or element it cannot follow is a problem. It does not see
 // layout: text over an overlapping sibling, a gradient, an image or the camera is
-// measured on the background of its parents, so list those pairs by hand.
+// measured on the background of its parents, so list those pairs by hand. Nor does
+// it guard against code written to get past it.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -121,8 +122,8 @@ const lastDefined = (reads) =>
 
 /**
  * @param {Map<string, string>} sources
- * `dimmedBy` names the element whose opacity makes the text fainter.
- * @returns {{pairs: {theme: string, fg: string, bg: string, at: string, dimmedBy?: string}[], problems: string[]}}
+ * `dimmedBy` holds each opacity that makes the text fainter.
+ * @returns {{pairs: {theme: string, fg: string, bg: string, at: string, dimmedBy?: string[]}[], problems: string[]}}
  */
 export function findTextPairs(sources) {
   const files = new Map();
@@ -407,12 +408,20 @@ export function findTextPairs(sources) {
   const get = (alts, key) => chain(alts, (v) => read1(v, key));
 
   function objectValue(node, env) {
-    const names = node.properties.flatMap((p) =>
-      p.name && !ts.isComputedPropertyName(p.name) ? [p.name.text] : [],
-    );
     return {
       kind: "object",
-      names,
+      /** Every key it can have, and `null` for keys it cannot tell. */
+      names: () => [
+        ...new Set(
+          node.properties.flatMap((p) => {
+            if (ts.isSpreadAssignment(p))
+              return evaluate(p.expression, env).flatMap(({ v }) =>
+                v.kind === "lit" ? [] : (v.names?.() ?? [null]),
+              );
+            return ts.isComputedPropertyName(p.name) ? [null] : [p.name.text];
+          }),
+        ),
+      ],
       get: (key) =>
         lastDefined(
           node.properties.map((p) => () => {
@@ -543,9 +552,13 @@ export function findTextPairs(sources) {
             ? get(evaluate(node.expression, env), String(key.value))
             : chain(evaluate(node.expression, env), (from) =>
                 key.kind === "unknown" && from.names
-                  ? from.names.flatMap((name) =>
-                      when([{ [key.key]: { is: name } }], from.get(name)),
-                    )
+                  ? from
+                      .names()
+                      .flatMap((name) =>
+                        name === null
+                          ? opaque()
+                          : when([{ [key.key]: { is: name } }], from.get(name)),
+                      )
                   : opaque(),
               ),
         );
@@ -658,7 +671,10 @@ export function findTextPairs(sources) {
         if (fn.name === "toShadowStyle")
           return always({ kind: "object", get: () => NOTHING });
       }
-      return fn.kind === "function" ? call(fn, args) : opaque();
+      // A hook reads the theme of the component that calls it.
+      return fn.kind === "function"
+        ? call(fn, args, { ...env.ground, depth: env.depth })
+        : opaque();
     });
   }
 
@@ -674,11 +690,13 @@ export function findTextPairs(sources) {
     }
     fn.node.parameters.forEach((parameter, i) =>
       bind(env, parameter.name, () =>
-        args?.[i]
-          ? args[i]()
-          : args && parameter.initializer
-            ? evaluate(parameter.initializer, env)
-            : always(unknown(`${env.id}:${parameter.name.getText()}`)),
+        args && (args[i] || parameter.initializer)
+          ? chain(args[i]?.() ?? NOTHING, (v) =>
+              v.kind === "lit" && v.value === undefined && parameter.initializer
+                ? evaluate(parameter.initializer, env)
+                : always(v),
+            )
+          : always(unknown(`${env.id}:${parameter.name.getText()}`)),
       ),
     );
     const { body } = fn.node;
@@ -722,6 +740,8 @@ export function findTextPairs(sources) {
     });
   }
 
+  const groundOf = ({ theme, onCard, depth }) => ({ theme, onCard, depth });
+
   /** Colour names a style gives `key`; `undefined` where it gives none. */
   function colorsOf(style, key, node) {
     return chain(styleOf(style, key, node), (v) => {
@@ -745,7 +765,8 @@ export function findTextPairs(sources) {
       if (v.kind === "jsx") renderJsx(v, here);
       else if (v.kind === "list")
         v.items.forEach((item) => render(item(), here));
-      else if (v.kind === "function") render(call(v, null), here);
+      else if (v.kind === "function")
+        render(call(v, null, groundOf(here)), here);
     }
   }
 
@@ -811,8 +832,8 @@ export function findTextPairs(sources) {
           continue;
         }
         const depth = on.depth + 1;
-        const ground = { theme: on.theme, onCard: on.onCard, depth };
-        render(call(tag, [() => props], ground), { ...here, depth });
+        const next = { ...here, depth };
+        render(call(tag, [() => props], groundOf(next)), next);
       } else if (tag.kind === "theme-export") {
         if (tag.name === "CardGround") here.onCard = true;
         if (tag.name === "ThemeProvider")
@@ -847,7 +868,9 @@ export function findTextPairs(sources) {
     const isWritten = attributes.properties.some(
       (attribute) => attribute.name?.getText() === "placeholderTextColor",
     );
-    const dimmedBy = dims ? at(node) : on.dimmedBy;
+    const dimmedBy = dims
+      ? [...(on.dimmedBy ?? []), ...opacitiesIn(node, attributes)]
+      : on.dimmedBy;
     const scrolled =
       tag.name === "TextInput" ? NOTHING : prop("contentContainerStyle");
     const grounds = chain(
@@ -893,6 +916,30 @@ export function findTextPairs(sources) {
     }
   }
 
+  /** The opacity expressions written in an element's style, with their guard. */
+  function opacitiesIn(node, attributes) {
+    const found = [];
+    const visit = (child) => {
+      if (
+        ts.isPropertyAssignment(child) &&
+        child.name.getText() === "opacity"
+      ) {
+        const { parent } = child.parent;
+        const guarded =
+          ts.isBinaryExpression(parent) &&
+          parent.operatorToken.kind === K.AmpersandAmpersandToken;
+        found.push((guarded ? parent : child).getText().replace(/\s+/g, " "));
+      }
+      ts.forEachChild(child, visit);
+    };
+    for (const attribute of attributes.properties)
+      if (attribute.name?.getText() === "style") visit(attribute);
+    const file = node.getSourceFile().fileName;
+    return (found.length ? found : ["opacity from elsewhere"]).map(
+      (text) => `${file}: ${text}`,
+    );
+  }
+
   function addPair(node, fg, { theme, bg, dimmedBy }) {
     const unclear = [fg, bg].find((name) => name.startsWith(UNKNOWN_COLOR));
     if (unclear) {
@@ -920,9 +967,15 @@ export function findTextPairs(sources) {
       const { v } = alt;
       if (v.kind === "function") {
         const c = join(on.c, alt.c);
-        if (c) renderPassed(name, call(v, null), { ...on, c }, node);
+        if (c)
+          renderPassed(name, call(v, null, groundOf(on)), { ...on, c }, node);
       } else if (v.kind === "object")
-        for (const key of v.names ?? []) {
+        for (const key of v.names?.() ?? [null]) {
+          if (key === null) {
+            if (/options$/i.test(name))
+              problems.add(`${at(node)}: cannot tell all of \`${name}\``);
+            continue;
+          }
           if (/TintColor$/.test(key))
             problems.add(`${at(node)}: cannot measure \`${key}\``);
           renderPassed(key, v.get(key), on, node);
@@ -942,17 +995,20 @@ export function findTextPairs(sources) {
       kind: "object",
       get: (key) => (key === "style" ? style : NOTHING),
     });
-    const ground = { theme: "light", onCard: false, depth: 0 };
-    for (const { v: text } of exported("components/text.tsx", "Text"))
-      for (const { v } of call(text, [() => props], ground)) {
-        visited.add(v.node);
-        for (const key of ["color", "backgroundColor", "opacity"])
-          for (const { v: got } of styleOf(propsOf(v)("style"), key, v.node))
-            if (got !== given)
-              problems.add(
-                `${at(v.node)}: Text changes the \`${key}\` it gets`,
-              );
-      }
+    const renders = exported("components/text.tsx", "Text").flatMap(({ v }) =>
+      ["light", "dark"].flatMap((theme) =>
+        [true, false].flatMap((onCard) =>
+          call(v, [() => props], { theme, onCard, depth: 0 }),
+        ),
+      ),
+    );
+    for (const { v } of renders) {
+      visited.add(v.node);
+      for (const key of ["color", "backgroundColor", "opacity"])
+        for (const { v: got } of styleOf(propsOf(v)("style"), key, v.node))
+          if (got !== given)
+            problems.add(`${at(v.node)}: Text changes the \`${key}\` it gets`);
+    }
   }
 
   /** Reports writes that `evaluate` does not see. */

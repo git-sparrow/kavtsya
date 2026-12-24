@@ -561,15 +561,15 @@ export const PAIRS = [
 export const KNOWN_FAILURES = new Map();
 
 /**
- * Files whose opacity dims text only while a control is disabled, busy or
- * pressed, or while a notice fades. Opacity is not measured.
+ * Opacities that dim text only while a control is disabled, busy or pressed, or
+ * while a notice fades. Opacity is not measured.
  */
 export const DIMMED_TEXT = new Set([
-  "components/button.tsx",
-  "components/list-row.tsx",
-  "components/notice-banner.tsx",
-  "features/account/social-sign-in-buttons.tsx",
-  "features/mode/owner-mode.tsx",
+  "components/button.tsx: isDisabled && { opacity: 0.6 }",
+  "components/list-row.tsx: disabled && { opacity: 0.5 }",
+  "components/notice-banner.tsx: opacity: anim",
+  "features/account/social-sign-in-buttons.tsx: opacity: busy ? 0 : 1",
+  "features/mode/owner-mode.tsx: opacity: pressed ? 0.85 : 1",
 ]);
 
 /** One line per text colour the app draws on a background that `pairs` omits. */
@@ -577,9 +577,9 @@ export function unlistedTextPairs(found, pairs = PAIRS) {
   const listed = pairs.filter((p) => p.kind === "text" || p.kind === "logo");
   const missing = new Map();
   for (const { theme, fg, bg, at, dimmedBy } of found) {
-    const dimmer = dimmedBy?.replace(/:\d+$/, "");
-    if (dimmer && !DIMMED_TEXT.has(dimmer))
-      missing.set(`${fg} dimmed by the opacity at ${dimmedBy}`, [at]);
+    for (const dimmer of dimmedBy ?? [])
+      if (!DIMMED_TEXT.has(dimmer))
+        missing.set(`${fg} dimmed by ${dimmer}`, [at]);
     const known = listed.some(
       (p) =>
         p.fg === fg &&
