@@ -184,7 +184,7 @@ it("speaks the slot's trailing counter with the label", () => {
   act(() => root.unmount());
 });
 
-it("selects a refused value again on each focus, even after a form failure, until it is edited", async () => {
+it("selects a refused value again on each focus and tap, even after a form failure, until it is edited", async () => {
   const form = open("abc");
   const setSelection = vi.fn();
   form.current.first.ref.current = {
@@ -209,7 +209,10 @@ it("selects a refused value again on each focus, even after a form failure, unti
   );
   act(() => form.current.first.onFocus());
   expect(setSelection).toHaveBeenCalledTimes(2);
+  act(() => form.current.first.onPress());
+  expect(setSelection).toHaveBeenCalledTimes(3);
   act(() => form.current.first.onChangeText("d"));
   act(() => form.current.first.onFocus());
-  expect(setSelection).toHaveBeenCalledTimes(2);
+  act(() => form.current.first.onPress());
+  expect(setSelection).toHaveBeenCalledTimes(3);
 });

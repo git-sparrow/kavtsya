@@ -81,6 +81,10 @@ export function useForm<K extends string>({
     fields[k].ref.current?.setSelection(0, values[k].length);
   }
 
+  function reselectRefused(k: K) {
+    if (refused.current.has(k)) selectAll(k);
+  }
+
   function field<R>(k: K, setValue: (v: string) => R) {
     const label = labels[k];
     return {
@@ -95,9 +99,10 @@ export function useForm<K extends string>({
         return setValue(value);
       },
       // The reveal may have closed the keyboard and dropped the selection.
-      onFocus() {
-        if (refused.current.has(k)) selectAll(k);
-      },
+      onFocus: () => reselectRefused(k),
+      // A tap in the focused field drops the selection, and a full field then
+      // takes no new character.
+      onPress: () => reselectRefused(k),
       onBlur() {
         const message = validate(k);
         const changed = edited.current.delete(k);

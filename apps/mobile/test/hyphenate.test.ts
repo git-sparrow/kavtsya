@@ -34,6 +34,14 @@ describe("hyphenate", () => {
     },
   );
 
+  it.each([
+    ["Олекса\u0301ндра", "Олек·са\u0301нд·ра"],
+    ["Несподі\u0301ванка", "Нес·по·ді\u0301·ван·ка"],
+    ["Спра\u0301вжня", "Спра\u0301·в·ж·ня"],
+  ])("keeps the stress mark in %s with its vowel", (w, e) => {
+    expect(parts(w)).toBe(e);
+  });
+
   // iOS shows «Справж / ня» with no hyphen when «Справж-» is too wide.
   it.each([
     ["Справжня", "Спра·в·ж·ня"],

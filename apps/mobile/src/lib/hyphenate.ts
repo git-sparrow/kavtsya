@@ -3,14 +3,16 @@ export const SOFT_HYPHEN = "\u00AD";
 /** Codes, emails, URLs and file names: copied or dictated exactly, so never split. */
 const LITERAL = /[\d@/\\_]|\p{L}\.\p{L}/u;
 const CYRILLIC_WORD =
-  /(?<![\p{L}\p{M}])\p{Script=Cyrillic}[\p{Script=Cyrillic}'’ʼ]*(?![\p{L}\p{M}])/gu;
+  /(?<![\p{L}\p{M}])\p{Script=Cyrillic}[\p{Script=Cyrillic}'’ʼ\u0301]*(?![\p{L}\p{M}])/gu;
 /** The brand stays whole in every case form. */
 const BRAND = /^кавц(?:я|і|ю|ею|е)$/iu;
 const VOWEL = /[аеєиіїоуюяёыэ]/iu;
 /** What moves to the next line together: a consonant with the signs that follow it. */
 const CONSONANT = /(?:дж|дз|[^аеєиіїоуюяёыэ'’ʼьъ])[ьъ'’ʼ]*/giu;
 
-const letterCount = (part: string) => part.replace(/['’ʼ]/g, "").length;
+const STRESS_MARK = "\u0301";
+
+const letterCount = (part: string) => part.replace(/['’ʼ\u0301]/g, "").length;
 
 /** Reads as one onset: «про·грама», not «прог·рама». */
 const ONSET_PAIR = /^[бгґкпф][рл]/iu;
@@ -43,7 +45,8 @@ function hyphenateWord(word: string): string {
   const nuclei = [...word].flatMap((c, i) => (VOWEL.test(c) ? [i] : []));
   const breaks: number[] = [];
   for (let n = 1; n < nuclei.length; n++) {
-    const after = nuclei[n - 1] + 1;
+    const nucleus = nuclei[n - 1];
+    const after = nucleus + (word[nucleus + 1] === STRESS_MARK ? 2 : 1);
     const from = breaks.at(-1) ?? 0;
     const allowed = consonantBreaks(word.slice(after, nuclei[n]))
       .map((kept) => after + kept)
