@@ -64,20 +64,61 @@ it("sends once and submits the eighth digit automatically", async () => {
 
 it("counts down before resending and lets the Customer correct the address", async () => {
   const result = await begin();
-  act(() => vi.advanceTimersByTime(29000));
+  expect(result.current.seconds).toBe(30);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.seconds).toBe(29);
+  act(() => vi.advanceTimersByTime(28000));
   expect(result.current.seconds).toBe(1);
   await act(async () => {
     await result.current.send();
   });
   expect(send).toHaveBeenCalledTimes(1);
   act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.seconds).toBe(0);
   await act(async () => {
     await result.current.send();
   });
   expect(send).toHaveBeenCalledTimes(2);
   expect(result.current.seconds).toBe(30);
+  act(() => vi.advanceTimersByTime(5000));
+  expect(result.current.seconds).toBe(25);
   act(() => result.current.changeEmail());
   expect(result.current.state.step).toBe("email");
+  act(() => result.current.email.onChangeText("nova@example.com"));
+  await act(async () => {
+    await result.current.send();
+  });
+  expect(send).toHaveBeenLastCalledWith({
+    email: "nova@example.com",
+    type: "sign-in",
+  });
+  expect(result.current.seconds).toBe(30);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.seconds).toBe(29);
+});
+
+it("keeps counting and resends when the device clock moves back", async () => {
+  const result = await begin();
+  const hour = 60 * 60 * 1000;
+  act(() => vi.advanceTimersByTime(1000));
+  vi.setSystemTime(Date.now() - hour);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.seconds).toBe(28);
+  act(() => vi.advanceTimersByTime(28000));
+  expect(result.current.seconds).toBe(0);
+  vi.setSystemTime(Date.now() - hour);
+  await act(async () => {
+    await result.current.send();
+  });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(result.current.seconds).toBe(30);
+});
+
+it("counts the time the app spent in the background", async () => {
+  const result = await begin();
+  vi.setSystemTime(Date.now() + 20000);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.seconds).toBe(9);
 });
 
 it.each([

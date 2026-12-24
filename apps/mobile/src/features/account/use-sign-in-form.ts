@@ -54,9 +54,7 @@ function useSubmission<State>(initial: State) {
   };
 }
 
-function remainingSeconds(resendAt: number) {
-  return Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
-}
+const RESEND_TICK_MS = 1000;
 
 export function useSignInForm() {
   const { state, setState, run, isSubmitting, running } =
@@ -64,9 +62,9 @@ export function useSignInForm() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [lastAction, setLastAction] = useState<SignInAction>();
-  const [, setClock] = useState(0);
-  const resendAt = state.step === "code" ? state.resendAt : 0;
-  const seconds = remainingSeconds(resendAt);
+  const [resendMs, setResendMs] = useState(0);
+  const seconds = Math.ceil(resendMs / 1000);
+  const counting = resendMs > 0;
 
   const form = useForm<"email" | "code">({
     values: { email, code },
@@ -74,14 +72,19 @@ export function useSignInForm() {
     rules: { email: (value) => (value.trim() ? undefined : "Введи email.") },
   });
 
+  // The wall clock also covers time in the background, where timers stop. If it
+  // is moved back, the tick length stands in for the elapsed time.
   useEffect(() => {
-    if (!resendAt) return;
+    if (!counting) return;
+    let last = Date.now();
     const timer = setInterval(() => {
-      setClock(Date.now());
-      if (!remainingSeconds(resendAt)) clearInterval(timer);
-    }, 1000);
+      const now = Date.now();
+      const elapsed = now < last ? RESEND_TICK_MS : now - last;
+      last = now;
+      setResendMs((ms) => Math.max(0, ms - elapsed));
+    }, RESEND_TICK_MS);
     return () => clearInterval(timer);
-  }, [resendAt]);
+  }, [counting]);
 
   // While one sign-in runs, a press on another says what runs and starts
   // nothing; a press on the running one does nothing (spec §4).
@@ -96,7 +99,7 @@ export function useSignInForm() {
   function send() {
     if (inert("send") || (state.step !== "email" && state.step !== "code"))
       return;
-    if (state.step === "code" && remainingSeconds(state.resendAt) > 0) return;
+    if (counting) return;
     const address = state.step === "email" ? email.trim() : state.email;
     setLastAction("send");
     return form.submit(async () => {
@@ -115,11 +118,8 @@ export function useSignInForm() {
           }
           sent = true;
           setCode("");
-          return {
-            step: "code",
-            email: address,
-            resendAt: Date.now() + SIGN_IN_RESEND_SECONDS * 1000,
-          };
+          setResendMs(SIGN_IN_RESEND_SECONDS * 1000);
+          return { step: "code", email: address };
         },
         () => state,
       );
@@ -173,6 +173,7 @@ export function useSignInForm() {
     form.apply({ ok: true });
     setState({ step: "email" });
     setCode("");
+    setResendMs(0);
   }
 
   function social(provider: Provider) {
