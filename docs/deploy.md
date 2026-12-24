@@ -236,13 +236,15 @@ previous version serving. Set them before merging the change that needs them.
    `api` service, then seal the secret.
 5. After the deploy, delete a throwaway account in the app and check that its
    object appears under `deletions/`.
-6. Once the deploy is live and no `database-backup` run is active, start a new
-   one with `railway cron run --service database-backup` and record its key on
-   #310 as the **earliest safe backup**. A run that began before the deploy
-   does not count, even if its key is later. Repeat this step if a rollback
-   ever serves an API version without deletion records. Accounts deleted before
-   the deploy have no record, so an older backup would bring them back for
-   good. Those backups expire about 31 days after the deploy.
+6. Once the new version is live, the old one has stopped and no
+   `database-backup` run is active, start a new one with `railway cron run
+   --service database-backup` and record its key on #310 as the **earliest safe
+   backup**. A run that began before that does not count, even if its key is
+   later. Accounts deleted before the deploy have no record, so an older backup
+   would bring them back for good. Those backups expire about 31 days after the
+   deploy. Before rolling the API back to a version without deletion records,
+   mark the recorded key on #310 as void: no backup is safe to recover from
+   until records work again and this step is repeated.
 
 ## DNS
 
@@ -496,14 +498,17 @@ withdrawn after it. **Keep any recovered database offline** until the deletions
 are repeated on it. Use a trusted machine with a checkout of `main`, in Bash:
 
 1. Choose an archive no older than the earliest safe backup recorded on #310
-   ([Deletion records](#deletion-records), step 6). Never recover from an older one.
+   ([Deletion records](#deletion-records), step 6). Never recover from an older
+   one, or while that key is void.
 2. Export `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` for a new,
-   empty database that nothing else uses. Check the target the first command
+   empty database that nothing else uses. `PGHOST` must be a host name or an IPv4
+   address, because step 4 builds a URL from it. Check the target the first command
    prints. The second restores the archive and, only if that succeeds, marks the
    database as restored. `repeat-deletions` refuses an unmarked database, so
    never set the mark any other way.
 
    ```bash
+   unset PGHOSTADDR PGSERVICE
    psql --no-psqlrc --command='select current_database(), inet_server_addr()'
    ```
 
