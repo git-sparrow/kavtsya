@@ -217,7 +217,8 @@ export async function tombstoneAccount(
       where "providerId" = 'apple' and "refreshToken" <> ''
     `;
     await tx`delete from "session" where "userId" = ${userId}`;
-    // Last, so that only a failed commit can leave a record without a deletion.
+    // Last, so that only a lost reply or a failed commit can leave a
+    // record without a deletion.
     await recordDeletion?.(userId);
     return tokens.map(({ refreshToken }) => refreshToken);
   });

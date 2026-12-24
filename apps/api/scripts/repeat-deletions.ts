@@ -8,7 +8,7 @@ import { loadDatabaseUrl } from "../src/env";
 
 /** The journal's keys as `aws s3api list-objects-v2` prints them; null when empty. */
 const journalKeys = z
-  .array(z.string().startsWith(DELETION_KEY_PREFIX))
+  .array(z.string().regex(new RegExp(`^${DELETION_KEY_PREFIX}[^/]+$`)))
   .nullable()
   .transform((keys) =>
     (keys ?? []).map((key) => key.slice(DELETION_KEY_PREFIX.length)),
@@ -22,6 +22,14 @@ const journalKeys = z
 export async function repeatDeletions(db: Database, journal: string) {
   const ids = journalKeys.parse(JSON.parse(journal));
 
+  // Set by hand after a restore (docs/deploy.md); production never has it.
+  const [marker] = await db<{ restoredFrom: string | null }[]>`
+    select current_setting('kavtsya.restored_from', true) as "restoredFrom"
+  `;
+  if (!marker?.restoredFrom)
+    throw new Error(
+      "This database is not marked as restored from a backup. Nothing was changed.",
+    );
   // Backups omit sessions, so a database that has one is already serving people.
   const sessions = await db`select 1 from "session" limit 1`;
   if (sessions.length > 0)

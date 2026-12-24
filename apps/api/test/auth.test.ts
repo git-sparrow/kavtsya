@@ -350,7 +350,7 @@ test("production needs a sender and rejects the development override", () => {
 });
 
 const env = {
-  DELETIONS_R2_ENDPOINT_URL: "https://r2.test",
+  DELETIONS_R2_ENDPOINT_URL: `https://${"a".repeat(32)}.eu.r2.cloudflarestorage.com`,
   DELETIONS_R2_BUCKET: "deletions-test",
   DELETIONS_R2_ACCESS_KEY_ID: "access-key",
   DELETIONS_R2_SECRET_ACCESS_KEY: "secret-key",

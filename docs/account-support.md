@@ -48,12 +48,13 @@ trackers. The maintainer decides record retention and any proof exceptions.
 5. On `deleted` matching the case ID, record completion and send the completion
    notice to the confirmed mailbox. Record delivery failures and escalate.
    Apple revocation is best effort. Escalate any warning separately without
-   repeating deletion. `Deletion record failed` means R2 did not store the
-   [deletion record](deploy.md#deletion-records) and nothing was deleted, so
-   run the same command again later. On an error or uncertain outcome, stop and reconcile
+   repeating deletion. `Deletion record failed` means the
+   [deletion record](deploy.md#deletion-records) was not confirmed and the
+   account was not deleted. Run the same command again later, before the
+   deadline: a record may exist, and a restored backup would act on it. On an error or uncertain outcome, stop and reconcile
    the original ID with the maintainer before claiming success or retrying.
 
-Checked 2026-12-22 against the [built command](../apps/api/scripts/delete-account.ts)
+Checked 2026-12-22, before deletion records, against the [built command](../apps/api/scripts/delete-account.ts)
 on isolated local test Postgres, including preview, confirmation and replay
 after re-registration. No live mail or deployment was involved.
 

@@ -7,6 +7,7 @@ import { systemClock } from "../src/clock";
 import { createDb, type Database } from "../src/db";
 import {
   createRuntimeDeletionRecorder,
+  DeletionRecordError,
   type RecordDeletion,
 } from "../src/deletion-journal";
 import { loadEnv } from "../src/env";
@@ -85,9 +86,11 @@ if (import.meta.main) {
     console.error(
       error instanceof OperatorError
         ? error.message
-        : process.argv.length > 2
-          ? "Outcome unknown. Check the account and case before retrying."
-          : `Preview failed. Nothing was changed. ${error instanceof Error ? error.message : ""}`,
+        : error instanceof DeletionRecordError
+          ? `${error.message}. The account was not deleted. Try again later.`
+          : process.argv.length > 2
+            ? "Outcome unknown. Check the account and case before retrying."
+            : `Preview failed. Nothing was changed. ${error instanceof Error ? error.message : ""}`,
     );
     process.exitCode = 1;
   } finally {

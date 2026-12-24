@@ -154,8 +154,10 @@ test("an account that cannot be recorded is not deleted, and a retry deletes it"
   const failing = makeApp({
     db,
     auth,
-    recordDeletion: async () => {
-      throw new Error("R2 is down");
+    // R2 stored the record, but its reply was lost.
+    recordDeletion: async (userId) => {
+      await record(userId);
+      throw new Error("timed out");
     },
   });
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -174,7 +176,12 @@ test("an account that cannot be recorded is not deleted, and a retry deletes it"
   expect((await preview(cookie)).cafes).toEqual([]);
 
   expect((await deleteMe(cookie)).status).toBe(204);
-  expect(recorded).toEqual([live[0]!.id]);
+  expect(recorded).toEqual([live[0]!.id, live[0]!.id]);
+  expect(
+    await db`
+    select 1 from "user" where "id" = ${live[0]!.id} and "deleted_at" is not null
+  `,
+  ).toHaveLength(1);
 });
 
 test("another Customer's balance at the same Café is untouched", async () => {

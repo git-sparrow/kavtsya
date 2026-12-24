@@ -156,6 +156,8 @@ begin
 end $$;
 SQL
 
+docker exec "$source_db" psql -U backup -d restored --set=ON_ERROR_STOP=1 \
+  --command="alter database restored set kavtsya.restored_from = '$key'" >/dev/null
 api_command restored dist/repeat-deletions.mjs < "$work_dir/deletions.json"
 docker exec -i "$source_db" psql -U backup -d restored --set=ON_ERROR_STOP=1 <<'SQL'
 do $$

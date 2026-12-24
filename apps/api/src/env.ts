@@ -4,6 +4,7 @@ import { signInCodeSchema } from "@kavtsya/shared";
 import { z } from "zod";
 
 const credential = z.string().trim().min(1);
+const r2Credential = z.string().regex(/^[\w-]+$/);
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -21,10 +22,18 @@ const envSchema = z.object({
   RESEND_API_KEY: z.string().trim().min(1).optional(),
   SIGN_IN_EMAIL_FROM: z.string().trim().min(1).optional(),
   // Where account deletions are recorded outside the database (ADR 0014).
-  DELETIONS_R2_ENDPOINT_URL: z.url().optional(),
-  DELETIONS_R2_BUCKET: credential.optional(),
-  DELETIONS_R2_ACCESS_KEY_ID: credential.optional(),
-  DELETIONS_R2_SECRET_ACCESS_KEY: credential.optional(),
+  // Strict, because a path in either of the first two would store records under
+  // keys that recovery does not look for.
+  DELETIONS_R2_ENDPOINT_URL: z
+    .string()
+    .regex(/^https:\/\/[a-f0-9]{32}(\.eu)?\.r2\.cloudflarestorage\.com$/)
+    .optional(),
+  DELETIONS_R2_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/)
+    .optional(),
+  DELETIONS_R2_ACCESS_KEY_ID: r2Credential.optional(),
+  DELETIONS_R2_SECRET_ACCESS_KEY: r2Credential.optional(),
   DATABASE_URL: z.string().url(),
   PORT: z.coerce.number().int().positive().default(3000),
   // Better Auth signs sessions with this; must be high-entropy (≥32 chars).

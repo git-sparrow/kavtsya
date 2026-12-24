@@ -236,9 +236,10 @@ previous version serving. Set them before merging the change that needs them.
    `api` service, then seal the secret.
 5. After the deploy, delete a throwaway account in the app and check that its
    object appears under `deletions/`.
-
-Accounts deleted before this first deploy have no record. Backups that still
-hold them expire about 31 days after it.
+6. Record the **earliest safe backup** on #310: the key of the first backup made
+   after this deploy. Accounts deleted before the deploy have no record, so an
+   older backup would bring them back for good. Those backups expire about 31
+   days after the deploy.
 
 ## DNS
 
@@ -489,30 +490,65 @@ to test a restore.
 
 A restored snapshot brings back accounts deleted after it and café-news consent
 withdrawn after it. **Keep any recovered database offline** until the deletions
-are repeated on it:
+are repeated on it. Use a trusted machine with a checkout of `main`, in Bash:
 
-1. With the read-only token for the [deletion records](#deletion-records), entered
-   as in "Verify a downloaded archive", list them:
+1. Choose an archive no older than the earliest safe backup recorded on #310
+   ([Deletion records](#deletion-records), step 6). Never recover from an older one.
+2. Restore it into a new, empty database that nothing else uses. Set
+   `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` to that database,
+   check the printed target, and mark it as restored. `repeat-deletions` refuses
+   an unmarked database, so never run the last command on production.
 
    ```bash
+   psql --no-psqlrc --command='select current_database(), inet_server_addr()'
+   pg_restore --dbname="$PGDATABASE" --no-owner --no-privileges \
+     --single-transaction --exit-on-error "$backup_download_dir/database.dump"
+   psql --no-psqlrc --set=ON_ERROR_STOP=1 --set=key="$BACKUP_KEY" <<'SQL'
+   select format('alter database %I set kavtsya.restored_from = %L',
+                 current_database(), :'key') \gexec
+   SQL
+   ```
+
+3. With the read-only token for the [deletion records](#deletion-records), entered
+   as in "Verify a downloaded archive", list them, then clear the token:
+
+   ```bash
+   umask 077
+   recovery_dir=$(mktemp -d)
    AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true AWS_PAGER= \
      AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null \
      aws --endpoint-url "$R2_ENDPOINT_URL" s3api list-objects-v2 \
      --bucket kavtsya-deletions --prefix deletions/ \
-     --query 'Contents[].Key' --output json > deletions.json
+     --query 'Contents[].Key' --output json > "$recovery_dir/deletions.json"
+   unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
    ```
 
-2. Migrate the restored database to this checkout's schema.
-3. With `DATABASE_URL` set to the restored database, run
-   `node dist/repeat-deletions.mjs < deletions.json` from the API image, or
-   `pnpm --silent --filter @kavtsya/api repeat-deletions < deletions.json` from
-   a checkout. It repeats each deletion, turns café news off for everyone, and
-   refuses a database that already has sign-in sessions. Continue only when it
-   exits 0. It is safe to run again.
-4. Compare `recorded` with the number of keys in `deletions.json`. Zero is right
-   only if nobody deleted an account in the last 60 days.
+4. Export `DATABASE_URL` for the **same restored database**. Without it, `migrate`
+   uses the checkout's `.env`. Then migrate and repeat the deletions:
 
-`scripts/backup/integration.sh` rehearses these steps against a local stand-in.
+   ```bash
+   pnpm migrate
+   pnpm --silent --filter @kavtsya/api repeat-deletions \
+     < "$recovery_dir/deletions.json"
+   ```
+
+   The second command repeats each deletion and turns café news off for everyone.
+   It also refuses a database with sign-in sessions. Continue only when it exits
+   0. It is safe to run again.
+5. Compare `recorded` with the number of keys in the file. Zero is right only if
+   nobody deleted an account in the last 60 days. Then delete the list:
+   `rm -r "$recovery_dir"`.
+6. Before the database takes traffic, remove the mark:
+
+   ```bash
+   psql --no-psqlrc --set=ON_ERROR_STOP=1 <<'SQL'
+   select format('alter database %I reset kavtsya.restored_from',
+                 current_database()) \gexec
+   SQL
+   ```
+
+`scripts/backup/integration.sh` rehearses the restore, mark and
+repeat against a local stand-in.
 A production recovery has not been rehearsed. It also
 needs a rehearsed private-network route to restore into a separate database,
 recreate roles and secrets, validate the app there, and repoint all services.

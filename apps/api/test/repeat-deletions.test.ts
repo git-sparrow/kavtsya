@@ -2,25 +2,32 @@ import type { Pool } from "pg";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { repeatDeletions } from "../scripts/repeat-deletions";
 import type { Auth } from "../src/auth";
-import type { Database } from "../src/db";
+import { createDb, type Database } from "../src/db";
 import { makeApp, registerCafe, signUp } from "./helpers/app";
 import {
+  TEST_DATABASE_URL,
   setupTestAuth,
   setupTestDb,
   snapshotPublicTables,
 } from "./helpers/testDb";
 
 let db: Database;
+/** The same database, marked the way the runbook marks a restored one. */
+let restoredDb: Database;
 let auth: Auth;
 let pool: Pool;
 
 beforeAll(async () => {
   db = await setupTestDb();
+  const url = new URL(TEST_DATABASE_URL);
+  url.searchParams.set("kavtsya.restored_from", "postgres/backup.dump");
+  restoredDb = createDb(url.href);
   ({ auth, pool } = setupTestAuth());
 });
 
 afterAll(async () => {
   await pool?.end();
+  await restoredDb?.end();
   await db?.end();
 });
 
@@ -58,7 +65,7 @@ test("repeats recorded deletions, turns café news off, and can run again", asyn
   // An account created and deleted after the backup is not in this database.
   const journal = JSON.stringify([`deletions/${leaver}`, "deletions/unknown"]);
 
-  expect(await repeatDeletions(db, journal)).toEqual({
+  expect(await repeatDeletions(restoredDb, journal)).toEqual({
     recorded: 2,
     deleted: 1,
     newsTurnedOff: 2,
@@ -81,7 +88,7 @@ test("repeats recorded deletions, turns café news off, and can run again", asyn
     await db`select 1 from cafes where "id" = ${cafeId} and "archived_at" is not null`,
   ).toHaveLength(1);
 
-  expect(await repeatDeletions(db, journal)).toEqual({
+  expect(await repeatDeletions(restoredDb, journal)).toEqual({
     recorded: 2,
     deleted: 0,
     newsTurnedOff: 0,
@@ -90,7 +97,7 @@ test("repeats recorded deletions, turns café news off, and can run again", asyn
 
 test("an empty journal still turns café news off", async () => {
   await restored();
-  expect(await repeatDeletions(db, "null")).toEqual({
+  expect(await repeatDeletions(restoredDb, "null")).toEqual({
     recorded: 0,
     deleted: 0,
     newsTurnedOff: 2,
@@ -104,8 +111,10 @@ test("a missing, cut-off or unrelated list changes nothing", async () => {
     "",
     `["deletions/${leaver}"`,
     `["postgres/${leaver}"]`,
+    `["deletions/deletions/${leaver}"]`,
+    `["deletions/"]`,
   ]) {
-    await expect(repeatDeletions(db, journal)).rejects.toThrow();
+    await expect(repeatDeletions(restoredDb, journal)).rejects.toThrow();
   }
   expect(await snapshotPublicTables(db)).toEqual(before);
 });
@@ -115,7 +124,18 @@ test("refuses a database that is already serving people", async () => {
   await signUp(makeApp({ db, auth }), "stayer@example.com");
   const before = await snapshotPublicTables(db);
   await expect(
-    repeatDeletions(db, JSON.stringify([`deletions/${leaver}`])),
+    repeatDeletions(restoredDb, JSON.stringify([`deletions/${leaver}`])),
   ).rejects.toThrow(/not a freshly restored backup/);
+  expect(await snapshotPublicTables(db)).toEqual(before);
+});
+
+test("refuses a database that nobody marked as restored", async () => {
+  const { leaver } = await restored();
+  const before = await snapshotPublicTables(db);
+  for (const journal of ["null", JSON.stringify([`deletions/${leaver}`])]) {
+    await expect(repeatDeletions(db, journal)).rejects.toThrow(
+      /not marked as restored/,
+    );
+  }
   expect(await snapshotPublicTables(db)).toEqual(before);
 });
