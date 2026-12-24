@@ -5,7 +5,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { Heading, Muted } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
-/** An action rendered under a waiting hero — the primary «Добре» or a quiet undo. */
+/** An action rendered under a waiting hero */
 export interface WaitingAction {
   label: string;
   onPress: () => void;
@@ -15,16 +15,16 @@ export interface WaitingAction {
 /**
  * The shared **waiting-state** anatomy (redesign turn 5f, «Запит надіслано»):
  * a soft `primary-surface` disc holding a line icon, a serif title, a
- * what-happens-next line, then the actions pinned to the bottom. It is the
+ * what-happens-next line, then the action pinned to the bottom. It is the
  * calm terminal for "we're waiting on someone else" — reused by 7c (invite
  * sent), 8b (transfer accepted), 9c (export sent). Status is icon + text, never
  * a spinner: nothing is loading on THIS device, so a spinner would lie about
  * where the wait lives.
  *
  * Drops into a header-less area and fills it: flex spacers centre the hero and
- * float the actions to the foot, matching the mockup. The hero is one polite
+ * float the action to the foot, matching the mockup. The hero is one polite
  * live region so a screen-reader announces the outcome on mount, then the
- * actions read as ordinary buttons. The disc + icon are decorative (the title
+ * action reads as an ordinary button. The disc + icon are decorative (the title
  * carries the meaning), so they stay hidden from assistive tech.
  */
 export function WaitingState({
@@ -32,14 +32,12 @@ export function WaitingState({
   title,
   body,
   primaryAction,
-  secondaryAction,
   testID,
 }: {
   icon?: IconName;
   title: string;
   body: string;
   primaryAction: WaitingAction;
-  secondaryAction?: WaitingAction;
   testID?: string;
 }) {
   const t = useTheme();
@@ -99,14 +97,6 @@ export function WaitingState({
           onPress={primaryAction.onPress}
           testID={primaryAction.testID}
         />
-        {secondaryAction ? (
-          <Button
-            title={secondaryAction.label}
-            variant="quiet"
-            onPress={secondaryAction.onPress}
-            testID={secondaryAction.testID}
-          />
-        ) : null}
       </View>
     </View>
   );

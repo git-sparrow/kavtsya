@@ -22,7 +22,7 @@ export function FormErrorStrip({
   }, [error, screen]);
   return error ? (
     <View ref={ref} collapsable={false} style={{ marginBottom: t.space[4] }}>
-      <StatusStrip silent intent="danger" testID={testID} {...error} />
+      <StatusStrip {...error} silent intent="danger" testID={testID} />
     </View>
   ) : null;
 }

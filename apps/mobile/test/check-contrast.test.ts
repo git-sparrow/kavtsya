@@ -1,18 +1,18 @@
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 
 import {
-  auditQuietTokenUses,
   contrastRatio,
   evaluate,
   hasFailures,
   KNOWN_FAILURES,
   PAIRS,
-  readSources,
   renderTable,
+  unlistedTextPairs,
 } from "../scripts/check-contrast.mjs";
+import { findTextPairs, readSources } from "../scripts/contrast-pairs.mjs";
 import { tokens } from "../src/theme/theme.generated";
 
 test("contrast ratio matches WCAG reference values", () => {
@@ -151,8 +151,11 @@ test.each([
 
 test("the audit rejects the old quiet shades on dark cards, with no exceptions", () => {
   expect(KNOWN_FAILURES.size).toBe(0);
-  const cards = PAIRS.filter((p) => p.fg.startsWith("card-text-")).filter(
-    (p) => p.kind === "text",
+  const cards = PAIRS.filter(
+    (p) =>
+      p.kind === "text" &&
+      p.fg.startsWith("card-text-") &&
+      ["surface", "primary-surface"].includes(p.bg),
   );
   expect(cards).toHaveLength(4);
   const old = cards.map((p) => ({ ...p, fg: p.fg.replace("card-", "") }));
@@ -160,20 +163,76 @@ test("the audit rejects the old quiet shades on dark cards, with no exceptions",
   expect(rows.map((row) => row.status)).toEqual(Array(4).fill("FAIL"));
 });
 
-test("a new use of a plain quiet token fails the audit, an icon colour does not", () => {
+/** What the gate reports when one file of the app changes. */
+function gateAfter(file: string, ...edits: [from: string, to: string][]) {
   const sources = readSources();
-  expect(auditQuietTokenUses(sources)).toEqual([]);
+  let changed = sources.get(file) ?? "";
+  for (const [from, to] of edits) {
+    expect(changed).toContain(from);
+    changed = changed.replace(from, () => to);
+  }
+  const { pairs, problems } = findTextPairs(sources.set(file, changed));
+  return [...problems, ...unlistedTextPairs(pairs)];
+}
 
-  const file = "components/stat-card.tsx";
-  const source = sources.get(file) ?? "";
-  const misuse = source.replace('"card-text-muted"', '"text-muted"');
-  expect(misuse).not.toBe(source);
-  expect(auditQuietTokenUses(new Map(sources).set(file, misuse))).toEqual([
-    expect.stringContaining(file),
-  ]);
+describe("text pairs found in the code", () => {
+  it("finds every pair the app draws, and all are listed", () => {
+    const { pairs, problems } = findTextPairs(readSources());
+    expect(problems).toEqual([]);
+    expect(unlistedTextPairs(pairs)).toEqual([]);
+    expect(pairs).toContainEqual(
+      expect.objectContaining({ fg: "card-text-muted", bg: "surface" }),
+    );
+  });
 
-  const icon = `${source}<Icon color={t.c["text-muted"]} />`;
-  expect(auditQuietTokenUses(new Map(sources).set(file, icon))).toEqual([]);
+  it.each(["Muted", "SectionLabel"])(
+    "rejects quiet %s on a hand-built card without CardGround",
+    (component) => {
+      const report = gateAfter(
+        "features/loyalty/cafe-balances.tsx",
+        ["import { Heading, ", `import { ${component}, Heading, `],
+        ["<CafeCardHeader cafe={cafe} />", `<${component}>тихо</${component}>`],
+      );
+      const errors = report.filter((line) => line.startsWith("text-muted"));
+      expect(errors).toEqual([
+        expect.stringContaining("text-muted on surface in light"),
+        expect.stringContaining("text-muted on surface in dark"),
+      ]);
+    },
+  );
+
+  it("rejects a pair nobody listed", () => {
+    const report = gateAfter("components/stat-card.tsx", [
+      'color: t.c["card-text-muted"]',
+      "color: t.c.warning",
+    ]);
+    expect(report).toContainEqual(
+      expect.stringMatching(
+        /^warning on surface in light .*components\/stat-card\.tsx/,
+      ),
+    );
+  });
+
+  it.each([
+    ["a colour it cannot tell", "color: pickColor(label)", /cannot tell/],
+    ["text without a colour", "opacity: 1", /without a colour/],
+  ])("rejects %s", (_name, style, message) => {
+    expect(
+      gateAfter("components/stat-card.tsx", [
+        'color: t.c["card-text-muted"]',
+        style,
+      ]),
+    ).toContainEqual(expect.stringMatching(message));
+  });
+
+  it("rejects JSX it cannot reach from a route", () => {
+    expect(
+      gateAfter("components/card.tsx", [
+        "export function Card",
+        "export function Lost() { return <View />; }\nexport function Card",
+      ]),
+    ).toContainEqual(expect.stringMatching(/<View> is not reached/));
+  });
 });
 
 test("the CLI reports the audit for the shipped theme tokens", () => {

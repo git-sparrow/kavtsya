@@ -1,0 +1,847 @@
+// Finds the text/background colour pairs the app can render, by following the JSX
+// from every route down through the components it uses. An unknown value (a prop
+// from the API, a hook result) counts as every value it can take, but one choice
+// stays the same everywhere it is read, so `selected ? a : b` on a background of
+// `selected ? c : d` gives two pairs, not four.
+//
+// What it cannot follow is a problem, never a silent pass.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import ts from "typescript";
+
+import { tokens } from "../src/theme/theme.generated.ts";
+
+const SRC = fileURLToPath(new URL("../src/", import.meta.url));
+const K = ts.SyntaxKind;
+const MAX_DEPTH = 60;
+const UNKNOWN_COLOR = "a colour it cannot tell:";
+
+/** Every `.ts` and `.tsx` file under `src`, keyed by its path from there. */
+export function readSources() {
+  return new Map(
+    fs
+      .readdirSync(SRC, { recursive: true })
+      .filter((file) => /\.tsx?$/.test(file))
+      .map((file) => [
+        file.split(path.sep).join("/"),
+        fs.readFileSync(SRC + file, "utf8"),
+      ]),
+  );
+}
+
+// ---- Values. An expression evaluates to alternatives: `{ v, c }`, a value and
+// the conditions under which it is that value.
+
+const lit = (value) => ({ kind: "lit", value });
+/** Source text makes long keys, and comparing conditions is the hot path. */
+const shortKeys = new Map();
+function shorten(key) {
+  if (!shortKeys.has(key)) shortKeys.set(key, `k${shortKeys.size}`);
+  return shortKeys.get(key);
+}
+const unknown = (key) => ({ kind: "unknown", key: shorten(key) });
+const external = (name) => ({ kind: "external", name });
+const color = (name) => ({ kind: "color", name });
+const always = (v) => [{ v, c: {} }];
+const NOTHING = always(lit(undefined));
+
+/** Joins two sets of conditions, or null when they contradict each other. */
+function join(a, b) {
+  const out = { ...a };
+  for (const [key, next] of Object.entries(b)) {
+    const prev = out[key];
+    if (!prev) out[key] = next;
+    else if ("is" in prev && "is" in next) {
+      if (prev.is !== next.is) return null;
+    } else if ("is" in prev || "is" in next) {
+      const [is, not] = "is" in prev ? [prev, next] : [next, prev];
+      if (not.not.includes(is.is)) return null;
+      out[key] = is;
+    } else out[key] = { not: [...new Set([...prev.not, ...next.not])] };
+  }
+  return out;
+}
+
+const idOf = ({ kind, value, name }) =>
+  kind === "lit" || kind === "color"
+    ? `${kind} ${typeof value} ${value ?? name}`
+    : null;
+
+/** Drops repeats. One value under every condition no longer depends on them. */
+function unique(alts) {
+  if (alts.length < 2) return alts;
+  const first = idOf(alts[0].v);
+  if (first && alts.every(({ v }) => idOf(v) === first))
+    return always(alts[0].v);
+  const seen = new Set();
+  return alts.filter(({ v, c }) => {
+    const id = idOf(v);
+    if (!id) return true;
+    const full = id + JSON.stringify(c);
+    return !seen.has(full) && seen.add(full);
+  });
+}
+
+/** Applies `next` to each alternative, keeping the conditions that fit. */
+const chain = (alts, next) =>
+  unique(
+    alts.flatMap(({ v, c }) =>
+      next(v).flatMap((alt) => {
+        const joined = join(c, alt.c);
+        return joined ? [{ v: alt.v, c: joined }] : [];
+      }),
+    ),
+  );
+
+const both = (as, bs) =>
+  as.flatMap((a) => bs.map((b) => join(a, b)).filter(Boolean));
+const when = (conditions, alts) =>
+  conditions.flatMap((c) => chain([{ v: null, c }], () => alts));
+const isNothing = (v) =>
+  v.kind === "lit" && (v.value === undefined || v.value === null);
+
+/** The later value wins, and `undefined` falls through to the earlier ones. */
+const lastDefined = (reads) =>
+  reads.reduceRight(
+    (alts, read) =>
+      alts.some(({ v }) => isNothing(v))
+        ? chain(alts, (v) => (isNothing(v) ? read() : always(v)))
+        : alts,
+    NOTHING,
+  );
+
+/**
+ * @param {Map<string, string>} sources
+ * @returns {{pairs: {theme: string, fg: string, bg: string, at: string}[], problems: string[]}}
+ */
+export function findTextPairs(sources) {
+  const files = new Map();
+  const pairs = new Map();
+  const problems = new Set();
+  const visited = new Set();
+  let ids = 0;
+
+  function parse(file) {
+    if (!files.has(file))
+      files.set(
+        file,
+        ts.createSourceFile(
+          file,
+          sources.get(file),
+          ts.ScriptTarget.Latest,
+          true,
+          file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+        ),
+      );
+    return files.get(file);
+  }
+
+  const at = (node) => {
+    const file = node.getSourceFile();
+    return `${file.fileName}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
+  };
+
+  // ---- Scopes
+
+  /** `ground` is what the enclosing component renders on: its theme and card flag. */
+  const scope = (
+    parent,
+    ground = parent?.ground,
+    depth = parent?.depth ?? 0,
+  ) =>
+    depth > MAX_DEPTH
+      ? null
+      : { id: ++ids, parent, ground, depth, vars: new Map(), calls: new Map() };
+
+  function declare(env, name, read) {
+    let memo;
+    env.vars.set(name, () => {
+      if (memo) return memo;
+      memo = always(unknown(`${env.id}:${name}`)); // A cycle reads as unknown.
+      return (memo = read());
+    });
+  }
+
+  function bind(env, name, read) {
+    if (ts.isIdentifier(name)) return declare(env, name.text, read);
+    let memo;
+    const whole = () => (memo ??= read());
+    if (ts.isArrayBindingPattern(name)) {
+      name.elements.forEach((element, i) => {
+        if (ts.isBindingElement(element))
+          bind(env, element.name, () => get(whole(), String(i)));
+      });
+      return;
+    }
+    const taken = name.elements
+      .filter((e) => !e.dotDotDotToken)
+      .map((e) => (e.propertyName ?? e.name).text);
+    for (const element of name.elements) {
+      if (element.dotDotDotToken) {
+        bind(env, element.name, () =>
+          chain(whole(), (from) =>
+            always({
+              kind: "object",
+              get: (key) => (taken.includes(key) ? NOTHING : read1(from, key)),
+            }),
+          ),
+        );
+        continue;
+      }
+      const key = (element.propertyName ?? element.name).text;
+      bind(env, element.name, () =>
+        chain(get(whole(), key), (v) =>
+          v.kind === "lit" && v.value === undefined && element.initializer
+            ? evaluate(element.initializer, env)
+            : always(v),
+        ),
+      );
+    }
+  }
+
+  /** The conditions of the `if`s around `node`, up to its function. */
+  function conditionsAround(node, env) {
+    let result = [{}];
+    for (; node.parent && !ts.isFunctionLike(node); node = node.parent) {
+      const { parent } = node;
+      if (!ts.isIfStatement(parent) || node === parent.expression) continue;
+      const [yes, no] = test(parent.expression, env);
+      result = both(result, node === parent.thenStatement ? yes : no);
+    }
+    return result;
+  }
+
+  /** A variable's initial value and every value assigned to it later. */
+  function variable(node, env) {
+    const assigned = [];
+    const visit = (child) => {
+      if (
+        ts.isBinaryExpression(child) &&
+        child.operatorToken.kind === K.EqualsToken &&
+        child.left.getText() === node.name.getText()
+      )
+        assigned.push(
+          ...when(conditionsAround(child, env), evaluate(child.right, env)),
+        );
+      ts.forEachChild(child, visit);
+    };
+    if (node.parent.flags & ts.NodeFlags.Let) visit(node.parent.parent.parent);
+    if (node.initializer)
+      return [...evaluate(node.initializer, env), ...assigned];
+    return assigned.length
+      ? assigned
+      : always(unknown(`${env.id}:${node.name.getText()}`));
+  }
+
+  /** Declares what a block holds, without entering nested functions. */
+  function hoist(node, env) {
+    ts.forEachChild(node, (child) => {
+      if (ts.isFunctionDeclaration(child)) {
+        if (child.name)
+          declare(env, child.name.text, () =>
+            always({ kind: "function", node: child, env }),
+          );
+      } else if (ts.isVariableDeclaration(child)) {
+        bind(env, child.name, () => variable(child, env));
+      } else if (!ts.isFunctionLike(child) && !ts.isClassLike(child))
+        hoist(child, env);
+    });
+  }
+
+  const modules = new Map();
+  function moduleScope(file) {
+    if (modules.has(file)) return modules.get(file);
+    const env = scope(null, { theme: undefined, onCard: false }, 0);
+    modules.set(file, env);
+    const source = parse(file);
+    hoist(source, env);
+    for (const statement of source.statements) {
+      if (!ts.isImportDeclaration(statement)) continue;
+      const from = statement.moduleSpecifier.text;
+      const { name, namedBindings } = statement.importClause ?? {};
+      if (name) declare(env, name.text, () => imported(file, from, "default"));
+      if (namedBindings && ts.isNamespaceImport(namedBindings))
+        declare(env, namedBindings.name.text, () => always(external(from)));
+      else
+        for (const { name, propertyName } of namedBindings?.elements ?? [])
+          declare(env, name.text, () =>
+            imported(file, from, (propertyName ?? name).text),
+          );
+    }
+    return env;
+  }
+
+  function resolveFile(file, from) {
+    const base = from.startsWith("@/")
+      ? from.slice(2)
+      : from.startsWith(".")
+        ? path.posix.join(path.posix.dirname(file), from)
+        : null;
+    return ["", ".tsx", ".ts", "/index.tsx", "/index.ts"]
+      .map((end) => base + end)
+      .find((name) => sources.has(name));
+  }
+
+  function imported(file, from, name) {
+    const target = resolveFile(file, from);
+    return target ? exported(target, name) : always(external(name));
+  }
+
+  function exported(file, name) {
+    // The theme's own functions are the ground rules here, not code to follow.
+    if (file.startsWith("theme/"))
+      return always({ kind: "theme-export", name });
+    for (const statement of parse(file).statements) {
+      if (
+        ts.isFunctionDeclaration(statement) &&
+        name === "default" &&
+        statement.modifiers?.some((m) => m.kind === K.DefaultKeyword)
+      )
+        return always({
+          kind: "function",
+          node: statement,
+          env: moduleScope(file),
+        });
+      if (ts.isExportAssignment(statement) && name === "default")
+        return evaluate(statement.expression, moduleScope(file));
+      if (ts.isExportDeclaration(statement) && statement.moduleSpecifier)
+        for (const element of statement.exportClause?.elements ?? [])
+          if (element.name.text === name)
+            return imported(
+              file,
+              statement.moduleSpecifier.text,
+              (element.propertyName ?? element.name).text,
+            );
+    }
+    return moduleScope(file).vars.get(name)?.() ?? always(external(name));
+  }
+
+  // ---- Expressions
+
+  const themeValue = ({ theme, onCard }) => ({
+    kind: "object",
+    get(key) {
+      if (key === "themeName") return always(lit(theme));
+      if (key === "c")
+        return always({
+          kind: "object",
+          get: (name) =>
+            always(
+              color(
+                onCard && /^text-(secondary|muted)$/.test(name)
+                  ? `card-${name}`
+                  : name,
+              ),
+            ),
+        });
+      if (key === "color")
+        return always({
+          kind: "object",
+          get: (ramp) =>
+            always({
+              kind: "object",
+              get: (shade) => always(color(`${ramp}.${shade}`)),
+            }),
+        });
+      return key in tokens ? always(unknown(`tokens.${key}`)) : NOTHING;
+    },
+  });
+
+  /** Property `key` of one value. */
+  function read1(v, key) {
+    if (v.kind === "object") return v.get(key);
+    if (v.kind === "list") {
+      if (Object.hasOwn(v.items, key) && key !== "length")
+        return v.items[key]();
+      return always(unknown(`${v.id}.${key}`));
+    }
+    if (v.kind === "unknown") return always(unknown(`${v.key}.${key}`));
+    if (v.kind === "external") return always(external(`${v.name}.${key}`));
+    return NOTHING;
+  }
+  const get = (alts, key) => chain(alts, (v) => read1(v, key));
+
+  function objectValue(node, env) {
+    const names = node.properties.flatMap((p) =>
+      p.name && !ts.isComputedPropertyName(p.name) ? [p.name.text] : [],
+    );
+    return {
+      kind: "object",
+      names,
+      get: (key) =>
+        lastDefined(
+          node.properties.map((p) => () => {
+            if (ts.isSpreadAssignment(p))
+              return get(evaluate(p.expression, env), key);
+            if (p.name.text !== key) return NOTHING;
+            if (ts.isPropertyAssignment(p)) return evaluate(p.initializer, env);
+            if (ts.isShorthandPropertyAssignment(p))
+              return evaluate(p.name, env);
+            return always(unknown(`${env.id}:${p.getText()}`));
+          }),
+        ),
+    };
+  }
+
+  /** The conditions that make an expression true, and those that make it false. */
+  function test(node, env) {
+    node = ts.skipOuterExpressions(node);
+    if (
+      ts.isPrefixUnaryExpression(node) &&
+      node.operator === K.ExclamationToken
+    ) {
+      const [yes, no] = test(node.operand, env);
+      return [no, yes];
+    }
+    if (ts.isBinaryExpression(node)) {
+      const op = node.operatorToken.kind;
+      if (
+        op === K.AmpersandAmpersandToken ||
+        op === K.BarBarToken /* the same rule with yes and no swapped */
+      ) {
+        const and = op === K.AmpersandAmpersandToken;
+        const [l, r] = [test(node.left, env), test(node.right, env)];
+        const [ly, ln, ry, rn] = and ? [...l, ...r] : [l[1], l[0], r[1], r[0]];
+        const result = [both(ly, ry), [...ln, ...both(ly, rn)]];
+        return and ? result : result.reverse();
+      }
+      const equals = op === K.EqualsEqualsEqualsToken;
+      if (equals || op === K.ExclamationEqualsEqualsToken) {
+        const result = [[], []];
+        const right = evaluate(node.right, env);
+        for (const l of evaluate(node.left, env))
+          for (const r of right) {
+            const c = join(l.c, r.c);
+            if (!c) continue;
+            const known = (v) => v.kind === "lit" || v.kind === "color";
+            const text = (v) => (v.kind === "color" ? v.name : v.value);
+            if (known(l.v) && known(r.v)) {
+              result[text(l.v) === text(r.v) ? 0 : 1].push(c);
+              continue;
+            }
+            const [open, fixed] = known(l.v) ? [r.v, l.v] : [l.v, r.v];
+            const key =
+              open.kind === "unknown" && known(fixed)
+                ? [open.key, text(fixed)]
+                : [
+                    shorten(
+                      `${env.id}:${node.left.getText()}=${node.right.getText()}`,
+                    ),
+                  ];
+            const value = String(key[1]);
+            result[0].push(...both([c], [{ [key[0]]: { is: value } }]));
+            result[1].push(...both([c], [{ [key[0]]: { not: [value] } }]));
+          }
+        return equals ? result : result.reverse();
+      }
+    }
+    const result = [[], []];
+    for (const { v, c } of evaluate(node, env)) {
+      if (v.kind === "unknown" || v.kind === "external") {
+        const key = `${v.key ?? v.name}?`;
+        result[0].push(...both([c], [{ [key]: { is: "true" } }]));
+        result[1].push(...both([c], [{ [key]: { is: "false" } }]));
+      } else result[v.kind !== "lit" || v.value ? 0 : 1].push(c);
+    }
+    return result;
+  }
+
+  function evaluate(node, env) {
+    node = ts.skipOuterExpressions(node);
+    const opaque = () => always(unknown(`${env.id}:${node.getText()}`));
+    switch (node.kind) {
+      case K.StringLiteral:
+      case K.NoSubstitutionTemplateLiteral:
+        return always(lit(node.text));
+      case K.NumericLiteral:
+        return always(lit(Number(node.text)));
+      case K.TrueKeyword:
+        return always(lit(true));
+      case K.FalseKeyword:
+        return always(lit(false));
+      case K.NullKeyword:
+        return always(lit(null));
+      case K.JsxElement:
+      case K.JsxSelfClosingElement:
+      case K.JsxFragment:
+        return always({ kind: "jsx", node, env });
+      case K.ArrowFunction:
+      case K.FunctionExpression:
+        return always({ kind: "function", node, env });
+      case K.ObjectLiteralExpression:
+        return always(objectValue(node, env));
+      case K.ArrayLiteralExpression:
+        return always({
+          kind: "list",
+          id: `${env.id}:${node.pos}`,
+          items: node.elements.map((e) => () => evaluate(e, env)),
+        });
+      case K.Identifier: {
+        if (node.text === "undefined") return NOTHING;
+        for (let at = env; at; at = at.parent)
+          if (at.vars.has(node.text)) return at.vars.get(node.text)();
+        return always({ ...external(node.text), undeclared: true });
+      }
+      case K.PropertyAccessExpression:
+        return get(evaluate(node.expression, env), node.name.text);
+      case K.ElementAccessExpression:
+        return chain(evaluate(node.argumentExpression, env), (key) =>
+          key.kind === "lit"
+            ? get(evaluate(node.expression, env), String(key.value))
+            : chain(evaluate(node.expression, env), (from) =>
+                key.kind === "unknown" && from.names
+                  ? from.names.flatMap((name) =>
+                      when([{ [key.key]: { is: name } }], from.get(name)),
+                    )
+                  : opaque(),
+              ),
+        );
+      case K.ConditionalExpression: {
+        const [yes, no] = test(node.condition, env);
+        return unique([
+          ...(yes.length ? when(yes, evaluate(node.whenTrue, env)) : []),
+          ...(no.length ? when(no, evaluate(node.whenFalse, env)) : []),
+        ]);
+      }
+      case K.PrefixUnaryExpression:
+      case K.BinaryExpression: {
+        const op = node.operatorToken?.kind ?? node.operator;
+        if (op === K.AmpersandAmpersandToken || op === K.BarBarToken) {
+          const [yes, no] = test(node.left, env);
+          const and = op === K.AmpersandAmpersandToken;
+          const right = and ? yes : no;
+          return unique([
+            // A left side that decides the result is falsy for `&&`.
+            ...(and
+              ? when(no, always(lit(false)))
+              : when(yes, evaluate(node.left, env))),
+            ...(right.length ? when(right, evaluate(node.right, env)) : []),
+          ]);
+        }
+        if (op === K.QuestionQuestionToken)
+          return chain(evaluate(node.left, env), (v) => {
+            if (isNothing(v)) return evaluate(node.right, env);
+            return v.kind === "unknown"
+              ? [...always(v), ...evaluate(node.right, env)]
+              : always(v);
+          });
+        if (
+          op === K.EqualsEqualsEqualsToken ||
+          op === K.ExclamationEqualsEqualsToken ||
+          op === K.ExclamationToken
+        ) {
+          const [yes, no] = test(node, env);
+          return [
+            ...when(yes, always(lit(true))),
+            ...when(no, always(lit(false))),
+          ];
+        }
+        return opaque();
+      }
+      case K.CallExpression:
+        // One call has one result, so its unknowns stay the same in every read.
+        if (!env.calls.has(node))
+          env.calls.set(node, callExpression(node, env, opaque));
+        return env.calls.get(node);
+      default:
+        return opaque();
+    }
+  }
+
+  function callExpression(node, env, opaque) {
+    const callee = ts.skipOuterExpressions(node.expression);
+    const args = node.arguments.map((arg) => () => evaluate(arg, env));
+    if (ts.isPropertyAccessExpression(callee)) {
+      const method = callee.name.text;
+      if (method === "map" || method === "flatMap")
+        return chain(evaluate(callee.expression, env), (list) =>
+          chain(args[0](), (fn) => {
+            if (fn.kind !== "function") return opaque();
+            const items =
+              list.kind === "list"
+                ? list.items
+                : [
+                    () =>
+                      list.kind === "jsx"
+                        ? always(list)
+                        : always(unknown(`${env.id}:${node.pos}:item`)),
+                  ];
+            const results = items.map((item) => call(fn, [item]));
+            return always({
+              kind: "list",
+              id: `${env.id}:${node.pos}`,
+              items: results.map((result) => () => result),
+            });
+          }),
+        );
+      if (method === "filter" || method === "slice")
+        return evaluate(callee.expression, env);
+      const target = callee.expression.getText();
+      if (target === "Children" && method === "toArray") return args[0]();
+      if (target === "Array" && method === "from" && args[1])
+        return chain(args[1](), (fn) =>
+          fn.kind === "function" ? call(fn, []) : opaque(),
+        );
+      if (target === "StyleSheet" && method === "create") return args[0]();
+    }
+    return chain(evaluate(callee, env), (fn) => {
+      if (fn.kind === "theme-export") {
+        if (fn.name === "useTheme") {
+          return always(themeValue(env.ground));
+        }
+        // Shadow styles carry no text or background colour.
+        if (fn.name === "toShadowStyle")
+          return always({ kind: "object", get: () => NOTHING });
+      }
+      return fn.kind === "function" ? call(fn, args) : opaque();
+    });
+  }
+
+  /** What a function returns. `ground` is set when it renders as a component. */
+  function call(fn, args, ground) {
+    const env = scope(fn.env, ground, (ground ?? fn.env).depth + 1);
+    if (!env) return always(unknown("too deep"));
+    fn.node.parameters.forEach((parameter, i) =>
+      bind(env, parameter.name, () =>
+        args[i]
+          ? args[i]()
+          : parameter.initializer
+            ? evaluate(parameter.initializer, env)
+            : always(unknown(`${env.id}:${parameter.name.getText()}`)),
+      ),
+    );
+    const { body } = fn.node;
+    if (!body) return NOTHING;
+    if (!ts.isBlock(body)) return evaluate(body, env);
+    hoist(body, env);
+    const returns = [];
+    const visit = (node) => {
+      if (ts.isReturnStatement(node)) {
+        if (node.expression)
+          returns.push(
+            ...when(
+              conditionsAround(node, env),
+              evaluate(node.expression, env),
+            ),
+          );
+      } else if (!ts.isFunctionLike(node) && !ts.isClassLike(node))
+        ts.forEachChild(node, visit);
+    };
+    visit(body);
+    return returns.length ? returns : NOTHING;
+  }
+
+  // ---- Rendering
+
+  /** The value a `style` gives `key`, as React Native flattens it. */
+  function styleOf(alts, key, node) {
+    return chain(alts, (style) => {
+      if (style.kind === "list")
+        return lastDefined(
+          style.items.map((item) => () => styleOf(item(), key, node)),
+        );
+      if (style.kind === "function") return styleOf(call(style, []), key, node);
+      if (style.kind === "object") return style.get(key);
+      if (style.kind === "lit") return NOTHING;
+      if (style.name?.startsWith("StyleSheet.absoluteFill")) return NOTHING;
+      problems.add(`${at(node)}: cannot follow this style`);
+      return NOTHING;
+    });
+  }
+
+  /** Colour names a style gives `key`; `undefined` where it gives none. */
+  function colorsOf(style, key, node) {
+    return chain(styleOf(style, key, node), (v) => {
+      if (isNothing(v) || v.value === "transparent") return always(v);
+      if (v.kind === "color") return always(v);
+      if (v.kind === "lit" && /^#[0-9a-f]{6}$/i.test(v.value))
+        return always(color(v.value.toLowerCase()));
+      return always(color(`${UNKNOWN_COLOR} \`${key}\` (${at(node)})`));
+    });
+  }
+
+  /**
+   * Renders alternatives onto `on`: the theme and card flag, the background, the
+   * inherited text colour and the conditions met so far.
+   */
+  function render(alts, on) {
+    for (const { v, c } of alts) {
+      const conditions = join(on.c, c);
+      if (!conditions) continue;
+      const here = { ...on, c: conditions };
+      if (v.kind === "jsx") renderJsx(v, here);
+      else if (v.kind === "list")
+        v.items.forEach((item) => render(item(), here));
+      else if (v.kind === "function") render(call(v, []), here);
+    }
+  }
+
+  function children(node, env) {
+    if (ts.isJsxSelfClosingElement(node)) return [];
+    return node.children.flatMap((child) => {
+      if (ts.isJsxText(child))
+        return child.containsOnlyTriviaWhiteSpaces
+          ? []
+          : [() => always(lit(child.text))];
+      if (ts.isJsxExpression(child))
+        return child.expression ? [() => evaluate(child.expression, env)] : [];
+      return [() => evaluate(child, env)];
+    });
+  }
+
+  function renderJsx({ node, env }, on) {
+    visited.add(node);
+    const content = children(node, env);
+    const inner = {
+      kind: "list",
+      id: `${env.id}:${node.pos}`,
+      items: content,
+    };
+    if (ts.isJsxFragment(node)) return render(always(inner), on);
+
+    const { tagName, attributes } = ts.isJsxElement(node)
+      ? node.openingElement
+      : node;
+    const reads = attributes.properties.map((attribute) => (key) => {
+      if (ts.isJsxSpreadAttribute(attribute))
+        return get(evaluate(attribute.expression, env), key);
+      if (attribute.name.getText() !== key) return NOTHING;
+      const value = attribute.initializer;
+      if (!value) return always(lit(true));
+      return evaluate(
+        ts.isJsxExpression(value) ? value.expression : value,
+        env,
+      );
+    });
+    const prop = (key) => {
+      if (key === "children" && content.length === 1) return content[0]();
+      if (key === "children" && content.length) return always(inner);
+      return lastDefined(reads.map((read) => () => read(key)));
+    };
+    const props = always({ kind: "object", get: prop });
+
+    for (const { v: tag, c } of evaluate(tagName, env)) {
+      const conditions = join(on.c, c);
+      if (!conditions) continue;
+      const here = { ...on, c: conditions };
+      const isAppText =
+        tag.kind === "function" &&
+        tag.node.name?.text === "Text" &&
+        tag.node.getSourceFile().fileName === "components/text.tsx";
+      if (tag.kind === "function" && !isAppText) {
+        if (on.depth >= MAX_DEPTH) {
+          problems.add(`${at(node)}: nested too deep to follow`);
+          continue;
+        }
+        const depth = on.depth + 1;
+        const ground = { theme: on.theme, onCard: on.onCard, depth };
+        render(call(tag, [() => props], ground), { ...here, depth });
+      } else if (tag.kind === "theme-export") {
+        if (tag.name === "CardGround") here.onCard = true;
+        if (tag.name === "ThemeProvider")
+          for (const { v } of prop("theme"))
+            if (v.kind === "lit" && v.value) {
+              here.theme = v.value;
+              here.onCard = false;
+            }
+        render(prop("children"), here);
+      } else if (tag.undeclared) {
+        problems.add(`${at(node)}: <${tag.name}> is not defined or imported`);
+      } else renderNative(node, tag, prop, here, isAppText, attributes, env);
+    }
+  }
+
+  /** A React Native or library element, or the app's own `Text`. */
+  function renderNative(node, tag, prop, on, isAppText, attributes, env) {
+    const isText = isAppText || tag.name === "TextInput";
+    const style = prop("style");
+    for (const bg of colorsOf(style, "backgroundColor", node)) {
+      const c = join(on.c, bg.c);
+      if (!c) continue;
+      const here = { ...on, c, bg: bg.v.name ?? on.bg };
+      const inks = isText
+        ? colorsOf(style, "color", node)
+        : always(lit(undefined));
+      for (const ink of inks) {
+        const inkConditions = join(here.c, ink.c);
+        if (!inkConditions) continue;
+        const fg = ink.v.name ?? here.fg;
+        // Text drawn only for assistive tech.
+        if (ink.v.value === "transparent") continue;
+        if (isText && !fg) problems.add(`${at(node)}: text without a colour`);
+        const unclear = [fg, here.bg].find((c) => c?.startsWith(UNKNOWN_COLOR));
+        if (isText && unclear)
+          problems.add(`${at(node)}: text on or in ${unclear}`);
+        else if (isText && fg) {
+          const pair = { theme: on.theme, fg, bg: here.bg, at: at(node) };
+          pairs.set(`${pair.theme} ${fg} ${here.bg} ${pair.at}`, pair);
+        }
+        const next = { ...here, c: inkConditions, fg: isText ? fg : here.fg };
+        render(prop("children"), next);
+        // JSX passed to a library element, such as a list header.
+        for (const attribute of attributes.properties)
+          if (attribute.initializer?.expression)
+            render(
+              evaluate(attribute.initializer.expression, env).filter(
+                ({ v }) => v.kind === "jsx",
+              ),
+              next,
+            );
+      }
+    }
+  }
+
+  // ---- Every route, in both themes
+
+  for (const file of sources.keys()) {
+    if (!/^app\/.*\.tsx$/.test(file)) continue;
+    const names = parse(file).statements.flatMap((statement) => {
+      const has = (kind) => statement.modifiers?.some((m) => m.kind === kind);
+      if (has(K.DefaultKeyword) || ts.isExportAssignment(statement))
+        return ["default"];
+      if (ts.isFunctionDeclaration(statement) && has(K.ExportKeyword))
+        return [statement.name.text];
+      return ts.isExportDeclaration(statement)
+        ? (statement.exportClause?.elements ?? []).map((e) => e.name.text)
+        : [];
+    });
+    for (const theme of ["light", "dark"])
+      for (const name of names)
+        for (const { v } of exported(file, name)) {
+          if (v.kind !== "function") continue;
+          const on = {
+            theme,
+            onCard: false,
+            bg: "background",
+            c: {},
+            depth: 0,
+          };
+          render(call(v, [], { theme, onCard: false, depth: 0 }), on);
+        }
+  }
+
+  for (const file of sources.keys()) {
+    // `Text` itself is the primitive every other element is measured through.
+    if (!file.endsWith(".tsx") || file.startsWith("theme/")) continue;
+    const visit = (node) => {
+      const isJsx =
+        ts.isJsxElement(node) ||
+        ts.isJsxSelfClosingElement(node) ||
+        ts.isJsxFragment(node);
+      if (isJsx && !visited.has(node)) {
+        const tag = (node.openingElement ?? node).tagName?.getText();
+        if (tag !== "NativeText")
+          problems.add(
+            `${at(node)}: <${tag ?? ""}> is not reached from a route`,
+          );
+        return;
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(parse(file));
+  }
+
+  return { pairs: [...pairs.values()], problems: [...problems] };
+}
