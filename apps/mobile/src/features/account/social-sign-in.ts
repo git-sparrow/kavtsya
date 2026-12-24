@@ -93,7 +93,6 @@ export type SignInState =
   | {
       step: "code";
       email: string;
-      resendAt: number;
       busy?: "send" | "verify";
       error?: string;
     }
