@@ -1,17 +1,24 @@
 // WCAG 2.x contrast audit for the semantic theme tokens (#576). Each pair is a
-// foreground/background combination the app uses in the specified theme(s).
+// foreground/background combination the app uses in the specified theme(s). Text
+// pairs are also read from the code (contrast-pairs.mjs), and one missing here
+// fails the check. Borders, icons and chart bars are listed by hand.
 // Run: `pnpm --filter @kavtsya/mobile contrast:check` (part of `pnpm verify`).
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { tokens } from "../src/theme/theme.generated.ts";
-
-/** WCAG 2.x minimum contrast ratio per kind: 1.4.3 text, 1.4.11 non-text. */
-export const THRESHOLD = { text: 4.5, "non-text": 3 };
+import { findTextPairs, readSources } from "./contrast-pairs.mjs";
 
 /**
- * `only` limits a pair to one theme, and dotted names resolve against the palette.
- * @type {{role: string, fg: string, bg: string, bgOverlay?: {color: string, opacity: number}, kind: keyof typeof THRESHOLD, only?: "light" | "dark", where: string}[]}
+ * WCAG 2.x minimum contrast ratio per kind: 1.4.3 text, 1.4.11 non-text. 1.4.3
+ * sets no minimum for a logo.
+ */
+export const THRESHOLD = { text: 4.5, "non-text": 3, logo: 1 };
+
+/**
+ * `only` limits a pair to one theme, and dotted names resolve against the palette,
+ * and `#rrggbb` is itself. `file` limits a pair found in the code to one file.
+ * @type {{role: string, fg: string, bg: string, bgOverlay?: {color: string, opacity: number}, kind: keyof typeof THRESHOLD, only?: "light" | "dark", file?: string, where: string}[]}
  */
 export const PAIRS = [
   {
@@ -447,6 +454,104 @@ export const PAIRS = [
     kind: "non-text",
     where: "text-field.tsx focus ring",
   },
+  {
+    role: "danger row while pressed",
+    fg: "danger",
+    bg: "primary-surface",
+    kind: "text",
+    where: "list-row.tsx RowText, danger tone",
+  },
+  {
+    role: "on-shift text on card",
+    fg: "success",
+    bg: "surface",
+    kind: "text",
+    where: "roster.tsx and shifts.tsx on-shift line",
+  },
+  {
+    role: "success count pill",
+    fg: "success-foreground",
+    bg: "success",
+    kind: "text",
+    where: "staff-list.tsx CountPill",
+  },
+  {
+    role: "success strip detail on card",
+    fg: "card-text-secondary",
+    bg: "success-surface",
+    kind: "text",
+    where: "status-strip.tsx detail inside a sheet",
+  },
+  {
+    role: "avatar initial",
+    fg: "link",
+    bg: "primary-surface",
+    kind: "text",
+    only: "light",
+    where: "avatar.tsx",
+  },
+  {
+    role: "avatar initial",
+    fg: "primary",
+    bg: "primary-surface",
+    kind: "text",
+    only: "dark",
+    where: "avatar.tsx",
+  },
+  {
+    role: "Apple button title",
+    fg: "#000000",
+    bg: "#ffffff",
+    kind: "text",
+    only: "light",
+    where: "social-sign-in-buttons.tsx",
+  },
+  {
+    role: "Apple button title",
+    fg: "#ffffff",
+    bg: "#000000",
+    kind: "text",
+    only: "dark",
+    where: "social-sign-in-buttons.tsx",
+  },
+  {
+    role: "Google button title",
+    fg: "#1f1f1f",
+    bg: "#ffffff",
+    kind: "text",
+    only: "light",
+    where: "social-sign-in-buttons.tsx",
+  },
+  {
+    role: "Google button title",
+    fg: "#e3e3e3",
+    bg: "#131314",
+    kind: "text",
+    only: "dark",
+    where: "social-sign-in-buttons.tsx",
+  },
+  {
+    role: "wordmark ornament",
+    fg: "accent",
+    bg: "background",
+    kind: "logo",
+    file: "components/wordmark.tsx",
+    where: "wordmark.tsx ✦",
+  },
+  {
+    role: "peak chart bar edge",
+    fg: "primary-border",
+    bg: "surface",
+    kind: "non-text",
+    where: "chart-bar.tsx",
+  },
+  {
+    role: "quiet chart bar edge",
+    fg: "border-strong",
+    bg: "surface",
+    kind: "non-text",
+    where: "chart-bar.tsx",
+  },
 ];
 
 /**
@@ -456,49 +561,38 @@ export const PAIRS = [
 export const KNOWN_FAILURES = new Map();
 
 /**
- * Uses of `text-secondary` and `text-muted` per file, `<Icon color>` aside. In
- * dark both are too faint for text on a card, which takes `card-text-*`. List a
- * use here only when it is not card text, or when `CardGround` resolves it.
+ * Opacities that dim text only while a control is disabled, busy or pressed, or
+ * while a notice fades. Opacity is not measured.
  */
-export const QUIET_TOKEN_USES = new Map([
-  ["components/button.tsx", 1],
-  ["components/notice-banner.tsx", 1],
-  ["components/radio-card.tsx", 1],
-  ["components/status-strip.tsx", 2],
-  ["components/text-field.tsx", 1],
-  ["components/text.tsx", 3],
-  ["components/toggle.tsx", 2],
-  ["components/waiting-state.tsx", 1],
-  ["features/account/social-sign-in-buttons.tsx", 1],
-  ["features/loyalty/cafe-balances.tsx", 1],
+export const DIMMED_TEXT = new Set([
+  "components/button.tsx: isDisabled && { opacity: 0.6 }",
+  "components/list-row.tsx: disabled && { opacity: 0.5 }",
+  "components/notice-banner.tsx: opacity: anim",
+  "features/account/social-sign-in-buttons.tsx: opacity: busy ? 0 : 1",
+  "features/mode/owner-mode.tsx: opacity: pressed ? 0.85 : 1",
 ]);
 
-/** Files whose quiet-token uses differ from the allowed count. */
-export function auditQuietTokenUses(sources, allowed = QUIET_TOKEN_USES) {
-  return [...new Set([...sources.keys(), ...allowed.keys()])].flatMap(
-    (file) => {
-      const uses = (sources.get(file) ?? "")
-        .replace(/\bcolor=\{[^{}]*\}/g, "")
-        .match(/\["text-(?:secondary|muted)"\]/g);
-      const found = uses?.length ?? 0;
-      const expected = allowed.get(file) ?? 0;
-      return found === expected
-        ? []
-        : [
-            `${file}: ${found} uses of text-secondary/text-muted, ${expected} allowed. Text on a card takes card-text-*; otherwise update QUIET_TOKEN_USES.`,
-          ];
-    },
-  );
-}
-
-/** Every `.tsx` file under `src`, keyed by its path from there. */
-export function readSources() {
-  const src = fileURLToPath(new URL("../src/", import.meta.url));
-  return new Map(
-    fs
-      .readdirSync(src, { recursive: true })
-      .filter((file) => file.endsWith(".tsx"))
-      .map((file) => [file, fs.readFileSync(src + file, "utf8")]),
+/** One line per text colour the app draws on a background that `pairs` omits. */
+export function unlistedTextPairs(found, pairs = PAIRS) {
+  const listed = pairs.filter((p) => p.kind === "text" || p.kind === "logo");
+  const missing = new Map();
+  for (const { theme, fg, bg, at, dimmedBy } of found) {
+    for (const dimmer of dimmedBy ?? [])
+      if (!DIMMED_TEXT.has(dimmer))
+        missing.set(`${fg} dimmed by ${dimmer}`, [at]);
+    const known = listed.some(
+      (p) =>
+        p.fg === fg &&
+        p.bg === bg &&
+        (!p.only || p.only === theme) &&
+        (!p.file || at.startsWith(`${p.file}:`)),
+    );
+    if (known) continue;
+    const pair = `${fg} on ${bg} in ${theme}`;
+    missing.set(pair, [...(missing.get(pair) ?? []), at]);
+  }
+  return [...missing].map(
+    ([pair, places]) => `${pair} is not listed: ${places.join(", ")}`,
   );
 }
 
@@ -537,6 +631,7 @@ export function contrastRatio(fg, bg, overlay) {
 }
 
 function resolveColor(ref, colors) {
+  if (ref.startsWith("#")) return ref;
   const [scale, shade] = ref.split(".");
   const color =
     shade === undefined ? colors[ref] : tokens.color[scale]?.[shade];
@@ -608,9 +703,10 @@ function main() {
     console.error("\ncontrast:check failed: see FAIL rows above.");
     process.exitCode = 1;
   }
-  const misuses = auditQuietTokenUses(readSources());
-  if (misuses.length > 0) {
-    console.error(`\ncontrast:check failed:\n${misuses.join("\n")}`);
+  const { pairs, problems } = findTextPairs(readSources());
+  const errors = [...problems, ...unlistedTextPairs(pairs)];
+  if (errors.length > 0) {
+    console.error(`\ncontrast:check failed:\n${errors.join("\n")}`);
     process.exitCode = 1;
   }
 }

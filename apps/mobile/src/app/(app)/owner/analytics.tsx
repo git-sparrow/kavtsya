@@ -14,6 +14,7 @@ import {
   AnalyticsSkeleton,
   AnalyticsView,
 } from "@/features/analytics/analytics-view";
+import { ChartBar } from "@/features/analytics/chart-bar";
 import { useAnalytics } from "@/features/analytics/use-analytics";
 import { useTheme } from "@/theme";
 
@@ -81,22 +82,19 @@ const ANALYTICS_CHECKS = [
 
 /**
  * The chart the pitch is selling, as a 12-bar silhouette with the peak trio in
- * solid `primary` (6a). Deliberately fake and deliberately unreadable in detail:
+ * `primary` (6a). Deliberately fake and deliberately unreadable in detail:
  * it shows the *shape* of the answer Pro gives, so it carries no numbers and is
  * hidden from assistive tech — the checklist below states the same promise in words.
  */
 const PREVIEW_BARS = [
   0.2, 0.3, 0.26, 0.46, 0.34, 0.54, 0.74, 0.94, 0.78, 0.42, 0.3, 0.22,
 ];
-/** Indices of the peak trio — the bars drawn solid `primary`. */
+/** Indices of the peak trio — the bars drawn in `primary`. */
 const PREVIEW_PEAKS = [6, 7, 8];
 const PREVIEW_HEIGHT = 58;
 
 function ChartPreview() {
   const t = useTheme();
-  // Turn-4 chart rule: quiet bars are `primary-surface` in light, `raised` in
-  // dark (where `primary-surface` collapses onto the card's own surface).
-  const nonPeak = t.themeName === "dark" ? t.c.raised : t.c["primary-surface"];
   return (
     <View
       accessibilityElementsHidden
@@ -110,17 +108,13 @@ function ChartPreview() {
       }}
     >
       {PREVIEW_BARS.map((share, i) => (
-        <View
+        <ChartBar
           key={i}
-          style={{
-            flex: 1,
-            height: share * PREVIEW_HEIGHT,
-            backgroundColor: PREVIEW_PEAKS.includes(i) ? t.c.primary : nonPeak,
-            // A hair of rounding, not `radius-sm`: at these heights the token's
-            // 10px turns the quiet bars into domes instead of bars.
-            borderTopLeftRadius: 4,
-            borderTopRightRadius: 4,
-          }}
+          height={share * PREVIEW_HEIGHT}
+          peak={PREVIEW_PEAKS.includes(i)}
+          // Not `radius-sm`: at these heights the token's 10px turns the quiet
+          // bars into domes instead of bars.
+          radius={4}
         />
       ))}
     </View>

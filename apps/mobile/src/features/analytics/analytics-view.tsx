@@ -13,6 +13,7 @@ import {
   peakHour,
   peakInsight,
 } from "@/features/analytics/chart";
+import { ChartBar } from "@/features/analytics/chart-bar";
 import { useTheme } from "@/theme";
 
 /** Bars this tall at the busiest hour of the drawn window; quieter hours scale down. */
@@ -56,19 +57,15 @@ function StatTrio({
 
 /**
  * The peak-hours histogram (4d): the insight promoted to a serif headline over
- * 18 bars across the café day (06:00–24:00). The busiest hour is solid `primary`;
- * quieter hours are `primary-surface` (light) / `raised` (dark — `primary-surface`
- * collapses onto `surface` there); the hairline baseline carries 06/12/18/24
- * ticks. The bars are decorative — one accessible summary speaks the peak, so a
+ * 18 bars across the café day (06:00–24:00). An hour with no Зернятка is a stub
+ * in the baseline's colour; the baseline carries 06/12/18/24 ticks. The bars are decorative — one accessible summary speaks the peak, so a
  * screen-reader hears the meaning instead of 18 anonymous bars.
  */
 function PeakHours({ hourly }: { hourly: number[] }) {
   const t = useTheme();
-  const isDark = t.themeName === "dark";
   const { headline, summary } = peakInsight(hourly);
   const peak = peakHour(hourly);
   const windowMax = Math.max(0, ...CHART_HOURS.map((h) => hourly[h]));
-  const nonPeak = isDark ? t.c.raised : t.c["primary-surface"];
 
   return (
     <Surface>
@@ -92,19 +89,20 @@ function PeakHours({ hourly }: { hourly: number[] }) {
       >
         {CHART_HOURS.map((hour) => {
           const count = hourly[hour];
-          const height =
-            windowMax > 0 ? Math.max(3, (count / windowMax) * CHART_HEIGHT) : 3;
-          const color =
-            hour === peak ? t.c.primary : count > 0 ? nonPeak : t.c.border;
-          return (
+          return count > 0 ? (
+            <ChartBar
+              key={hour}
+              height={Math.max(3, (count / windowMax) * CHART_HEIGHT)}
+              peak={hour === peak}
+              radius={t.radius.sm}
+            />
+          ) : (
             <View
               key={hour}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
               style={{
                 flex: 1,
-                height,
-                backgroundColor: color,
+                height: 3,
+                backgroundColor: t.c.border,
                 borderTopLeftRadius: t.radius.sm,
                 borderTopRightRadius: t.radius.sm,
               }}

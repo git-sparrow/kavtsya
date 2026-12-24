@@ -181,24 +181,3 @@ export function Muted({ style, ...rest }: AppTextProps) {
     />
   );
 }
-
-/** The uppercase "Режим Кавовара" mode label. */
-export function OwnerBadge({ style, ...rest }: AppTextProps) {
-  const t = useTheme();
-  return (
-    <Text
-      style={[
-        {
-          fontSize: t.font.size.sm,
-          fontFamily: fontFamily.body.bold,
-          letterSpacing: 1,
-          textTransform: "uppercase",
-          color: t.c["text-secondary"],
-          textAlign: "center",
-        },
-        style,
-      ]}
-      {...rest}
-    />
-  );
-}
