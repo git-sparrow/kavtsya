@@ -19,17 +19,19 @@ export function ChartBar({
   // Dark `primary-surface` is the card's own colour.
   const quiet = t.themeName === "dark" ? t.c.raised : t.c["primary-surface"];
   return (
-    <View
-      style={{
-        flex: 1,
-        height,
-        backgroundColor: peak ? t.c.primary : quiet,
-        borderWidth: 1.5,
-        borderBottomWidth: 0,
-        borderColor: peak ? t.c["primary-border"] : t.c["border-strong"],
-        borderTopLeftRadius: radius,
-        borderTopRightRadius: radius,
-      }}
-    />
+    // The column holds the share of the width: `flex` adds a border on top of it.
+    <View style={{ flex: 1 }}>
+      <View
+        style={{
+          height,
+          backgroundColor: peak ? t.c.primary : quiet,
+          borderWidth: 1.5,
+          borderBottomWidth: 0,
+          borderColor: peak ? t.c["primary-border"] : t.c["border-strong"],
+          borderTopLeftRadius: radius,
+          borderTopRightRadius: radius,
+        }}
+      />
+    </View>
   );
 }

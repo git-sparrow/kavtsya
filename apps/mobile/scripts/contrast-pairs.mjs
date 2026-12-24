@@ -4,7 +4,9 @@
 // stays the same everywhere it is read, so `selected ? a : b` on a background of
 // `selected ? c : d` gives two pairs, not four.
 //
-// What it cannot follow is a problem, never a silent pass.
+// A colour, style or element it cannot follow is a problem. It does not see
+// layout: text over an overlapping sibling, a gradient, an image or the camera is
+// measured on the background of its parents, so list those pairs by hand.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -102,6 +104,11 @@ const when = (conditions, alts) =>
 const isNothing = (v) =>
   v.kind === "lit" && (v.value === undefined || v.value === null);
 
+const isAssignment = (node) =>
+  ts.isBinaryExpression(node) &&
+  node.operatorToken.kind >= K.FirstAssignment &&
+  node.operatorToken.kind <= K.LastAssignment;
+
 /** The later value wins, and `undefined` falls through to the earlier ones. */
 const lastDefined = (reads) =>
   reads.reduceRight(
@@ -114,7 +121,8 @@ const lastDefined = (reads) =>
 
 /**
  * @param {Map<string, string>} sources
- * @returns {{pairs: {theme: string, fg: string, bg: string, at: string}[], problems: string[]}}
+ * `dimmedBy` names the element whose opacity makes the text fainter.
+ * @returns {{pairs: {theme: string, fg: string, bg: string, at: string, dimmedBy?: string}[], problems: string[]}}
  */
 export function findTextPairs(sources) {
   const files = new Map();
@@ -153,7 +161,36 @@ export function findTextPairs(sources) {
   ) =>
     depth > MAX_DEPTH
       ? null
-      : { id: ++ids, parent, ground, depth, vars: new Map(), calls: new Map() };
+      : {
+          id: ++ids,
+          parent,
+          ground,
+          depth,
+          vars: new Map(),
+          calls: new Map(),
+          blocks: new Map(),
+        };
+
+  const isBlock = (node) =>
+    ts.isBlock(node) ||
+    ts.isCaseBlock(node) ||
+    ts.isForStatement(node) ||
+    ts.isForInOrOfStatement(node);
+
+  /** The scope of the innermost block around `node`, inside `env`'s own block. */
+  function scopeAt(node, env) {
+    const inside = [];
+    for (let at = node.parent; at && at !== env.block; at = at.parent)
+      if (isBlock(at)) inside.unshift(at);
+    return inside.reduce((outer, block) => {
+      if (!outer.blocks.has(block)) {
+        const inner = scope(outer);
+        outer.blocks.set(block, inner);
+        hoist(block, inner);
+      }
+      return outer.blocks.get(block);
+    }, env);
+  }
 
   function declare(env, name, read) {
     let memo;
@@ -217,14 +254,12 @@ export function findTextPairs(sources) {
   function variable(node, env) {
     const assigned = [];
     const visit = (child) => {
-      if (
-        ts.isBinaryExpression(child) &&
-        child.operatorToken.kind === K.EqualsToken &&
-        child.left.getText() === node.name.getText()
-      )
+      if (isAssignment(child) && child.left.getText() === node.name.getText()) {
+        const from = scopeAt(child, env);
         assigned.push(
-          ...when(conditionsAround(child, env), evaluate(child.right, env)),
+          ...when(conditionsAround(child, from), evaluate(child.right, from)),
         );
+      }
       ts.forEachChild(child, visit);
     };
     if (node.parent.flags & ts.NodeFlags.Let) visit(node.parent.parent.parent);
@@ -235,8 +270,9 @@ export function findTextPairs(sources) {
       : always(unknown(`${env.id}:${node.name.getText()}`));
   }
 
-  /** Declares what a block holds, without entering nested functions. */
-  function hoist(node, env) {
+  /** Declares what a block holds, without entering nested blocks or functions. */
+  function hoist(node, env, block = node) {
+    env.block = block;
     ts.forEachChild(node, (child) => {
       if (ts.isFunctionDeclaration(child)) {
         if (child.name)
@@ -245,8 +281,12 @@ export function findTextPairs(sources) {
           );
       } else if (ts.isVariableDeclaration(child)) {
         bind(env, child.name, () => variable(child, env));
-      } else if (!ts.isFunctionLike(child) && !ts.isClassLike(child))
-        hoist(child, env);
+      } else if (
+        !ts.isFunctionLike(child) &&
+        !ts.isClassLike(child) &&
+        !isBlock(child)
+      )
+        hoist(child, env, block);
     });
   }
 
@@ -353,6 +393,9 @@ export function findTextPairs(sources) {
   function read1(v, key) {
     if (v.kind === "object") return v.get(key);
     if (v.kind === "list") {
+      // Which item sits at an index is unknown after a filter or a spread.
+      if (v.loose && /^\d+$/.test(key))
+        return [...v.items.flatMap((item) => item()), ...NOTHING];
       if (Object.hasOwn(v.items, key) && key !== "length")
         return v.items[key]();
       return always(unknown(`${v.id}.${key}`));
@@ -427,7 +470,7 @@ export function findTextPairs(sources) {
                 ? [open.key, text(fixed)]
                 : [
                     shorten(
-                      `${env.id}:${node.left.getText()}=${node.right.getText()}`,
+                      `${keyOf(node.left, env)}=${keyOf(node.right, env)}`,
                     ),
                   ];
             const value = String(key[1]);
@@ -448,9 +491,16 @@ export function findTextPairs(sources) {
     return result;
   }
 
+  /**
+   * The same text reads the same value within a scope, except a call: two
+   * `useState(false)` hold two states.
+   */
+  const keyOf = (node, env) =>
+    `${env.id}:${/\(/.test(node.getText()) ? node.pos : node.getText()}`;
+
   function evaluate(node, env) {
     node = ts.skipOuterExpressions(node);
-    const opaque = () => always(unknown(`${env.id}:${node.getText()}`));
+    const opaque = () => always(unknown(keyOf(node, env)));
     switch (node.kind) {
       case K.StringLiteral:
       case K.NoSubstitutionTemplateLiteral:
@@ -476,6 +526,7 @@ export function findTextPairs(sources) {
         return always({
           kind: "list",
           id: `${env.id}:${node.pos}`,
+          loose: node.elements.some(ts.isSpreadElement),
           items: node.elements.map((e) => () => evaluate(e, env)),
         });
       case K.Identifier: {
@@ -568,7 +619,17 @@ export function findTextPairs(sources) {
                         ? always(list)
                         : always(unknown(`${env.id}:${node.pos}:item`)),
                   ];
-            const results = items.map((item) => call(fn, [item]));
+            const results = items.map((item, i) =>
+              call(fn, [
+                item,
+                () =>
+                  always(
+                    list.kind === "list" && !list.loose
+                      ? lit(i)
+                      : unknown(`${env.id}:${node.pos}:index`),
+                  ),
+              ]),
+            );
             return always({
               kind: "list",
               id: `${env.id}:${node.pos}`,
@@ -577,12 +638,14 @@ export function findTextPairs(sources) {
           }),
         );
       if (method === "filter" || method === "slice")
-        return evaluate(callee.expression, env);
+        return chain(evaluate(callee.expression, env), (v) =>
+          always(v.kind === "list" ? { ...v, loose: true } : v),
+        );
       const target = callee.expression.getText();
       if (target === "Children" && method === "toArray") return args[0]();
       if (target === "Array" && method === "from" && args[1])
         return chain(args[1](), (fn) =>
-          fn.kind === "function" ? call(fn, []) : opaque(),
+          fn.kind === "function" ? call(fn, null) : opaque(),
         );
       if (target === "StyleSheet" && method === "create") return args[0]();
     }
@@ -599,15 +662,21 @@ export function findTextPairs(sources) {
     });
   }
 
-  /** What a function returns. `ground` is set when it renders as a component. */
+  /**
+   * What a function returns. `args` is null when code outside `src` calls it, so
+   * every argument is unknown. `ground` is set when it renders as a component.
+   */
   function call(fn, args, ground) {
     const env = scope(fn.env, ground, (ground ?? fn.env).depth + 1);
-    if (!env) return always(unknown("too deep"));
+    if (!env) {
+      problems.add(`${at(fn.node)}: nested too deep to follow`);
+      return NOTHING;
+    }
     fn.node.parameters.forEach((parameter, i) =>
       bind(env, parameter.name, () =>
-        args[i]
+        args?.[i]
           ? args[i]()
-          : parameter.initializer
+          : args && parameter.initializer
             ? evaluate(parameter.initializer, env)
             : always(unknown(`${env.id}:${parameter.name.getText()}`)),
       ),
@@ -619,11 +688,12 @@ export function findTextPairs(sources) {
     const returns = [];
     const visit = (node) => {
       if (ts.isReturnStatement(node)) {
+        const from = scopeAt(node, env);
         if (node.expression)
           returns.push(
             ...when(
-              conditionsAround(node, env),
-              evaluate(node.expression, env),
+              conditionsAround(node, from),
+              evaluate(node.expression, from),
             ),
           );
       } else if (!ts.isFunctionLike(node) && !ts.isClassLike(node))
@@ -642,7 +712,8 @@ export function findTextPairs(sources) {
         return lastDefined(
           style.items.map((item) => () => styleOf(item(), key, node)),
         );
-      if (style.kind === "function") return styleOf(call(style, []), key, node);
+      if (style.kind === "function")
+        return styleOf(call(style, null), key, node);
       if (style.kind === "object") return style.get(key);
       if (style.kind === "lit") return NOTHING;
       if (style.name?.startsWith("StyleSheet.absoluteFill")) return NOTHING;
@@ -674,7 +745,7 @@ export function findTextPairs(sources) {
       if (v.kind === "jsx") renderJsx(v, here);
       else if (v.kind === "list")
         v.items.forEach((item) => render(item(), here));
-      else if (v.kind === "function") render(call(v, []), here);
+      else if (v.kind === "function") render(call(v, null), here);
     }
   }
 
@@ -691,19 +762,16 @@ export function findTextPairs(sources) {
     });
   }
 
-  function renderJsx({ node, env }, on) {
-    visited.add(node);
+  /** The props of one JSX element, read by name. */
+  function propsOf({ node, env }) {
     const content = children(node, env);
     const inner = {
       kind: "list",
       id: `${env.id}:${node.pos}`,
       items: content,
     };
-    if (ts.isJsxFragment(node)) return render(always(inner), on);
-
-    const { tagName, attributes } = ts.isJsxElement(node)
-      ? node.openingElement
-      : node;
+    if (ts.isJsxFragment(node)) return () => always(inner);
+    const { attributes } = ts.isJsxElement(node) ? node.openingElement : node;
     const reads = attributes.properties.map((attribute) => (key) => {
       if (ts.isJsxSpreadAttribute(attribute))
         return get(evaluate(attribute.expression, env), key);
@@ -715,11 +783,18 @@ export function findTextPairs(sources) {
         env,
       );
     });
-    const prop = (key) => {
+    return (key) => {
       if (key === "children" && content.length === 1) return content[0]();
       if (key === "children" && content.length) return always(inner);
       return lastDefined(reads.map((read) => () => read(key)));
     };
+  }
+
+  function renderJsx({ node, env }, on) {
+    visited.add(node);
+    const prop = propsOf({ node, env });
+    if (ts.isJsxFragment(node)) return render(prop("children"), on);
+    const { tagName, attributes } = node.openingElement ?? node;
     const props = always({ kind: "object", get: prop });
 
     for (const { v: tag, c } of evaluate(tagName, env)) {
@@ -741,12 +816,15 @@ export function findTextPairs(sources) {
       } else if (tag.kind === "theme-export") {
         if (tag.name === "CardGround") here.onCard = true;
         if (tag.name === "ThemeProvider")
-          for (const { v } of prop("theme"))
-            if (v.kind === "lit" && v.value) {
-              here.theme = v.value;
-              here.onCard = false;
-            }
-        render(prop("children"), here);
+          for (const { v, c } of prop("theme")) {
+            const conditions = join(here.c, c);
+            if (!conditions) continue;
+            const themes =
+              v.kind === "lit" ? [v.value ?? "light"] : ["light", "dark"];
+            for (const theme of themes)
+              render(prop("children"), { ...here, c: conditions, theme });
+          }
+        else render(prop("children"), here);
       } else if (tag.undeclared) {
         problems.add(`${at(node)}: <${tag.name}> is not defined or imported`);
       } else renderNative(node, tag, prop, here, isAppText, attributes, env);
@@ -755,12 +833,34 @@ export function findTextPairs(sources) {
 
   /** A React Native or library element, or the app's own `Text`. */
   function renderNative(node, tag, prop, on, isAppText, attributes, env) {
-    const isText = isAppText || tag.name === "TextInput";
+    const isText =
+      isAppText || /^(Animated\.)?Text(Input)?$/.test(tag.name ?? "");
     const style = prop("style");
-    for (const bg of colorsOf(style, "backgroundColor", node)) {
+    if (
+      !isText &&
+      colorsOf(style, "color", node).some(({ v }) => !isNothing(v))
+    )
+      problems.add(`${at(node)}: a text colour on something that is not text`);
+    const dims = styleOf(style, "opacity", node).some(
+      ({ v }) => !isNothing(v) && v.value !== 1,
+    );
+    const isWritten = attributes.properties.some(
+      (attribute) => attribute.name?.getText() === "placeholderTextColor",
+    );
+    const dimmedBy = dims ? at(node) : on.dimmedBy;
+    const scrolled =
+      tag.name === "TextInput" ? NOTHING : prop("contentContainerStyle");
+    const grounds = chain(
+      colorsOf(scrolled, "backgroundColor", node),
+      (content) =>
+        content.kind === "color"
+          ? always(content)
+          : colorsOf(style, "backgroundColor", node),
+    );
+    for (const bg of grounds) {
       const c = join(on.c, bg.c);
       if (!c) continue;
-      const here = { ...on, c, bg: bg.v.name ?? on.bg };
+      const here = { ...on, c, dimmedBy, bg: bg.v.name ?? on.bg };
       const inks = isText
         ? colorsOf(style, "color", node)
         : always(lit(undefined));
@@ -771,29 +871,126 @@ export function findTextPairs(sources) {
         // Text drawn only for assistive tech.
         if (ink.v.value === "transparent") continue;
         if (isText && !fg) problems.add(`${at(node)}: text without a colour`);
-        const unclear = [fg, here.bg].find((c) => c?.startsWith(UNKNOWN_COLOR));
-        if (isText && unclear)
-          problems.add(`${at(node)}: text on or in ${unclear}`);
-        else if (isText && fg) {
-          const pair = { theme: on.theme, fg, bg: here.bg, at: at(node) };
-          pairs.set(`${pair.theme} ${fg} ${here.bg} ${pair.at}`, pair);
-        }
+        if (isText && fg) addPair(node, fg, here);
+        if (tag.name === "TextInput")
+          for (const { v } of colorsOf(
+            always({ kind: "object", get: prop }),
+            "placeholderTextColor",
+            node,
+          ))
+            // Types keep the prop out of a spread that cannot be read.
+            if (v.name && (isWritten || !v.name.startsWith(UNKNOWN_COLOR)))
+              addPair(node, v.name, here);
         const next = { ...here, c: inkConditions, fg: isText ? fg : here.fg };
         render(prop("children"), next);
-        // JSX passed to a library element, such as a list header.
-        for (const attribute of attributes.properties)
-          if (attribute.initializer?.expression)
-            render(
-              evaluate(attribute.initializer.expression, env).filter(
-                ({ v }) => v.kind === "jsx",
-              ),
-              next,
-            );
+        for (const attribute of attributes.properties) {
+          const name = attribute.name?.getText();
+          const value = attribute.initializer?.expression;
+          if (value && !/^(style|contentContainerStyle|ref)$/.test(name))
+            renderPassed(name, evaluate(value, env), next, node);
+        }
       }
     }
   }
 
+  function addPair(node, fg, { theme, bg, dimmedBy }) {
+    const unclear = [fg, bg].find((name) => name.startsWith(UNKNOWN_COLOR));
+    if (unclear) {
+      problems.add(`${at(node)}: text on or in ${unclear}`);
+      return;
+    }
+    const pair = { theme, fg, bg, at: at(node), dimmedBy };
+    pairs.set(Object.values(pair).join(" "), pair);
+  }
+
+  /**
+   * What a library element gets besides its children and style, such as a list's
+   * `renderItem` or a navigator's `options`.
+   */
+  function renderPassed(name, alts, on, node) {
+    if (/^on[A-Z]/.test(name)) return;
+    if (/Style$/.test(name)) {
+      const styled = ["color", "backgroundColor"].some((key) =>
+        colorsOf(alts, key, node).some(({ v }) => !isNothing(v)),
+      );
+      if (styled) problems.add(`${at(node)}: cannot measure \`${name}\``);
+      return;
+    }
+    for (const alt of alts) {
+      const { v } = alt;
+      if (v.kind === "function") {
+        const c = join(on.c, alt.c);
+        if (c) renderPassed(name, call(v, null), { ...on, c }, node);
+      } else if (v.kind === "object")
+        for (const key of v.names ?? []) {
+          if (/TintColor$/.test(key))
+            problems.add(`${at(node)}: cannot measure \`${key}\``);
+          renderPassed(key, v.get(key), on, node);
+        }
+      else render([alt], on);
+    }
+  }
+
+  /**
+   * Every pair is read where the app's `Text` is used, so `Text` itself must pass
+   * the style it gets through unchanged.
+   */
+  function checkTextPrimitive() {
+    const given = color("given");
+    const style = always({ kind: "object", get: () => always(given) });
+    const props = always({
+      kind: "object",
+      get: (key) => (key === "style" ? style : NOTHING),
+    });
+    const ground = { theme: "light", onCard: false, depth: 0 };
+    for (const { v: text } of exported("components/text.tsx", "Text"))
+      for (const { v } of call(text, [() => props], ground)) {
+        visited.add(v.node);
+        for (const key of ["color", "backgroundColor", "opacity"])
+          for (const { v: got } of styleOf(propsOf(v)("style"), key, v.node))
+            if (got !== given)
+              problems.add(
+                `${at(v.node)}: Text changes the \`${key}\` it gets`,
+              );
+      }
+  }
+
+  /** Reports writes that `evaluate` does not see. */
+  function checkWrites(node) {
+    if (isAssignment(node)) {
+      const { left } = node;
+      const target = ts.skipOuterExpressions(left);
+      const isRef =
+        ts.isPropertyAccessExpression(target) && target.name.text === "current";
+      if (!ts.isIdentifier(target) ? !isRef : isParameter(target))
+        problems.add(`${at(node)}: cannot follow a write to ${left.getText()}`);
+    } else if (
+      ts.isCallExpression(node) &&
+      /(^Object\.assign|(?<!^router)\.(push|unshift|splice|fill))$/.test(
+        node.expression.getText(),
+      )
+    )
+      problems.add(
+        `${at(node)}: cannot follow a write by ${node.expression.getText()}`,
+      );
+    ts.forEachChild(node, checkWrites);
+  }
+
+  function isParameter({ text, parent }) {
+    for (let at = parent; at; at = at.parent)
+      if (
+        ts.isFunctionLike(at) &&
+        at.parameters.some((p) =>
+          new RegExp(`\\b${text}\\b`).test(p.name.getText()),
+        )
+      )
+        return true;
+    return false;
+  }
+
   // ---- Every route, in both themes
+
+  checkTextPrimitive();
 
   for (const file of sources.keys()) {
     if (!/^app\/.*\.tsx$/.test(file)) continue;
@@ -818,12 +1015,16 @@ export function findTextPairs(sources) {
             c: {},
             depth: 0,
           };
-          render(call(v, [], { theme, onCard: false, depth: 0 }), on);
+          render(call(v, null, { theme, onCard: false, depth: 0 }), on);
         }
   }
 
   for (const file of sources.keys()) {
-    // `Text` itself is the primitive every other element is measured through.
+    if (
+      /\bcolor\b|backgroundColor/.test(sources.get(file)) &&
+      !/generated/.test(file)
+    )
+      checkWrites(parse(file));
     if (!file.endsWith(".tsx") || file.startsWith("theme/")) continue;
     const visit = (node) => {
       const isJsx =
@@ -832,10 +1033,7 @@ export function findTextPairs(sources) {
         ts.isJsxFragment(node);
       if (isJsx && !visited.has(node)) {
         const tag = (node.openingElement ?? node).tagName?.getText();
-        if (tag !== "NativeText")
-          problems.add(
-            `${at(node)}: <${tag ?? ""}> is not reached from a route`,
-          );
+        problems.add(`${at(node)}: <${tag ?? ""}> is not reached from a route`);
         return;
       }
       ts.forEachChild(node, visit);

@@ -175,7 +175,8 @@ function gateAfter(file: string, ...edits: [from: string, to: string][]) {
   return [...problems, ...unlistedTextPairs(pairs)];
 }
 
-describe("text pairs found in the code", () => {
+// Each case follows the whole app, which is slow on a busy machine.
+describe("text pairs found in the code", { timeout: 30_000 }, () => {
   it("finds every pair the app draws, and all are listed", () => {
     const { pairs, problems } = findTextPairs(readSources());
     expect(problems).toEqual([]);
@@ -232,6 +233,146 @@ describe("text pairs found in the code", () => {
         "export function Lost() { return <View />; }\nexport function Card",
       ]),
     ).toContainEqual(expect.stringMatching(/<View> is not reached/));
+  });
+
+  const card = "components/stat-card.tsx";
+  const reveal = "features/loyalty/vorozhka-reveal.tsx";
+  const label = 'color: t.c["card-text-muted"]';
+  const hooks = "const large = useLargeText();";
+  const component = "export function StatCard";
+  const value = "{loading ? (";
+
+  it.each<[string, string, [string, string][], RegExp]>([
+    [
+      "two hook calls with the same text as two states",
+      card,
+      [
+        [hooks, `${hooks} const [a] = useState(0); const [b] = useState(0);`],
+        [label, "color: a && !b ? t.c.background : t.c.foreground"],
+      ],
+      /^background on surface/,
+    ],
+    [
+      "variables with one name in two blocks",
+      card,
+      [
+        [
+          component,
+          `function pick(t, x) {
+             if (x) { const ink = t.c.background; return ink; }
+             const ink = t.c.foreground;
+             return ink;
+           }
+           ${component}`,
+        ],
+        [label, "color: pick(t, label)"],
+      ],
+      /^background on surface/,
+    ],
+    [
+      "the index of a mapped item",
+      card,
+      [
+        [
+          component,
+          `const dot = (t) => (x, i = 0) => (
+             <Text style={{ color: i === 0 ? t.c.foreground : t.c.background }} />
+           );
+           ${component}`,
+        ],
+        [value, `{[1, 2].map(dot(t))}${value}`],
+      ],
+      /^background on surface/,
+    ],
+    [
+      "a render prop on another background",
+      card,
+      [
+        [
+          component,
+          `const row = (t) => () => <Text style={{ color: t.c.foreground }} />;
+           ${component}`,
+        ],
+        [
+          value,
+          `{row(t)()}
+           <View style={{ backgroundColor: t.c.primary }}>
+             <Animated.FlatList renderItem={row(t)} />
+           </View>
+           ${value}`,
+        ],
+        ["import { View }", "import { Animated, View }"],
+      ],
+      /^foreground on primary /,
+    ],
+    [
+      "a scroll view's content background",
+      reveal,
+      [
+        [
+          "contentContainerStyle={{",
+          "contentContainerStyle={{ backgroundColor: t.c.foreground,",
+        ],
+      ],
+      /^primary on foreground/,
+    ],
+    [
+      "every theme a nested provider can take",
+      reveal,
+      [['theme="dark"', 'theme={fortune.cafeName ? "light" : "dark"}']],
+      /^primary on background in light/,
+    ],
+    [
+      "a placeholder",
+      "components/text-field.tsx",
+      [["{...input}", "{...input} placeholderTextColor={t.c.border}"]],
+      /^border on surface/,
+    ],
+    [
+      "the logo's colour on other text",
+      "app/(app)/owner/shifts.tsx",
+      [
+        [
+          '<Muted style={{ textAlign: "left"',
+          '<Muted style={{ color: t.c.accent, textAlign: "left"',
+        ],
+      ],
+      /^accent on background/,
+    ],
+    [
+      "text dimmed by opacity",
+      card,
+      [[label, `${label}, opacity: 0.1`]],
+      /^card-text-muted dimmed/,
+    ],
+    [
+      "a write to a style",
+      card,
+      [
+        [
+          hooks,
+          `${hooks} const ink = { color: t.c.foreground }; ink.color = t.c.border;`,
+        ],
+        [label, "...ink"],
+      ],
+      /cannot follow a write/,
+    ],
+    [
+      "a native header's colour",
+      "app/(app)/_layout.tsx",
+      [["headerShown: false", 'headerTintColor: "#eeeeee"']],
+      /cannot measure `headerTintColor`/,
+    ],
+    [
+      "a Text that changes the colour it gets",
+      "components/text.tsx",
+      [["{...large}", '{...large} style={[rest.style, { color: "#eeeeee" }]}']],
+      /Text changes the `color`/,
+    ],
+  ])("sees %s", (_name, file, edits, message) => {
+    expect(gateAfter(file, ...edits)).toContainEqual(
+      expect.stringMatching(message),
+    );
   });
 });
 

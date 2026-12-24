@@ -17,8 +17,8 @@ export const THRESHOLD = { text: 4.5, "non-text": 3, logo: 1 };
 
 /**
  * `only` limits a pair to one theme, and dotted names resolve against the palette,
- * and `#rrggbb` is itself.
- * @type {{role: string, fg: string, bg: string, bgOverlay?: {color: string, opacity: number}, kind: keyof typeof THRESHOLD, only?: "light" | "dark", where: string}[]}
+ * and `#rrggbb` is itself. `file` limits a pair found in the code to one file.
+ * @type {{role: string, fg: string, bg: string, bgOverlay?: {color: string, opacity: number}, kind: keyof typeof THRESHOLD, only?: "light" | "dark", file?: string, where: string}[]}
  */
 export const PAIRS = [
   {
@@ -535,6 +535,7 @@ export const PAIRS = [
     fg: "accent",
     bg: "background",
     kind: "logo",
+    file: "components/wordmark.tsx",
     where: "wordmark.tsx ✦",
   },
   {
@@ -559,20 +560,39 @@ export const PAIRS = [
  */
 export const KNOWN_FAILURES = new Map();
 
+/**
+ * Files whose opacity dims text only while a control is disabled, busy or
+ * pressed, or while a notice fades. Opacity is not measured.
+ */
+export const DIMMED_TEXT = new Set([
+  "components/button.tsx",
+  "components/list-row.tsx",
+  "components/notice-banner.tsx",
+  "features/account/social-sign-in-buttons.tsx",
+  "features/mode/owner-mode.tsx",
+]);
+
 /** One line per text colour the app draws on a background that `pairs` omits. */
 export function unlistedTextPairs(found, pairs = PAIRS) {
   const listed = pairs.filter((p) => p.kind === "text" || p.kind === "logo");
   const missing = new Map();
-  for (const { theme, fg, bg, at } of found) {
+  for (const { theme, fg, bg, at, dimmedBy } of found) {
+    const dimmer = dimmedBy?.replace(/:\d+$/, "");
+    if (dimmer && !DIMMED_TEXT.has(dimmer))
+      missing.set(`${fg} dimmed by the opacity at ${dimmedBy}`, [at]);
     const known = listed.some(
-      (p) => p.fg === fg && p.bg === bg && (!p.only || p.only === theme),
+      (p) =>
+        p.fg === fg &&
+        p.bg === bg &&
+        (!p.only || p.only === theme) &&
+        (!p.file || at.startsWith(`${p.file}:`)),
     );
     if (known) continue;
     const pair = `${fg} on ${bg} in ${theme}`;
     missing.set(pair, [...(missing.get(pair) ?? []), at]);
   }
   return [...missing].map(
-    ([pair, places]) => `${pair} is not in PAIRS: ${places.join(", ")}`,
+    ([pair, places]) => `${pair} is not listed: ${places.join(", ")}`,
   );
 }
 

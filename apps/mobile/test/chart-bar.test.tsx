@@ -24,7 +24,11 @@ test.each([
     theme = name;
     const root = createRoot();
     act(() => root.render(<ChartBar height={10} peak={peak} radius={4} />));
-    const [bar] = root.container.queryAll((node) => node.type === "view");
+    const [column, bar] = root.container.queryAll(
+      (node) => node.type === "view",
+    );
+    // A border on the flexed column would make it wider than an empty hour's.
+    expect(column.props.style).toEqual({ flex: 1 });
     const { borderColor, borderWidth } = bar.props.style;
     expect(borderWidth).toBeGreaterThan(0);
     expect(contrastRatio(borderColor, tokens[name].surface)).toBeGreaterThan(3);
