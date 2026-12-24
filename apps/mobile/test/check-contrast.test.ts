@@ -400,6 +400,29 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
       /cannot tell all of `screenOptions`/,
     ],
     [
+      "the fallback after a bare return",
+      card,
+      [
+        [
+          hooks,
+          `${hooks} function ink() { if (!accent) return; return t.c.foreground; }`,
+        ],
+        [label, "color: ink() ?? t.c.background"],
+      ],
+      /^background on surface/,
+    ],
+    [
+      "options in a spread prop",
+      "app/(app)/_layout.tsx",
+      [
+        [
+          "<Stack screenOptions={{ headerShown: false }}",
+          '<Stack {...{ screenOptions: { headerTintColor: "#ffffff" } }}',
+        ],
+      ],
+      /cannot measure `headerTintColor`/,
+    ],
+    [
       "a write to a style",
       card,
       [
@@ -443,6 +466,41 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
       expect.stringMatching(message),
     );
   });
+
+  const pick = {
+    "early returns": `
+      if (isPrimary) return t.c["primary-foreground"];
+      if (isDanger) return dangerLabel;
+      if (isQuiet) return t.c["text-secondary"];
+      return t.c.foreground;`,
+    "a switch": `
+      switch (variant) {
+        case "primary": return t.c["primary-foreground"];
+        case "danger": return dangerLabel;
+        case "quiet": return t.c["text-secondary"];
+        default: return t.c.foreground;
+      }`,
+    "a reassigned variable": `
+      let ink = t.c.foreground;
+      if (isPrimary) ink = t.c["primary-foreground"];
+      else if (isDanger) ink = dangerLabel;
+      else if (isQuiet) ink = t.c["text-secondary"];
+      return ink;`,
+  };
+  it.each(Object.entries(pick))(
+    "accepts a button label chosen by %s",
+    (_name, body) => {
+      const report = gateAfter(
+        "components/button.tsx",
+        [
+          "  return (\n    <Pressable",
+          `  function ink() {${body}}\n  return (\n    <Pressable`,
+        ],
+        ["color: label,", "color: ink(),"],
+      );
+      expect(report).toEqual([]);
+    },
+  );
 });
 
 test("the CLI reports the audit for the shipped theme tokens", () => {

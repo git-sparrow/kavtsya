@@ -47,11 +47,15 @@ function shorten(key) {
 const unknown = (key) => ({ kind: "unknown", key: shorten(key) });
 const external = (name) => ({ kind: "external", name });
 const color = (name) => ({ kind: "color", name });
-const always = (v) => [{ v, c: {} }];
+/** No conditions, shared so that joining it costs nothing. */
+const ANYTIME = Object.freeze({});
+const always = (v) => [{ v, c: ANYTIME }];
 const NOTHING = always(lit(undefined));
 
 /** Joins two sets of conditions, or null when they contradict each other. */
 function join(a, b) {
+  if (a === ANYTIME) return b;
+  if (b === ANYTIME) return a;
   const out = { ...a };
   for (const [key, next] of Object.entries(b)) {
     const prev = out[key];
@@ -239,36 +243,46 @@ export function findTextPairs(sources) {
     }
   }
 
-  /** The conditions of the `if`s around `node`, up to its function. */
+  /** When the `if`s around `node`, up to its function, let it run, and when not. */
   function conditionsAround(node, env) {
-    let result = [{}];
-    for (; node.parent && !ts.isFunctionLike(node); node = node.parent) {
-      const { parent } = node;
-      if (!ts.isIfStatement(parent) || node === parent.expression) continue;
-      const [yes, no] = test(parent.expression, env);
-      result = both(result, node === parent.thenStatement ? yes : no);
-    }
-    return result;
+    const steps = [];
+    let at = node;
+    for (
+      ;
+      at.parent && !ts.isFunctionLike(at) && at !== env.block;
+      at = at.parent
+    )
+      if (ts.isIfStatement(at.parent) && at !== at.parent.expression) {
+        const [yes, no] = test(at.parent.expression, scopeAt(at.parent, env));
+        steps.unshift(at === at.parent.thenStatement ? [yes, no] : [no, yes]);
+      } else if (ts.isIterationStatement(at.parent, false))
+        steps.unshift([[ANYTIME], [ANYTIME]]);
+    // A nested function may never run.
+    if (ts.isFunctionLike(at)) steps.unshift([[ANYTIME], [ANYTIME]]);
+    return steps.reduce(
+      ([runs, not], [yes, no]) => [
+        both(runs, yes),
+        [...not, ...both(runs, no)],
+      ],
+      [[ANYTIME], []],
+    );
   }
 
-  /** A variable's initial value and every value assigned to it later. */
+  /** The values a variable can hold: its first one and each later assignment. */
   function variable(node, env) {
-    const assigned = [];
+    const name = node.name.getText();
+    let held = node.initializer ? evaluate(node.initializer, env) : null;
     const visit = (child) => {
-      if (isAssignment(child) && child.left.getText() === node.name.getText()) {
-        const from = scopeAt(child, env);
-        assigned.push(
-          ...when(conditionsAround(child, from), evaluate(child.right, from)),
-        );
-      }
       ts.forEachChild(child, visit);
+      if (!isAssignment(child) || child.left.getText() !== name) return;
+      const [yes, no] = conditionsAround(child, env);
+      const next = when(yes, evaluate(child.right, scopeAt(child, env)));
+      // Something may read the variable before an assignment outside any `if`.
+      const kept = child.parent.parent === env.block ? [ANYTIME] : no;
+      held = [...when(kept, held ?? NOTHING), ...next];
     };
     if (node.parent.flags & ts.NodeFlags.Let) visit(node.parent.parent.parent);
-    if (node.initializer)
-      return [...evaluate(node.initializer, env), ...assigned];
-    return assigned.length
-      ? assigned
-      : always(unknown(`${env.id}:${node.name.getText()}`));
+    return held ?? always(unknown(`${env.id}:${name}`));
   }
 
   /** Declares what a block holds, without entering nested blocks or functions. */
@@ -437,6 +451,32 @@ export function findTextPairs(sources) {
     };
   }
 
+  /** When two expressions are equal, and when not. */
+  function equality(left, right, env) {
+    const result = [[], []];
+    const rights = evaluate(right, env);
+    for (const l of evaluate(left, env))
+      for (const r of rights) {
+        const c = join(l.c, r.c);
+        if (!c) continue;
+        const known = (v) => v.kind === "lit" || v.kind === "color";
+        const text = (v) => (v.kind === "color" ? v.name : v.value);
+        if (known(l.v) && known(r.v)) {
+          result[text(l.v) === text(r.v) ? 0 : 1].push(c);
+          continue;
+        }
+        const [open, fixed] = known(l.v) ? [r.v, l.v] : [l.v, r.v];
+        const key =
+          open.kind === "unknown" && known(fixed)
+            ? [open.key, text(fixed)]
+            : [shorten(`${keyOf(left, env)}=${keyOf(right, env)}`)];
+        const value = String(key[1]);
+        result[0].push(...both([c], [{ [key[0]]: { is: value } }]));
+        result[1].push(...both([c], [{ [key[0]]: { not: [value] } }]));
+      }
+    return result;
+  }
+
   /** The conditions that make an expression true, and those that make it false. */
   function test(node, env) {
     node = ts.skipOuterExpressions(node);
@@ -461,31 +501,7 @@ export function findTextPairs(sources) {
       }
       const equals = op === K.EqualsEqualsEqualsToken;
       if (equals || op === K.ExclamationEqualsEqualsToken) {
-        const result = [[], []];
-        const right = evaluate(node.right, env);
-        for (const l of evaluate(node.left, env))
-          for (const r of right) {
-            const c = join(l.c, r.c);
-            if (!c) continue;
-            const known = (v) => v.kind === "lit" || v.kind === "color";
-            const text = (v) => (v.kind === "color" ? v.name : v.value);
-            if (known(l.v) && known(r.v)) {
-              result[text(l.v) === text(r.v) ? 0 : 1].push(c);
-              continue;
-            }
-            const [open, fixed] = known(l.v) ? [r.v, l.v] : [l.v, r.v];
-            const key =
-              open.kind === "unknown" && known(fixed)
-                ? [open.key, text(fixed)]
-                : [
-                    shorten(
-                      `${keyOf(node.left, env)}=${keyOf(node.right, env)}`,
-                    ),
-                  ];
-            const value = String(key[1]);
-            result[0].push(...both([c], [{ [key[0]]: { is: value } }]));
-            result[1].push(...both([c], [{ [key[0]]: { not: [value] } }]));
-          }
+        const result = equality(node.left, node.right, env);
         return equals ? result : result.reverse();
       }
     }
@@ -704,21 +720,85 @@ export function findTextPairs(sources) {
     if (!ts.isBlock(body)) return evaluate(body, env);
     hoist(body, env);
     const returns = [];
-    const visit = (node) => {
-      if (ts.isReturnStatement(node)) {
-        const from = scopeAt(node, env);
-        if (node.expression)
-          returns.push(
-            ...when(
-              conditionsAround(node, from),
-              evaluate(node.expression, from),
-            ),
-          );
-      } else if (!ts.isFunctionLike(node) && !ts.isClassLike(node))
-        ts.forEachChild(node, visit);
-    };
-    visit(body);
-    return returns.length ? returns : NOTHING;
+    const after = follow(body, env, [ANYTIME], returns, []);
+    return unique([...returns, ...when(after, NOTHING)]);
+  }
+
+  /**
+   * Follows a statement that runs under `live` conditions, collects what it
+   * returns, and gives the conditions under which the next statement runs.
+   */
+  function follow(node, env, live, returns, breaks) {
+    if (!live.length) return live;
+    const next = (child, conditions, out = breaks) =>
+      follow(child, env, conditions, returns, out);
+    const all = (statements, conditions, out) =>
+      statements.reduce((from, child) => next(child, from, out), conditions);
+    const local = scopeAt(node, env);
+
+    if (ts.isReturnStatement(node)) {
+      const value = node.expression
+        ? evaluate(node.expression, local)
+        : NOTHING;
+      returns.push(...when(live, value));
+      return [];
+    }
+    if (ts.isThrowStatement(node) || ts.isContinueStatement(node)) return [];
+    if (ts.isBreakStatement(node)) {
+      breaks.push(...live);
+      return [];
+    }
+    if (ts.isBlock(node)) return all(node.statements, live);
+    if (ts.isIfStatement(node)) {
+      if (!leaves(node)) return live;
+      const [yes, no] = test(node.expression, local);
+      const otherwise = both(live, no);
+      return [
+        ...next(node.thenStatement, both(live, yes)),
+        ...(node.elseStatement
+          ? next(node.elseStatement, otherwise)
+          : otherwise),
+      ];
+    }
+    if (ts.isSwitchStatement(node)) {
+      const out = [];
+      const { clauses } = node.caseBlock;
+      const tests = clauses.map((clause) =>
+        ts.isCaseClause(clause)
+          ? equality(node.expression, clause.expression, local)
+          : null,
+      );
+      const none = tests.reduce((c, t) => (t ? both(c, t[1]) : c), live);
+      let through = [];
+      let left = live;
+      clauses.forEach((clause, i) => {
+        const enters = tests[i] ? both(left, tests[i][0]) : none;
+        if (tests[i]) left = both(left, tests[i][1]);
+        through = all(clause.statements, [...through, ...enters], out);
+      });
+      return [...out, ...through, ...(tests.includes(null) ? [] : none)];
+    }
+    if (ts.isTryStatement(node)) {
+      const done = [
+        ...next(node.tryBlock, live),
+        ...(node.catchClause ? next(node.catchClause.block, live) : []),
+      ];
+      return node.finallyBlock ? next(node.finallyBlock, done) : done;
+    }
+    if (ts.isIterationStatement(node, false)) next(node.statement, live, []);
+    if (ts.isLabeledStatement(node)) next(node.statement, live, []);
+    return live;
+  }
+
+  /** Whether running a statement can skip the ones after it. */
+  function leaves(node) {
+    if (ts.isFunctionLike(node) || ts.isClassLike(node)) return false;
+    return (
+      ts.isReturnStatement(node) ||
+      ts.isThrowStatement(node) ||
+      ts.isBreakOrContinueStatement(node) ||
+      !!ts.forEachChild(node, leaves)
+    );
   }
 
   // ---- Rendering
@@ -907,9 +987,16 @@ export function findTextPairs(sources) {
         const next = { ...here, c: inkConditions, fg: isText ? fg : here.fg };
         render(prop("children"), next);
         for (const attribute of attributes.properties) {
-          const name = attribute.name?.getText();
+          if (ts.isJsxSpreadAttribute(attribute)) {
+            for (const { v } of evaluate(attribute.expression, env))
+              for (const key of v.names?.() ?? [])
+                if (key && !isDrawn(key))
+                  renderPassed(key, prop(key), next, node);
+            continue;
+          }
+          const name = attribute.name.getText();
           const value = attribute.initializer?.expression;
-          if (value && !/^(style|contentContainerStyle|ref)$/.test(name))
+          if (value && !isDrawn(name))
             renderPassed(name, evaluate(value, env), next, node);
         }
       }
@@ -939,6 +1026,10 @@ export function findTextPairs(sources) {
       (text) => `${file}: ${text}`,
     );
   }
+
+  /** Props that `renderNative` reads itself, or that draw nothing. */
+  const isDrawn = (name) =>
+    /^(style|contentContainerStyle|children|ref)$/.test(name);
 
   function addPair(node, fg, { theme, bg, dimmedBy }) {
     const unclear = [fg, bg].find((name) => name.startsWith(UNKNOWN_COLOR));
@@ -1068,7 +1159,7 @@ export function findTextPairs(sources) {
             theme,
             onCard: false,
             bg: "background",
-            c: {},
+            c: ANYTIME,
             depth: 0,
           };
           render(call(v, null, { theme, onCard: false, depth: 0 }), on);
