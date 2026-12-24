@@ -21,7 +21,8 @@ describe("hyphenate", () => {
     ["кільце", "кіль·це"],
     ["кольору", "ко·льо·ру"],
     ["майже", "май·же"],
-    ["район", "район"],
+    ["район", "ра·йон"],
+    ["зйомка", "зйом·ка"],
     ["кав'ярня", "кав'·яр·ня"],
     ["кав’ярня", "кав’·яр·ня"],
     ["ходжу", "хо·джу"],
@@ -32,6 +33,16 @@ describe("hyphenate", () => {
       expect(parts(w)).toBe(e);
     },
   );
+
+  // iOS shows «Справж / ня» with no hyphen when «Справж-» is too wide.
+  it.each([
+    ["Справжня", "Спра·в·ж·ня"],
+    ["Прийшли", "Прий·ш·ли"],
+    ["Скриньку", "Скри·нь·ку"],
+    ["Знайомство", "Зна·йомст·во"],
+  ])("offers earlier breaks when the first part of %s is long", (w, e) => {
+    expect(parts(w)).toBe(e);
+  });
 
   it("leaves no single letter and no part without a vowel", () => {
     for (const word of ["Аналітика", "об'єднання", "мрія", "з'явиться", "Ія"])
