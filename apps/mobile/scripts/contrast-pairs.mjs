@@ -129,10 +129,11 @@ const lastDefined = (reads) =>
 
 /**
  * @param {Map<string, string>} sources
+ * @param {RegExp} [routes] Which route files to start from.
  * `dimmedBy` holds each opacity that makes the text fainter.
  * @returns {{pairs: {theme: string, fg: string, bg: string, at: string, dimmedBy?: string[]}[], problems: string[]}}
  */
-export function findTextPairs(sources) {
+export function findTextPairs(sources, routes = /^app\/.*\.tsx$/) {
   const files = new Map();
   const pairs = new Map();
   const problems = new Set();
@@ -775,6 +776,27 @@ export function findTextPairs(sources) {
           : otherwise),
       ];
     }
+    if (ts.isTryStatement(node)) {
+      const within = { returns: [], exits: [], assign };
+      const run = (block, from) => follow(block, env, from, within, breaks);
+      // The `try` can stop after any of its assignments.
+      const thrown = assignmentsIn(node.tryBlock).flatMap((found) =>
+        assign ? assign(found, live) : [],
+      );
+      const done = [
+        ...run(node.tryBlock, live),
+        ...(node.catchClause
+          ? run(node.catchClause.block, [...live, ...thrown])
+          : []),
+      ];
+      const after = node.finallyBlock
+        ? next(node.finallyBlock, done.length ? done : live)
+        : done;
+      // A `finally` that always leaves replaces what was returned before it.
+      if (!node.finallyBlock || after.length) returns.push(...within.returns);
+      exits.push(...within.exits);
+      return done.length ? after : [];
+    }
     if (ts.isSwitchStatement(node)) {
       const out = [];
       const { clauses } = node.caseBlock;
@@ -799,24 +821,15 @@ export function findTextPairs(sources) {
       isAssignment(node.expression)
     )
       return assign(node.expression, live);
-    // Elsewhere, such as in a loop, `try` or a nested function, an assignment may
-    // or may not have run.
+    // Elsewhere, such as in a loop or a nested function, an assignment may or may
+    // not have run.
     if (assign)
       live = [
         ...live,
         ...assignmentsIn(node).flatMap((found) => assign(found, live)),
       ];
-    const inside = (child, out = breaks) =>
-      follow(child, env, live, { returns, exits }, out);
-    if (ts.isTryStatement(node)) {
-      const done = [node.tryBlock, node.catchClause?.block].flatMap((block) =>
-        block ? inside(block) : [],
-      );
-      if (!node.finallyBlock) return done;
-      return inside(node.finallyBlock).length ? done : [];
-    }
     if (ts.isIterationStatement(node, false) || ts.isLabeledStatement(node))
-      inside(node.statement, []);
+      follow(node.statement, env, live, { returns, exits });
     return live;
   }
 
@@ -972,7 +985,15 @@ export function findTextPairs(sources) {
   function renderNative(node, tag, prop, on, isAppText, attributes, env) {
     const isText =
       isAppText || /^(Animated\.)?Text(Input)?$/.test(tag.name ?? "");
-    const style = prop("style");
+    // `style` and `children` of one element get the same press state.
+    const state = always(unknown(`${env.id}:${node.pos}:state`));
+    const withState = (alts) =>
+      chain(alts, (v) =>
+        v.kind === "function"
+          ? call(v, [() => state], groundOf(on))
+          : always(v),
+      );
+    const style = withState(prop("style"));
     if (
       !isText &&
       colorsOf(style, "color", node).some(({ v }) => !isNothing(v))
@@ -1021,7 +1042,7 @@ export function findTextPairs(sources) {
             if (v.name && (isWritten || !v.name.startsWith(UNKNOWN_COLOR)))
               addPair(node, v.name, here);
         const next = { ...here, c: inkConditions, fg: isText ? fg : here.fg };
-        render(prop("children"), next);
+        render(withState(prop("children")), next);
         for (const attribute of attributes.properties) {
           if (ts.isJsxSpreadAttribute(attribute)) {
             for (const key of namesOf(evaluate(attribute.expression, env)))
@@ -1175,7 +1196,7 @@ export function findTextPairs(sources) {
   checkTextPrimitive();
 
   for (const file of sources.keys()) {
-    if (!/^app\/.*\.tsx$/.test(file)) continue;
+    if (!routes.test(file)) continue;
     const names = parse(file).statements.flatMap((statement) => {
       const has = (kind) => statement.modifiers?.some((m) => m.kind === kind);
       if (has(K.DefaultKeyword) || ts.isExportAssignment(statement))

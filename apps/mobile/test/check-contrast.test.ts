@@ -163,15 +163,21 @@ test("the audit rejects the old quiet shades on dark cards, with no exceptions",
   expect(rows.map((row) => row.status)).toEqual(Array(4).fill("FAIL"));
 });
 
+type Edit = [from: string, to: string];
+
 /** What the gate reports when one file of the app changes. */
-function gateAfter(file: string, ...edits: [from: string, to: string][]) {
+function gateAfter(file: string, ...edits: Edit[]) {
+  return report(undefined, file, edits);
+}
+
+function report(routes: RegExp | undefined, file: string, edits: Edit[]) {
   const sources = readSources();
   let changed = sources.get(file) ?? "";
   for (const [from, to] of edits) {
     expect(changed).toContain(from);
     changed = changed.replace(from, () => to);
   }
-  const { pairs, problems } = findTextPairs(sources.set(file, changed));
+  const { pairs, problems } = findTextPairs(sources.set(file, changed), routes);
   return [...problems, ...unlistedTextPairs(pairs)];
 }
 
@@ -239,10 +245,17 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
   const reveal = "features/loyalty/vorozhka-reveal.tsx";
   const label = 'color: t.c["card-text-muted"]';
   const hooks = "const large = useLargeText();";
+  const routeOf: Record<string, string> = {
+    [card]: "app/(app)/owner/analytics.tsx",
+    [reveal]: "app/(app)/index.tsx",
+    "components/button.tsx": "app/(app)/owner/analytics.tsx",
+    "components/text.tsx": "app/(app)/owner/analytics.tsx",
+    "components/text-field.tsx": "app/(app)/cafe/register.tsx",
+  };
   const component = "export function StatCard";
   const value = "{loading ? (";
 
-  it.each<[string, string, [string, string][], RegExp]>([
+  it.each<[string, string, Edit[], RegExp]>([
     [
       "two hook calls with the same text as two states",
       card,
@@ -523,7 +536,10 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
       /Text changes the `color`/,
     ],
   ])("sees %s", (_name, file, edits, message) => {
-    expect(gateAfter(file, ...edits)).toContainEqual(
+    // One route that draws the file is enough to find the fault, and much faster.
+    const route = file.startsWith("app/") ? file : routeOf[file];
+    const only = new RegExp(`^${route.replace(/[()[\]]/g, "\\$&")}$`);
+    expect(report(only, file, edits)).toContainEqual(
       expect.stringMatching(message),
     );
   });
@@ -550,6 +566,12 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
         default: ink = t.c.foreground;
       }
       return ink;`,
+    "a try and its catch": `
+      let ink;
+      try { ink = label; } catch { ink = label; }
+      return ink;`,
+    "a finally that replaces a return": `
+      try { return t.c.border; } finally { return label; }`,
     "a reassigned variable": `
       let ink = t.c.foreground;
       if (isPrimary) ink = t.c["primary-foreground"];
@@ -557,6 +579,38 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
       else if (isQuiet) ink = t.c["text-secondary"];
       return ink;`,
   };
+  describe("press feedback on the period switch", () => {
+    const file = "components/segmented-control.tsx";
+    const fill: Edit[] = [
+      [
+        "style={{\n              flex: large",
+        "style={({ pressed }) => ({\n              flex: large",
+      ],
+      [
+        'backgroundColor: selected ? t.c.primary : "transparent",\n            }}',
+        'backgroundColor: selected || pressed ? t.c.primary : "transparent",\n            })}',
+      ],
+    ];
+    const ink: Edit[] = [
+      [
+        "          >\n            <Text",
+        "          >\n            {({ pressed }) => (<Text",
+      ],
+      ["color: selected\n", "color: selected || pressed\n"],
+      ["</Text>", "</Text>)}"],
+    ];
+
+    it("accepts a label that follows the same press as its background", () => {
+      expect(gateAfter(file, ...fill, ...ink)).toEqual([]);
+    });
+
+    it("rejects a background that follows the press alone", () => {
+      expect(gateAfter(file, ...fill)).toContainEqual(
+        expect.stringMatching(/^card-text-secondary on primary /),
+      );
+    });
+  });
+
   it("finds the same pairs when Surface picks its look with a switch", () => {
     const file = "components/surface.tsx";
     const sources = readSources();
