@@ -2,14 +2,21 @@ import type { RosterBoardResponse, RosterMemberEntry } from "@kavtsya/shared";
 import { formatMemberCode } from "@kavtsya/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Icon } from "@/components/icon";
 import { RoleHeader } from "@/components/role-header";
+import { RowLayout } from "@/components/row-layout";
 import { Screen } from "@/components/screen";
+import { useLargeText } from "@/components/screen-context";
 import {
   CountPill,
   ShiftDot,
@@ -51,6 +58,7 @@ function requestedAgo(iso: string, now: number): string {
  */
 export default function OwnerRoster() {
   const t = useTheme();
+  const large = useLargeText();
   const { cafeId } = useLocalSearchParams<{ cafeId: string }>();
   const { me } = useMe();
   const cafeName = me?.cafes.find((cafe) => cafe.id === cafeId)?.name ?? "";
@@ -123,9 +131,7 @@ export default function OwnerRoster() {
       {/* The poster code to print by the till. */}
       <Surface>
         <SectionLabel>Код постера</SectionLabel>
-        <Text selectable testID="roster.poster-code" style={styleCode(t)}>
-          {formatMemberCode(board.posterCode)}
-        </Text>
+        <PosterCode code={board.posterCode} />
         <Muted style={{ textAlign: "left" }}>
           Роздрукуй біля каси — бариста сканує його, щоб надіслати запит. Доступ
           дає твоє підтвердження, не сам код.
@@ -147,23 +153,21 @@ export default function OwnerRoster() {
           </View>
           {board.pending.map((request) => (
             <Surface key={request.userId} emphasis="reward">
-              <View
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  gap: t.space[3],
-                }}
-              >
-                <Avatar name={request.name} />
-                <View style={{ flex: 1, gap: 2 }}>
+              <RowLayout leading={<Avatar name={request.name} />}>
+                <View style={{ gap: 2 }}>
                   <Text style={staffName(t)}>{request.name}</Text>
                   <Text style={staffMeta(t)}>
                     {requestedAgo(request.requestedAt, board.loadedAt)}
                   </Text>
                 </View>
-              </View>
-              <View style={{ flexDirection: "row", gap: t.space[3] }}>
-                <View style={{ flex: 1 }}>
+              </RowLayout>
+              <View
+                style={{
+                  flexDirection: large ? "column" : "row",
+                  gap: t.space[3],
+                }}
+              >
+                <View style={{ flex: large ? undefined : 1 }}>
                   <Button
                     title="Підтвердити"
                     testID={`roster.requests.${request.userId}.approve`}
@@ -176,7 +180,7 @@ export default function OwnerRoster() {
                     }
                   />
                 </View>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: large ? undefined : 1 }}>
                   <Button
                     title="Відхилити"
                     variant="secondary"
@@ -220,58 +224,64 @@ export default function OwnerRoster() {
                 ) : null}
                 <View
                   style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: t.space[3],
                     paddingVertical: t.space[3],
                     paddingHorizontal: t.space[5],
                   }}
                 >
-                  <Avatar name={barista.name} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={staffName(t)}>{barista.name}</Text>
-                    {barista.onShift ? (
-                      <View
+                  <RowLayout
+                    leading={<Avatar name={barista.name} />}
+                    trailing={
+                      <Pressable
+                        testID={`roster.baristas.${barista.userId}.remove`}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Прибрати ${barista.name} з ростеру`}
+                        hitSlop={8}
+                        disabled={busy}
+                        onPress={() => setRemoving(barista)}
                         style={{
-                          flexDirection: "row",
+                          width: 44,
+                          height: 44,
                           alignItems: "center",
-                          gap: 6,
+                          justifyContent: "center",
+                          opacity: busy ? 0.5 : 1,
                         }}
                       >
-                        <ShiftDot />
-                        <Text
-                          style={[
-                            staffMeta(t),
-                            {
-                              color: t.c.success,
-                              fontFamily: fontFamily.body.semibold,
-                            },
-                          ]}
-                        >
-                          на зміні
-                        </Text>
-                      </View>
-                    ) : (
-                      <Text style={staffMeta(t)}>не на зміні</Text>
-                    )}
-                  </View>
-                  <Pressable
-                    testID={`roster.baristas.${barista.userId}.remove`}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Прибрати ${barista.name} з ростеру`}
-                    hitSlop={8}
-                    disabled={busy}
-                    onPress={() => setRemoving(barista)}
-                    style={{
-                      width: 44,
-                      height: 44,
-                      alignItems: "center",
-                      justifyContent: "center",
-                      opacity: busy ? 0.5 : 1,
-                    }}
+                        <Icon
+                          name="close"
+                          size={22}
+                          color={t.c["text-muted"]}
+                        />
+                      </Pressable>
+                    }
                   >
-                    <Icon name="close" size={22} color={t.c["text-muted"]} />
-                  </Pressable>
+                    <View style={{ gap: 2 }}>
+                      <Text style={staffName(t)}>{barista.name}</Text>
+                      {barista.onShift ? (
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 6,
+                          }}
+                        >
+                          <ShiftDot />
+                          <Text
+                            style={[
+                              staffMeta(t),
+                              {
+                                color: t.c.success,
+                                fontFamily: fontFamily.body.semibold,
+                              },
+                            ]}
+                          >
+                            на зміні
+                          </Text>
+                        </View>
+                      ) : (
+                        <Text style={staffMeta(t)}>не на зміні</Text>
+                      )}
+                    </View>
+                  </RowLayout>
                 </View>
               </View>
             ))}
@@ -297,12 +307,40 @@ export default function OwnerRoster() {
   );
 }
 
-function styleCode(t: ReturnType<typeof useTheme>) {
-  return {
-    fontSize: t.font.size["2xl"],
-    fontVariant: ["tabular-nums" as const],
-    letterSpacing: 2,
-    fontFamily: fontFamily.body.bold,
-    color: t.c.foreground,
-  };
+/** «WWWW-» in Manrope Bold: 4.322 em by the font file (2026-12-24), rounded up. */
+const WIDEST_GROUP_EM = 4.33;
+
+/**
+ * One `Text`, so the whole code can be selected and copied. At the
+ * accessibility text sizes each group takes its own line, at a size that fits
+ * the widest group whole; entry strips the copied line break
+ * (`normalizeMemberCode`).
+ */
+function PosterCode({ code }: { code: string }) {
+  const t = useTheme();
+  const large = useLargeText();
+  const { width, fontScale } = useWindowDimensions();
+  const letterSpacing = 2;
+  const normal = t.font.size["2xl"];
+  const card = width - 2 * (t.space[6] + t.space[5] + 1);
+  // Android scales letter spacing with the text, up to its maximum of 2.0.
+  const letters = card - 5 * letterSpacing * 2;
+  const fitting = letters / (WIDEST_GROUP_EM * fontScale);
+  const formatted = formatMemberCode(code);
+  return (
+    <Text
+      selectable
+      testID="roster.poster-code"
+      accessibilityLabel={formatted}
+      style={{
+        fontSize: large ? Math.min(normal, fitting) : normal,
+        fontVariant: ["tabular-nums"],
+        letterSpacing,
+        fontFamily: fontFamily.body.bold,
+        color: t.c.foreground,
+      }}
+    >
+      {large ? formatted.replace("-", "-\n") : formatted}
+    </Text>
+  );
 }

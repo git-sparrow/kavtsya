@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
+import { RowLayout } from "@/components/row-layout";
 import { Text } from "@/components/text";
 import { fontFamily, useTheme } from "@/theme";
 
@@ -103,9 +104,7 @@ export function RadioCard({
       accessibilityLabel={label}
       onPress={onPress}
       style={{
-        flexDirection: "row",
-        alignItems: "center",
-        gap: t.space[3],
+        justifyContent: "center",
         minHeight: 48,
         paddingVertical: t.space[3],
         paddingHorizontal: t.space[4],
@@ -115,31 +114,35 @@ export function RadioCard({
         backgroundColor: selected ? t.c["primary-surface"] : t.c.surface,
       }}
     >
-      <RadioDot selected={selected} />
-      <Text
-        style={{
-          flex: 1,
-          fontSize: t.font.size.base,
-          fontFamily: selected
-            ? fontFamily.body.semibold
-            : fontFamily.body.regular,
-          color: selected ? t.c.foreground : t.c["card-text-secondary"],
-        }}
+      <RowLayout
+        leading={<RadioDot selected={selected} />}
+        trailing={
+          trailing ? (
+            <Text
+              aria-hidden
+              style={{
+                fontSize: t.font.size.lg,
+                fontFamily: fontFamily.body.medium,
+                color: t.c["card-text-muted"],
+              }}
+            >
+              {trailing}
+            </Text>
+          ) : null
+        }
       >
-        {label}
-      </Text>
-      {trailing ? (
         <Text
-          aria-hidden
           style={{
-            fontSize: t.font.size.lg,
-            fontFamily: fontFamily.body.medium,
-            color: t.c["card-text-muted"],
+            fontSize: t.font.size.base,
+            fontFamily: selected
+              ? fontFamily.body.semibold
+              : fontFamily.body.regular,
+            color: selected ? t.c.foreground : t.c["card-text-secondary"],
           }}
         >
-          {trailing}
+          {label}
         </Text>
-      ) : null}
+      </RowLayout>
     </Pressable>
   );
 }

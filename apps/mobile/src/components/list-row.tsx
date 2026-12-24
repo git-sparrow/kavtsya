@@ -4,7 +4,7 @@ import { Pressable, View } from "react-native";
 import { Badge } from "@/components/badge";
 import { Icon, type IconName } from "@/components/icon";
 import { RadioDot } from "@/components/radio-card";
-import { useLargeText } from "@/components/screen-context";
+import { RowLayout } from "@/components/row-layout";
 import { Text } from "@/components/text";
 import { Toggle } from "@/components/toggle";
 import { fontFamily, toShadowStyle, useTheme } from "@/theme";
@@ -57,46 +57,6 @@ function rowStyle(t: ReturnType<typeof useTheme>) {
     paddingVertical: t.space[2],
     backgroundColor: pressed ? t.c["primary-surface"] : "transparent",
   });
-}
-
-/**
- * A row's content: `leading`, the text, `trailing`. At the accessibility text
- * sizes the two decorations share a line above the text.
- */
-export function RowLayout({
-  leading,
-  trailing,
-  children,
-}: {
-  leading?: ReactNode;
-  trailing?: ReactNode;
-  children: ReactNode;
-}) {
-  const t = useTheme();
-  const large = useLargeText();
-  const row = {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: t.space[3],
-  } as const;
-  if (!large)
-    return (
-      <View style={row}>
-        {leading}
-        <View style={{ flex: 1 }}>{children}</View>
-        {trailing}
-      </View>
-    );
-  return (
-    <View style={{ gap: t.space[2] }}>
-      <View style={row}>
-        {leading}
-        <View style={{ flex: 1 }} />
-        {trailing}
-      </View>
-      {children}
-    </View>
-  );
 }
 
 function RowText({

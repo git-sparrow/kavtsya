@@ -5,7 +5,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { AccessibilityInfo, type TextInput } from "react-native";
+import {
+  AccessibilityInfo,
+  type GestureResponderEvent,
+  type TextInput,
+} from "react-native";
 import { announce } from "@/lib/announce";
 import {
   fieldErrorLabel,
@@ -13,6 +17,9 @@ import {
   type Rule,
   type SubmitOutcome,
 } from "./form-state";
+
+/** From here iOS treats a touch as a long press and opens the edit menu. */
+const LONG_PRESS_MS = 500;
 
 export type FieldGroup = { revealAfterFailedSubmit: () => void };
 
@@ -44,6 +51,8 @@ export function useForm<K extends string>({
   );
   const edited = useRef(new Set<K>());
   const pending = useRef<{ field: K; selectAll?: boolean } | null>(null);
+  const refused = useRef(new Set<K>());
+  const pressedAt = useRef(0);
   const validate = (k: K, value = values[k]) => rules[k]?.(value);
   function error(k: K) {
     return state.server[k] ?? (state.shown.has(k) ? validate(k) : undefined);
@@ -66,7 +75,7 @@ export function useForm<K extends string>({
     } else {
       announce(fieldErrorLabel(label, message));
     }
-    if (request.selectAll) node?.setSelection(0, values[k].length);
+    if (request.selectAll) selectAll(k);
     groupRef.current?.revealAfterFailedSubmit();
   });
 
@@ -75,6 +84,14 @@ export function useForm<K extends string>({
     const { title, detail } = state.formError;
     announce(detail ? `${title}. ${detail}` : title);
   }, [state.formError]);
+
+  function selectAll(k: K) {
+    fields[k].ref.current?.setSelection(0, values[k].length);
+  }
+
+  function reselectRefused(k: K) {
+    if (refused.current.has(k)) selectAll(k);
+  }
 
   function field<R>(k: K, setValue: (v: string) => R) {
     const label = labels[k];
@@ -85,8 +102,21 @@ export function useForm<K extends string>({
       error: error(k),
       onChangeText(value: string) {
         edited.current.add(k);
+        refused.current.delete(k);
         dispatch({ type: "edit", field: k, invalid: !!validate(k, value) });
         return setValue(value);
+      },
+      // The reveal may have closed the keyboard and dropped the selection.
+      onFocus: () => reselectRefused(k),
+      // A tap in the focused field drops the selection, and a full field then
+      // takes no new character. After a long press, selecting would close the
+      // edit menu that holds Paste.
+      onPressIn(e: GestureResponderEvent) {
+        pressedAt.current = e.nativeEvent.timestamp;
+      },
+      onPress(e: GestureResponderEvent) {
+        if (e.nativeEvent.timestamp - pressedAt.current < LONG_PRESS_MS)
+          reselectRefused(k);
       },
       onBlur() {
         const message = validate(k);
@@ -104,8 +134,14 @@ export function useForm<K extends string>({
   }
 
   function apply(outcome: SubmitOutcome<K>) {
-    if ("ok" in outcome) edited.current.clear();
-    if ("field" in outcome) pending.current = outcome;
+    if ("ok" in outcome) {
+      edited.current.clear();
+      refused.current.clear();
+    }
+    if ("field" in outcome) {
+      pending.current = outcome;
+      if (outcome.selectAll) refused.current.add(outcome.field);
+    }
     dispatch({ type: "result", outcome });
   }
 
@@ -124,6 +160,7 @@ export function useForm<K extends string>({
   }
   function resetField(field: K) {
     edited.current.delete(field);
+    refused.current.delete(field);
     dispatch({ type: "edit", field, invalid: false });
   }
   return {

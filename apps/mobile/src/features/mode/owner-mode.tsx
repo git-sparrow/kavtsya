@@ -3,7 +3,8 @@ import { router } from "expo-router";
 import { Pressable, View } from "react-native";
 
 import { Icon } from "@/components/icon";
-import { ListGroup, ListRow, RowLayout } from "@/components/list-row";
+import { ListGroup, ListRow } from "@/components/list-row";
+import { RowLayout } from "@/components/row-layout";
 import { RoleHeader } from "@/components/role-header";
 import { Screen } from "@/components/screen";
 import { useLargeText } from "@/components/screen-context";

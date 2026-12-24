@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { TextInput } from "react-native";
+import type { GestureResponderEvent, TextInput } from "react-native";
 import { createRoot } from "test-renderer";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "./support/render-hook";
@@ -182,4 +182,46 @@ it("speaks the slot's trailing counter with the label", () => {
     "Повідомлення. Наприклад, про новий напій. 12 / 200",
   );
   act(() => root.unmount());
+});
+
+it("selects a refused value again on each focus and tap, not after a long press, even after a form failure, until it is edited", async () => {
+  const form = open("abc");
+  const at = (timestamp: number) =>
+    ({ nativeEvent: { timestamp } }) as GestureResponderEvent;
+  const press = (ms: number) =>
+    act(() => {
+      form.current.first.onPressIn(at(1000));
+      form.current.first.onPress(at(1000 + ms));
+    });
+  const setSelection = vi.fn();
+  form.current.first.ref.current = {
+    isFocused: () => true,
+    setSelection,
+  } as unknown as TextInput;
+  act(() => form.current.first.onFocus());
+  expect(setSelection).not.toHaveBeenCalled();
+  await act(() =>
+    form.current.submit(async () => ({
+      field: "first",
+      error: "Повтори.",
+      selectAll: true,
+    })),
+  );
+  setSelection.mockClear();
+  act(() => form.current.first.onBlur());
+  act(() => form.current.first.onFocus());
+  expect(setSelection).toHaveBeenCalledExactlyOnceWith(0, 3);
+  await act(() =>
+    form.current.submit(async () => ({ form: { title: "Збій" } })),
+  );
+  act(() => form.current.first.onFocus());
+  expect(setSelection).toHaveBeenCalledTimes(2);
+  press(300);
+  expect(setSelection).toHaveBeenCalledTimes(3);
+  press(600);
+  expect(setSelection).toHaveBeenCalledTimes(3);
+  act(() => form.current.first.onChangeText("d"));
+  act(() => form.current.first.onFocus());
+  press(300);
+  expect(setSelection).toHaveBeenCalledTimes(3);
 });

@@ -21,7 +21,8 @@ describe("hyphenate", () => {
     ["кільце", "кіль·це"],
     ["кольору", "ко·льо·ру"],
     ["майже", "май·же"],
-    ["район", "район"],
+    ["район", "ра·йон"],
+    ["зйомка", "зйом·ка"],
     ["кав'ярня", "кав'·яр·ня"],
     ["кав’ярня", "кав’·яр·ня"],
     ["ходжу", "хо·джу"],
@@ -32,6 +33,34 @@ describe("hyphenate", () => {
       expect(parts(w)).toBe(e);
     },
   );
+
+  it.each([
+    ["Олекса\u0301ндра", "Олек·са\u0301нд·ра"],
+    ["Несподі\u0301ванка", "Нес·по·ді\u0301·ван·ка"],
+    ["Спра\u0301вжня", "Спра\u0301·в·ж·ня"],
+  ])("keeps the stress mark in %s with its vowel", (w, e) => {
+    expect(parts(w)).toBe(e);
+  });
+
+  it("hyphenates a word whose ї or й is a letter plus a combining mark", () => {
+    const word = "Безкофеїновий";
+    expect(parts(word.normalize("NFD"))).toBe(parts(word));
+    expect(parts(word)).toContain("·");
+  });
+
+  it("hyphenates each word joined by a slash", () => {
+    expect(parts("Американо/Капучино")).toBe("Аме·ри·ка·но/Ка·пу·чи·но");
+  });
+
+  // iOS shows «Справж / ня» with no hyphen when «Справж-» is too wide.
+  it.each([
+    ["Справжня", "Спра·в·ж·ня"],
+    ["Прийшли", "Прий·ш·ли"],
+    ["Скриньку", "Скри·нь·ку"],
+    ["Знайомство", "Зна·йомст·во"],
+  ])("offers earlier breaks when the first part of %s is long", (w, e) => {
+    expect(parts(w)).toBe(e);
+  });
 
   it("leaves no single letter and no part without a vowel", () => {
     for (const word of ["Аналітика", "об'єднання", "мрія", "з'явиться", "Ія"])
@@ -47,6 +76,9 @@ describe("hyphenate", () => {
     "пошта@приклад.укр",
     "https://kavtsya.com/privacy/",
     "kavtsya.com",
+    "/меню/Капучино",
+    "https://localhost/винагороди",
+    "Київський.укр".normalize("NFD"),
     "₴390/міс",
     "30-денний",
     "Telegram",
