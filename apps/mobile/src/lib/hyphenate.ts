@@ -1,7 +1,7 @@
 export const SOFT_HYPHEN = "\u00AD";
 
 /** Codes, emails, URLs and file names: copied or dictated exactly, so never split. */
-const LITERAL = /[\d@/\\_]|\p{L}\.\p{L}/u;
+const LITERAL = /[\d@\\_]|\p{L}\.\p{L}/u;
 const CYRILLIC_WORD =
   /(?<![\p{L}\p{M}])\p{Script=Cyrillic}[\p{Script=Cyrillic}'’ʼ\u0301]*(?![\p{L}\p{M}])/gu;
 /** The brand stays whole in every case form. */
@@ -74,15 +74,13 @@ function hyphenateWord(word: string): string {
  * earlier breaks: then iOS steps back to one of them.
  */
 export function hyphenate(text: string, maxLetters: number): string {
-  return text.replace(/\S+/g, (token) =>
-    LITERAL.test(token)
-      ? token
-      : token
-          .normalize("NFC")
-          .replace(CYRILLIC_WORD, (word) =>
-            letterCount(word) > maxLetters && !BRAND.test(word)
-              ? hyphenateWord(word)
-              : word,
-          ),
-  );
+  return text.replace(/\S+/g, (token) => {
+    const composed = token.normalize("NFC");
+    if (LITERAL.test(composed)) return token;
+    return composed.replace(CYRILLIC_WORD, (word) =>
+      letterCount(word) > maxLetters && !BRAND.test(word)
+        ? hyphenateWord(word)
+        : word,
+    );
+  });
 }

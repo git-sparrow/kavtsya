@@ -48,6 +48,10 @@ describe("hyphenate", () => {
     expect(parts(word)).toContain("·");
   });
 
+  it("hyphenates each word joined by a slash", () => {
+    expect(parts("Американо/Капучино")).toBe("Аме·ри·ка·но/Ка·пу·чи·но");
+  });
+
   // iOS shows «Справж / ня» with no hyphen when «Справж-» is too wide.
   it.each([
     ["Справжня", "Спра·в·ж·ня"],
@@ -72,6 +76,7 @@ describe("hyphenate", () => {
     "пошта@приклад.укр",
     "https://kavtsya.com/privacy/",
     "kavtsya.com",
+    "Київський.укр".normalize("NFD"),
     "₴390/міс",
     "30-денний",
     "Telegram",
