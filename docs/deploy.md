@@ -236,10 +236,13 @@ previous version serving. Set them before merging the change that needs them.
    `api` service, then seal the secret.
 5. After the deploy, delete a throwaway account in the app and check that its
    object appears under `deletions/`.
-6. Record the **earliest safe backup** on #310: the key of the first backup made
-   after this deploy. Accounts deleted before the deploy have no record, so an
-   older backup would bring them back for good. Those backups expire about 31
-   days after the deploy.
+6. Once the deploy is live and no `database-backup` run is active, start a new
+   one with `railway cron run --service database-backup` and record its key on
+   #310 as the **earliest safe backup**. A run that began before the deploy
+   does not count, even if its key is later. Repeat this step if a rollback
+   ever serves an API version without deletion records. Accounts deleted before
+   the deploy have no record, so an older backup would bring them back for
+   good. Those backups expire about 31 days after the deploy.
 
 ## DNS
 
@@ -494,16 +497,20 @@ are repeated on it. Use a trusted machine with a checkout of `main`, in Bash:
 
 1. Choose an archive no older than the earliest safe backup recorded on #310
    ([Deletion records](#deletion-records), step 6). Never recover from an older one.
-2. Restore it into a new, empty database that nothing else uses. Set
-   `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` to that database,
-   check the printed target, and mark it as restored. `repeat-deletions` refuses
-   an unmarked database, so never run the last command on production.
+2. Export `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE` for a new,
+   empty database that nothing else uses. Check the target the first command
+   prints. The second restores the archive and, only if that succeeds, marks the
+   database as restored. `repeat-deletions` refuses an unmarked database, so
+   never set the mark any other way.
 
    ```bash
    psql --no-psqlrc --command='select current_database(), inet_server_addr()'
+   ```
+
+   ```bash
    pg_restore --dbname="$PGDATABASE" --no-owner --no-privileges \
-     --single-transaction --exit-on-error "$backup_download_dir/database.dump"
-   psql --no-psqlrc --set=ON_ERROR_STOP=1 --set=key="$BACKUP_KEY" <<'SQL'
+     --single-transaction --exit-on-error "$backup_download_dir/database.dump" &&
+     psql --no-psqlrc --set=ON_ERROR_STOP=1 --set=key="$BACKUP_KEY" <<'SQL'
    select format('alter database %I set kavtsya.restored_from = %L',
                  current_database(), :'key') \gexec
    SQL
@@ -523,18 +530,21 @@ are repeated on it. Use a trusted machine with a checkout of `main`, in Bash:
    unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY
    ```
 
-4. Export `DATABASE_URL` for the **same restored database**. Without it, `migrate`
-   uses the checkout's `.env`. Then migrate and repeat the deletions:
+4. Migrate that same database and repeat the deletions. Without `DATABASE_URL`,
+   `migrate` would use the checkout's `.env`:
 
    ```bash
-   pnpm migrate
-   pnpm --silent --filter @kavtsya/api repeat-deletions \
-     < "$recovery_dir/deletions.json"
+   DATABASE_URL=$(node -p 'const e = process.env, q = encodeURIComponent;
+     `postgresql://${q(e.PGUSER)}:${q(e.PGPASSWORD)}@${e.PGHOST}:${e.PGPORT}/${q(e.PGDATABASE)}`') &&
+     export DATABASE_URL &&
+     pnpm migrate &&
+     pnpm --silent --filter @kavtsya/api repeat-deletions \
+       < "$recovery_dir/deletions.json"
    ```
 
-   The second command repeats each deletion and turns café news off for everyone.
-   It also refuses a database with sign-in sessions. Continue only when it exits
-   0. It is safe to run again.
+   This repeats each deletion and turns café news off for everyone.
+   It also refuses a database with sign-in sessions. Continue only when it prints
+   the counts and exits 0. It is safe to run again.
 5. Compare `recorded` with the number of keys in the file. Zero is right only if
    nobody deleted an account in the last 60 days. Then delete the list:
    `rm -r "$recovery_dir"`.
