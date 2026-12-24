@@ -42,6 +42,12 @@ describe("hyphenate", () => {
     expect(parts(w)).toBe(e);
   });
 
+  it("hyphenates a word whose ї or й is a letter plus a combining mark", () => {
+    const word = "Безкофеїновий";
+    expect(parts(word.normalize("NFD"))).toBe(parts(word));
+    expect(parts(word)).toContain("·");
+  });
+
   // iOS shows «Справж / ня» with no hyphen when «Справж-» is too wide.
   it.each([
     ["Справжня", "Спра·в·ж·ня"],

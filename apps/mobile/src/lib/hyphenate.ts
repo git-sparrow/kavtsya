@@ -77,10 +77,12 @@ export function hyphenate(text: string, maxLetters: number): string {
   return text.replace(/\S+/g, (token) =>
     LITERAL.test(token)
       ? token
-      : token.replace(CYRILLIC_WORD, (word) =>
-          letterCount(word) > maxLetters && !BRAND.test(word)
-            ? hyphenateWord(word)
-            : word,
-        ),
+      : token
+          .normalize("NFC")
+          .replace(CYRILLIC_WORD, (word) =>
+            letterCount(word) > maxLetters && !BRAND.test(word)
+              ? hyphenateWord(word)
+              : word,
+          ),
   );
 }

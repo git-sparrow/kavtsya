@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { TextInput } from "react-native";
+import type { GestureResponderEvent, TextInput } from "react-native";
 import { createRoot } from "test-renderer";
 import { afterEach, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "./support/render-hook";
@@ -184,8 +184,15 @@ it("speaks the slot's trailing counter with the label", () => {
   act(() => root.unmount());
 });
 
-it("selects a refused value again on each focus and tap, even after a form failure, until it is edited", async () => {
+it("selects a refused value again on each focus and tap, not after a long press, even after a form failure, until it is edited", async () => {
   const form = open("abc");
+  const at = (timestamp: number) =>
+    ({ nativeEvent: { timestamp } }) as GestureResponderEvent;
+  const press = (ms: number) =>
+    act(() => {
+      form.current.first.onPressIn(at(1000));
+      form.current.first.onPress(at(1000 + ms));
+    });
   const setSelection = vi.fn();
   form.current.first.ref.current = {
     isFocused: () => true,
@@ -209,10 +216,12 @@ it("selects a refused value again on each focus and tap, even after a form failu
   );
   act(() => form.current.first.onFocus());
   expect(setSelection).toHaveBeenCalledTimes(2);
-  act(() => form.current.first.onPress());
+  press(300);
+  expect(setSelection).toHaveBeenCalledTimes(3);
+  press(600);
   expect(setSelection).toHaveBeenCalledTimes(3);
   act(() => form.current.first.onChangeText("d"));
   act(() => form.current.first.onFocus());
-  act(() => form.current.first.onPress());
+  press(300);
   expect(setSelection).toHaveBeenCalledTimes(3);
 });
