@@ -5,6 +5,10 @@ import { deleteAccount, deletionPreview } from "../src/account-deletion";
 import type { Auth } from "../src/auth";
 import { systemClock } from "../src/clock";
 import { createDb, type Database } from "../src/db";
+import {
+  createRuntimeDeletionRecorder,
+  type RecordDeletion,
+} from "../src/deletion-journal";
 import { loadEnv } from "../src/env";
 import { createRuntimeAuth } from "../src/runtime-auth";
 
@@ -13,6 +17,7 @@ class OperatorError extends Error {}
 export async function runDeletion(
   db: Database,
   auth: Auth,
+  recordDeletion: RecordDeletion,
   email: string,
   args: string[],
 ) {
@@ -25,7 +30,16 @@ export async function runDeletion(
       throw new OperatorError(
         "Expected no arguments or --confirm <account-id>.",
       );
-    if (!(await deleteAccount(db, id, systemClock.now(), auth, email)))
+    if (
+      !(await deleteAccount(
+        db,
+        id,
+        systemClock.now(),
+        auth,
+        recordDeletion,
+        email,
+      ))
+    )
       throw new OperatorError(
         "No unique live match for the confirmed ID and email.",
       );
@@ -56,7 +70,13 @@ if (import.meta.main) {
     const pool = new Pool({ connectionString: env.DATABASE_URL });
     try {
       const auth = await createRuntimeAuth(env, pool);
-      const result = await runDeletion(db, auth, email, process.argv.slice(2));
+      const result = await runDeletion(
+        db,
+        auth,
+        createRuntimeDeletionRecorder(env),
+        email,
+        process.argv.slice(2),
+      );
       console.log(JSON.stringify(result, null, 2));
     } finally {
       await Promise.all([pool.end(), db.end()]);

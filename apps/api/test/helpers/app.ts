@@ -7,6 +7,7 @@ import { type Clock, systemClock } from "../../src/clock";
 import type { Database } from "../../src/db";
 import { createPlatformConfig } from "../../src/platform-config";
 import type { PushProvider } from "../../src/push";
+import type { RecordDeletion } from "../../src/deletion-journal";
 import { outbox } from "./testDb";
 
 /**
@@ -43,6 +44,8 @@ export interface MakeAppOptions {
   qrTokenSecret?: string;
   /** Defaults to {@link swallowingPushProvider}. */
   pushProvider?: PushProvider;
+  /** Defaults to recording nothing. */
+  recordDeletion?: RecordDeletion;
 }
 
 /**
@@ -59,6 +62,7 @@ export function makeApp({
   clock = systemClock,
   qrTokenSecret = DEFAULT_QR_TOKEN_SECRET,
   pushProvider = swallowingPushProvider,
+  recordDeletion = async () => {},
 }: MakeAppOptions): Hono<AppEnv> {
   return createApp({
     db,
@@ -66,6 +70,7 @@ export function makeApp({
     auth,
     qrTokenSecret,
     pushProvider,
+    recordDeletion,
     platformConfig: createPlatformConfig(db, clock),
   });
 }

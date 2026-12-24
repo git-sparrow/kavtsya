@@ -394,11 +394,13 @@ test("email deletion uses the registered relay and revokes the Apple token only 
     },
   );
   expect(res.status).toBe(200);
-  const { preview } = await runDeletion(db, auth, relay, []);
+  const { preview } = await runDeletion(db, auth, async () => {}, relay, []);
   const confirm = ["--confirm", preview!.id];
-  await expect(runDeletion(db, auth, email, confirm)).rejects.toThrow();
+  await expect(
+    runDeletion(db, auth, async () => {}, email, confirm),
+  ).rejects.toThrow();
   expect(appleFetch).toHaveBeenCalledTimes(1);
-  await runDeletion(db, auth, relay, confirm);
+  await runDeletion(db, auth, async () => {}, relay, confirm);
   expect(appleFetch).toHaveBeenCalledTimes(2);
   const [url, init] = appleFetch.mock.calls[1]!;
   expect(url).toBe(issuer + "/auth/revoke");

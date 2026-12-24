@@ -18,10 +18,10 @@ function bundlesRunByDeploy(): Set<string> {
   return new Set(names);
 }
 
-test("the deploy runs every built entrypoint except manual account deletion", () => {
+const RUN_BY_HAND = ["delete-account", "repeat-deletions"];
+
+test("the deploy runs every built entrypoint except the ones run by hand", () => {
   const deployed = bundlesRunByDeploy();
-  expect(deployed.has("delete-account")).toBe(false);
-  expect([...deployed, "delete-account"].sort()).toEqual(
-    [...bundleNames].sort(),
-  );
+  expect(RUN_BY_HAND.filter((name) => deployed.has(name))).toEqual([]);
+  expect([...deployed, ...RUN_BY_HAND].sort()).toEqual([...bundleNames].sort());
 });

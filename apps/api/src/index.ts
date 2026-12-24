@@ -4,6 +4,7 @@ import { createApp } from "./app";
 import { assertProductionOrigins } from "./auth";
 import { systemClock } from "./clock";
 import { createDb } from "./db";
+import { createRuntimeDeletionRecorder } from "./deletion-journal";
 import { loadDotEnv, loadEnv } from "./env";
 import { createPlatformConfig } from "./platform-config";
 import { createPushProvider } from "./push";
@@ -25,6 +26,7 @@ const app = createApp({
   // Expo push (#24) — no required env: unauthenticated sends unless the
   // account enables enhanced security (then EXPO_ACCESS_TOKEN applies).
   pushProvider: createPushProvider(),
+  recordDeletion: createRuntimeDeletionRecorder(env),
   // One config reader for the process — its cache lives as long as the app.
   platformConfig: createPlatformConfig(db, systemClock),
 });

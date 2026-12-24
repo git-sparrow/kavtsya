@@ -55,6 +55,10 @@ export default defineRailway(() => {
       APPLE_PRIVATE_KEY: preserve(),
       GOOGLE_WEB_CLIENT_ID: preserve(),
       GOOGLE_IOS_CLIENT_ID: preserve(),
+      DELETIONS_R2_ENDPOINT_URL: preserve(),
+      DELETIONS_R2_BUCKET: preserve(),
+      DELETIONS_R2_ACCESS_KEY_ID: preserve(),
+      DELETIONS_R2_SECRET_ACCESS_KEY: preserve(),
     },
   });
 

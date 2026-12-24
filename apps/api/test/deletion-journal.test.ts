@@ -1,0 +1,68 @@
+import { expect, test, vi } from "vitest";
+import { createDeletionRecorder } from "../src/deletion-journal";
+import { loadEnv } from "../src/env";
+
+const journal = {
+  endpoint: "https://account.eu.r2.cloudflarestorage.com",
+  bucket: "deletions-test",
+  accessKeyId: "access-key",
+  secretAccessKey: "secret-key",
+};
+
+function recorder(result: Response | Error) {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+    if (result instanceof Error) throw result;
+    return result;
+  });
+  return { fetch, record: createDeletionRecorder({ ...journal, fetch }) };
+}
+
+test("stores one signed, empty object named after the account", async () => {
+  const { fetch, record } = recorder(new Response(null));
+  await record("user-1");
+
+  expect(fetch).toHaveBeenCalledTimes(1);
+  const request = fetch.mock.calls[0]![0] as Request;
+  expect(request.method).toBe("PUT");
+  expect(request.url).toBe(
+    "https://account.eu.r2.cloudflarestorage.com/deletions-test/deletions/user-1",
+  );
+  expect(request.headers.get("authorization")).toMatch(
+    /^AWS4-HMAC-SHA256 Credential=access-key\/\d{8}\/auto\/s3\/aws4_request/,
+  );
+  expect(await request.text()).toBe("");
+});
+
+test("fails without leaking credentials when the record is not stored", async () => {
+  await expect(
+    recorder(new Response("secret-key", { status: 403 })).record("user-1"),
+  ).rejects.toThrow(/^Deletion record failed \(HTTP 403\)$/);
+  await expect(
+    recorder(new Error("secret-key")).record("user-1"),
+  ).rejects.toThrow(/^Deletion record failed \(no HTTP status\)$/);
+});
+
+test("production cannot start without the whole journal configuration", () => {
+  const base = {
+    DATABASE_URL: "postgres://localhost/test",
+    BETTER_AUTH_SECRET: "s".repeat(32),
+    QR_TOKEN_SECRET: "q".repeat(32),
+  };
+  const configured = {
+    ...base,
+    DELETIONS_R2_ENDPOINT_URL: journal.endpoint,
+    DELETIONS_R2_BUCKET: journal.bucket,
+    DELETIONS_R2_ACCESS_KEY_ID: journal.accessKeyId,
+    DELETIONS_R2_SECRET_ACCESS_KEY: journal.secretAccessKey,
+  };
+  expect(loadEnv(base).deletionJournal).toBeUndefined();
+  expect(() => loadEnv({ ...base, NODE_ENV: "production" })).toThrow(
+    /DELETIONS_R2_/,
+  );
+  expect(() =>
+    loadEnv({ ...configured, DELETIONS_R2_BUCKET: undefined }),
+  ).toThrow(/DELETIONS_R2_/);
+  expect(
+    loadEnv({ ...configured, NODE_ENV: "production" }).deletionJournal,
+  ).toEqual(journal);
+});

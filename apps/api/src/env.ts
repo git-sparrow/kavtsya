@@ -20,6 +20,11 @@ const envSchema = z.object({
   GOOGLE_IOS_CLIENT_ID: credential.optional(),
   RESEND_API_KEY: z.string().trim().min(1).optional(),
   SIGN_IN_EMAIL_FROM: z.string().trim().min(1).optional(),
+  // Where account deletions are recorded outside the database (ADR 0014).
+  DELETIONS_R2_ENDPOINT_URL: z.url().optional(),
+  DELETIONS_R2_BUCKET: credential.optional(),
+  DELETIONS_R2_ACCESS_KEY_ID: credential.optional(),
+  DELETIONS_R2_SECRET_ACCESS_KEY: credential.optional(),
   DATABASE_URL: z.string().url(),
   PORT: z.coerce.number().int().positive().default(3000),
   // Better Auth signs sessions with this; must be high-entropy (≥32 chars).
@@ -85,6 +90,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
     APPLE_PRIVATE_KEY: privateKey,
     GOOGLE_WEB_CLIENT_ID: webClientId,
     GOOGLE_IOS_CLIENT_ID: iosClientId,
+    DELETIONS_R2_ENDPOINT_URL: endpoint,
+    DELETIONS_R2_BUCKET: bucket,
+    DELETIONS_R2_ACCESS_KEY_ID: accessKeyId,
+    DELETIONS_R2_SECRET_ACCESS_KEY: secretAccessKey,
     ...env
   } = parseEnv(
     envSchema
@@ -117,7 +126,18 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
         (env) =>
           env.NODE_ENV !== "production" || env.DEV_SIGN_IN_CODE === undefined,
         "DEV_SIGN_IN_CODE is forbidden in production",
-      ),
+      )
+      .refine((env) => {
+        const missing = [
+          env.DELETIONS_R2_ENDPOINT_URL,
+          env.DELETIONS_R2_BUCKET,
+          env.DELETIONS_R2_ACCESS_KEY_ID,
+          env.DELETIONS_R2_SECRET_ACCESS_KEY,
+        ].filter((value) => !value).length;
+        return (
+          missing === 0 || (missing === 4 && env.NODE_ENV !== "production")
+        );
+      }, "Set all four DELETIONS_R2_ variables together; production requires them"),
     source,
   );
   return {
@@ -126,6 +146,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
       teamId && keyId && privateKey ? { teamId, keyId, privateKey } : undefined,
     google:
       webClientId && iosClientId ? { webClientId, iosClientId } : undefined,
+    deletionJournal:
+      endpoint && bucket && accessKeyId && secretAccessKey
+        ? { endpoint, bucket, accessKeyId, secretAccessKey }
+        : undefined,
   };
 }
 

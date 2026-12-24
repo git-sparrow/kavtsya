@@ -7,20 +7,22 @@ work_dir=$(mktemp -d)
 prefix="kavtsya-backup-test-$(date +%s)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 image="$prefix:job"
 trusted_image="$prefix:tls"
+api_image="$prefix:api"
 network="$prefix-network"
 source_db="$prefix-source"
 store="$prefix-store"
 job="$prefix-job"
 download="$prefix-download"
+api="$prefix-api"
 endpoint_host=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.eu.r2.cloudflarestorage.com
 cleanup() {
   status=$?
   trap - EXIT
-  for container in "$download" "$job" "$store" "$source_db"; do
+  for container in "$api" "$download" "$job" "$store" "$source_db"; do
     docker rm --force --volumes "$container" >/dev/null 2>&1 || true
   done
   docker network rm "$network" >/dev/null 2>&1 || true
-  docker image rm "$trusted_image" "$image" >/dev/null 2>&1 || true
+  docker image rm "$trusted_image" "$image" "$api_image" >/dev/null 2>&1 || true
   rm -rf -- "$work_dir"
   exit "$status"
 }
@@ -29,6 +31,7 @@ trap 'exit 143' TERM
 trap 'exit 130' INT
 
 docker build --file ops/backup/Dockerfile --tag "$image" .
+docker build --file apps/api/Dockerfile --tag "$api_image" .
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
   -subj "/CN=$endpoint_host" -addext "subjectAltName=DNS:$endpoint_host" \
   -keyout "$work_dir/server.key" -out "$work_dir/server.crt" >/dev/null 2>&1
@@ -99,6 +102,34 @@ docker run --name "$download" --network "$network" \
 docker cp "$download:/tmp/database.dump" "$work_dir/database.dump"
 ARCHIVE_FILE="$work_dir/database.dump" bash scripts/backup/restore-drill.sh
 
+# Runs one of the API's operator commands, with stdin, against the given database.
+api_command() {
+  local database=$1
+  shift
+  docker create --interactive --name "$api" --network "$network" \
+    --env NODE_ENV=test --env NODE_EXTRA_CA_CERTS=/tmp/server.crt \
+    --env "DATABASE_URL=postgresql://backup:synthetic%40password@$source_db:5432/$database?sslmode=disable" \
+    --env BETTER_AUTH_SECRET=synthetic-auth-secret-at-least-32-chars \
+    --env QR_TOKEN_SECRET=synthetic-qr-secret-at-least-32-chars \
+    --env "DELETIONS_R2_ENDPOINT_URL=https://$endpoint_host" --env DELETIONS_R2_BUCKET=deletions-test \
+    --env DELETIONS_R2_ACCESS_KEY_ID=synthetic-access --env DELETIONS_R2_SECRET_ACCESS_KEY=synthetic-secret \
+    "$api_image" node "$@" >/dev/null
+  docker cp "$work_dir/server.crt" "$api:/tmp/server.crt"
+  docker start --attach --interactive "$api"
+  docker rm "$api" >/dev/null
+}
+
+# Deleted after the backup: the archive still holds the account, the journal its id.
+chmod 0644 "$work_dir/server.crt"
+printf 'customer@backup.test\n' | api_command coffee dist/delete-account.mjs --confirm backup-customer
+docker run --rm --network "$network" \
+  --env AWS_DEFAULT_REGION=auto --env AWS_EC2_METADATA_DISABLED=true \
+  --env AWS_ACCESS_KEY_ID=synthetic-read-access --env AWS_SECRET_ACCESS_KEY=synthetic-read-secret \
+  --env AWS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt --entrypoint aws \
+  "$trusted_image" --endpoint-url "https://$endpoint_host" s3api list-objects-v2 \
+  --bucket deletions-test --prefix deletions/ --query 'Contents[].Key' --output json \
+  > "$work_dir/deletions.json"
+
 docker exec "$source_db" createdb --username=backup restored
 docker cp "$work_dir/database.dump" "$source_db:/tmp/database.dump"
 docker exec "$source_db" pg_restore -U backup -d restored --no-owner --no-privileges --single-transaction /tmp/database.dump
@@ -122,6 +153,26 @@ begin
     raise exception 'Foreign key did not reject missing Customer';
   exception when foreign_key_violation then null;
   end;
+end $$;
+SQL
+
+api_command restored dist/repeat-deletions.mjs < "$work_dir/deletions.json"
+docker exec -i "$source_db" psql -U backup -d restored --set=ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+  if exists (select 1 from "user" where email = 'customer@backup.test')
+    or not exists (select 1 from "user" where id = 'backup-customer' and deleted_at is not null) then
+    raise exception 'The deleted account came back';
+  end if;
+  if not exists (select 1 from "user" where id = 'backup-owner' and deleted_at is null) then
+    raise exception 'An account nobody deleted is gone';
+  end if;
+  if exists (select 1 from "user" where push_consent) then
+    raise exception 'Café news consent survived the restore';
+  end if;
+  if (select count(*) from purchases) <> 3 then
+    raise exception 'The ledger changed';
+  end if;
 end $$;
 SQL
 printf 'backup integration complete (local TLS S3 stand-in, not Cloudflare R2)\n'

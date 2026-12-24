@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import type { Pool } from "pg";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import {
   cafeBalancesResponseSchema,
   deletionPreviewSchema,
@@ -32,6 +32,10 @@ import { setupTestAuth, setupTestDb } from "./helpers/testDb";
 let db: Database;
 let auth: Auth;
 let pool: Pool;
+let recorded: string[] = [];
+const record = async (userId: string) => {
+  recorded.push(userId);
+};
 
 beforeAll(async () => {
   db = await setupTestDb();
@@ -44,11 +48,12 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  recorded = [];
   await db`truncate "user", "session", "account", "verification", cafes cascade`;
 });
 
 function app() {
-  return makeApp({ db, auth });
+  return makeApp({ db, auth, recordDeletion: record });
 }
 
 function registerCafe(name: string, cookie: string): Promise<string> {
@@ -142,6 +147,34 @@ test("deletion scrubs PII but keeps the account's ledger rows", async () => {
     select 1 from "account" where "userId" = ${customerId}
   `;
   expect(identities).toHaveLength(0);
+});
+
+test("an account that cannot be recorded is not deleted, and a retry deletes it", async () => {
+  const cookie = await signUp(app(), "leaver@example.com");
+  const failing = makeApp({
+    db,
+    auth,
+    recordDeletion: async () => {
+      throw new Error("R2 is down");
+    },
+  });
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const refused = await failing.request("/api/me", {
+    method: "DELETE",
+    headers: { cookie },
+  });
+  log.mockRestore();
+
+  expect(refused.status).toBe(500);
+  const live = await db<{ id: string }[]>`
+    select "id" from "user"
+    where "email" = 'leaver@example.com' and "deleted_at" is null
+  `;
+  expect(live).toHaveLength(1);
+  expect((await preview(cookie)).cafes).toEqual([]);
+
+  expect((await deleteMe(cookie)).status).toBe(204);
+  expect(recorded).toEqual([live[0]!.id]);
 });
 
 test("another Customer's balance at the same Café is untouched", async () => {
@@ -373,22 +406,30 @@ test("email deletion previews Café closures and cannot follow an address to a r
   const cafeId = await registerCafe("Ранок", owner);
   const guest = await signUp(app(), "guest@example.com");
   await earn(cafeId, owner, guest);
-  const result = await runDeletion(db, auth, email, []);
+  const result = await runDeletion(db, auth, record, email, []);
   expect(result).toMatchObject({
     preview: { email, id: expect.any(String), createdAt: expect.any(Date) },
     cafesToArchive: [{ cafeId, cafeName: "Ранок", affectedCustomers: 1 }],
   });
   const id = result.preview!.id;
   const confirm = ["--confirm", id];
-  await expect(runDeletion(db, auth, email, ["--confirm"])).rejects.toThrow();
-  await expect(runDeletion(db, auth, email, ["--yes", id])).rejects.toThrow();
   await expect(
-    runDeletion(db, auth, "guest@example.com", confirm),
+    runDeletion(db, auth, record, email, ["--confirm"]),
+  ).rejects.toThrow();
+  await expect(
+    runDeletion(db, auth, record, email, ["--yes", id]),
+  ).rejects.toThrow();
+  await expect(
+    runDeletion(db, auth, record, "guest@example.com", confirm),
   ).rejects.toThrow();
   expect((await preview(owner)).cafes).toEqual(result.cafesToArchive);
   await db`insert into push_tokens (user_id, device_id, token) values (${id}, 'device', 'push')`;
 
-  expect(await runDeletion(db, auth, email, confirm)).toEqual({ deleted: id });
+  expect(recorded).toEqual([]);
+  expect(await runDeletion(db, auth, record, email, confirm)).toEqual({
+    deleted: id,
+  });
+  expect(recorded).toEqual([id]);
   expect(
     await db`select id from "user" where id = ${id} and deleted_at is not null`,
   ).toHaveLength(1);
@@ -399,21 +440,21 @@ test("email deletion previews Café closures and cannot follow an address to a r
     await db`select id from push_tokens where user_id = ${id}`,
   ).toHaveLength(0);
   expect((await deleteMe(owner)).status).toBe(401);
-  await expect(runDeletion(db, auth, email, confirm)).rejects.toThrow();
+  await expect(runDeletion(db, auth, record, email, confirm)).rejects.toThrow();
   const replacement = await signUp(app(), email);
-  await expect(runDeletion(db, auth, email, confirm)).rejects.toThrow();
+  await expect(runDeletion(db, auth, record, email, confirm)).rejects.toThrow();
   expect((await preview(replacement)).cafes).toEqual([]);
 });
 
 test("a case-ambiguous mailbox blocks both preview and a previously confirmed ID", async () => {
   const email = "owner@example.com";
   const owner = await signUp(app(), email);
-  const { preview: account } = await runDeletion(db, auth, email, []);
+  const { preview: account } = await runDeletion(db, auth, record, email, []);
   await db`insert into "user" (id, name, email, "emailVerified")
     values ('other', 'Other', 'Owner@example.com', true)`;
-  await expect(runDeletion(db, auth, email, [])).rejects.toThrow();
+  await expect(runDeletion(db, auth, record, email, [])).rejects.toThrow();
   await expect(
-    runDeletion(db, auth, email, ["--confirm", account!.id]),
+    runDeletion(db, auth, record, email, ["--confirm", account!.id]),
   ).rejects.toThrow();
   expect((await preview(owner)).cafes).toEqual([]);
 });
@@ -433,8 +474,9 @@ test("the tombstone claim is idempotent at the module seam", async () => {
 
   const first = new Date("2026-07-27T10:00:00.000Z");
   const second = new Date("2026-07-28T10:00:00.000Z");
-  await deleteAccount(db, ownerRow!.id, first, auth);
-  await deleteAccount(db, ownerRow!.id, second, auth);
+  await deleteAccount(db, ownerRow!.id, first, auth, record);
+  await deleteAccount(db, ownerRow!.id, second, auth, record);
+  expect(recorded).toEqual([ownerRow!.id]);
 
   // The second call found nothing to claim, so neither timestamp moved…
   const [user] = await db<{ deleted_at: Date }[]>`

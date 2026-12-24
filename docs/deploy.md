@@ -212,6 +212,34 @@ together on Railway’s `api` service. Enable Apple before Google in production.
 
 Check `GET /api/sign-in/providers` after deployment.
 
+### Deletion records
+
+The API writes the id of every deleted account to its own private R2 bucket,
+so that a restored backup cannot bring the account back
+([ADR 0014](adr/0014-account-deletion-anonymize-not-cascade.md)). Production
+does not start without the four variables below, and Railway then keeps the
+previous version serving. Set them before merging the change that needs them.
+
+1. Create a **private** bucket `kavtsya-deletions` with **EU jurisdiction**.
+   Keep `r2.dev` and custom-domain access disabled. A separate bucket keeps the
+   API's token away from the database backups, because R2 has no write-only
+   token ([R2 tokens](https://developers.cloudflare.com/r2/api/tokens/), read
+   2026-12-24).
+2. Set a lifecycle rule for prefix `deletions/` to expire objects after
+   **60 days**. A record has to outlive every backup made before the deletion,
+   so keep this well above the backups' 30 days.
+3. Create two tokens scoped to this bucket: **Object Read & Write** for the API,
+   and **Object Read-only** for recovery. Keep the second off Railway.
+4. Set `DELETIONS_R2_BUCKET`, `DELETIONS_R2_ENDPOINT_URL`
+   (`https://<account-id>.eu.r2.cloudflarestorage.com`),
+   `DELETIONS_R2_ACCESS_KEY_ID` and `DELETIONS_R2_SECRET_ACCESS_KEY` on the
+   `api` service, then seal the secret.
+5. After the deploy, delete a throwaway account in the app and check that its
+   object appears under `deletions/`.
+
+Accounts deleted before this first deploy have no record. Backups that still
+hold them expire about 31 days after it.
+
 ## DNS
 
 `api.kavtsya.com` is a CNAME in Cloudflare to the target Railway shows for the
@@ -447,7 +475,8 @@ If forcibly killed, remove only this task's `kavtsya-restore-*` container and vo
 For local verification and CI, run `bash scripts/backup/integration.sh`. It builds
 the backup image, runs the app's migration SQL on a disposable database, uploads
 synthetic Ukrainian data with the real AWS CLI to a local TLS S3 stand-in, and
-restores the uploaded bytes. It checks UTF-8 data, session exclusion, the ledger,
+restores the uploaded bytes. It then deletes an account after the backup and
+repeats that deletion on the restored copy. It checks UTF-8 data, session exclusion, the ledger,
 foreign-key enforcement, and sequence state. Every resource has a unique task
 name. This command never contacts R2 or a production database.
 
@@ -458,11 +487,33 @@ time interval and complete the isolated drill, comparing counts and migration
 inventory with the incident's expected state. Never overwrite the live database
 to test a restore.
 
-A restored snapshot can reintroduce deleted-account data and stale push consent.
-No independent deletion or consent journal currently exists. **Keep any recovered
-database offline** until an independent deletion and consent recovery design has
-been implemented and rehearsed. The omitted auth sessions do not solve that gap.
-Track this prerequisite on #310. A complete production recovery procedure also
+A restored snapshot brings back accounts deleted after it and café-news consent
+withdrawn after it. **Keep any recovered database offline** until the deletions
+are repeated on it:
+
+1. With the read-only token for the [deletion records](#deletion-records), entered
+   as in "Verify a downloaded archive", list them:
+
+   ```bash
+   AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true AWS_PAGER= \
+     AWS_CONFIG_FILE=/dev/null AWS_SHARED_CREDENTIALS_FILE=/dev/null \
+     aws --endpoint-url "$R2_ENDPOINT_URL" s3api list-objects-v2 \
+     --bucket kavtsya-deletions --prefix deletions/ \
+     --query 'Contents[].Key' --output json > deletions.json
+   ```
+
+2. Migrate the restored database to this checkout's schema.
+3. With `DATABASE_URL` set to the restored database, run
+   `node dist/repeat-deletions.mjs < deletions.json` from the API image, or
+   `pnpm --silent --filter @kavtsya/api repeat-deletions < deletions.json` from
+   a checkout. It repeats each deletion, turns café news off for everyone, and
+   refuses a database that already has sign-in sessions. Continue only when it
+   exits 0. It is safe to run again.
+4. Compare `recorded` with the number of keys in `deletions.json`. Zero is right
+   only if nobody deleted an account in the last 60 days.
+
+`scripts/backup/integration.sh` rehearses these steps against a local stand-in.
+A production recovery has not been rehearsed. It also
 needs a rehearsed private-network route to restore into a separate database,
 recreate roles and secrets, validate the app there, and repoint all services.
 These prerequisites must pass before the maintainer can accept traffic or resume

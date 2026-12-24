@@ -1,12 +1,15 @@
-"""Local TLS PUT/HEAD/GET byte store; deliberately does not implement R2 authorization."""
+"""Local TLS PUT/HEAD/GET/list byte store; deliberately does not implement R2 authorization."""
 
 import hashlib
 import http.server
 import pathlib
 import ssl
+import urllib.parse
+import xml.sax.saxutils
 
 store = pathlib.Path("/tmp/objects")
 store.mkdir()
+paths = set()
 
 
 def read_chunks(stream):
@@ -56,12 +59,31 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         self.object_file().write_bytes(data)
+        paths.add(urllib.parse.unquote(self.path))
         self.send_response(200)
         self.send_header("ETag", '"standin"')
         self.send_header("Content-Length", "0")
         self.end_headers()
 
+    def list_objects(self, url):
+        query = urllib.parse.parse_qs(url.query)
+        prefix = f"{url.path}/{query.get('prefix', [''])[0]}"
+        keys = sorted(path[len(url.path) + 1:] for path in paths if path.startswith(prefix))
+        contents = "".join(
+            f"<Contents><Key>{xml.sax.saxutils.escape(key)}</Key></Contents>" for key in keys
+        )
+        body = f"<ListBucketResult><IsTruncated>false</IsTruncated>{contents}</ListBucketResult>".encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/xml")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
+        url = urllib.parse.urlsplit(self.path)
+        if "list-type=2" in url.query:
+            self.list_objects(url)
+            return
         file = self.object_file()
         if not file.exists():
             self.send_error(404)
