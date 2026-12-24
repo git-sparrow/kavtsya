@@ -64,20 +64,33 @@ it("sends once and submits the eighth digit automatically", async () => {
 
 it("counts down before resending and lets the Customer correct the address", async () => {
   const result = await begin();
-  act(() => vi.advanceTimersByTime(29000));
+  expect(result.current.seconds).toBe(30);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.seconds).toBe(29);
+  act(() => vi.advanceTimersByTime(28000));
   expect(result.current.seconds).toBe(1);
   await act(async () => {
     await result.current.send();
   });
   expect(send).toHaveBeenCalledTimes(1);
   act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.seconds).toBe(0);
   await act(async () => {
     await result.current.send();
   });
   expect(send).toHaveBeenCalledTimes(2);
   expect(result.current.seconds).toBe(30);
+  act(() => vi.advanceTimersByTime(5000));
+  expect(result.current.seconds).toBe(25);
   act(() => result.current.changeEmail());
   expect(result.current.state.step).toBe("email");
+  act(() => vi.advanceTimersByTime(60000));
+  await act(async () => {
+    await result.current.send();
+  });
+  expect(result.current.seconds).toBe(30);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(result.current.seconds).toBe(29);
 });
 
 it.each([

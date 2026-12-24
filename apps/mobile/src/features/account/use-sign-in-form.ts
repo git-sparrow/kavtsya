@@ -54,8 +54,8 @@ function useSubmission<State>(initial: State) {
   };
 }
 
-function remainingSeconds(resendAt: number) {
-  return Math.max(0, Math.ceil((resendAt - Date.now()) / 1000));
+function remainingSeconds(resendAt: number, now: number) {
+  return Math.max(0, Math.ceil((resendAt - now) / 1000));
 }
 
 export function useSignInForm() {
@@ -64,9 +64,11 @@ export function useSignInForm() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [lastAction, setLastAction] = useState<SignInAction>();
-  const [, setClock] = useState(0);
+  // The clock is state because the React Compiler caches a `Date.now()` read
+  // during render, which freezes the countdown (#629).
+  const [now, setNow] = useState(0);
   const resendAt = state.step === "code" ? state.resendAt : 0;
-  const seconds = remainingSeconds(resendAt);
+  const seconds = remainingSeconds(resendAt, now);
 
   const form = useForm<"email" | "code">({
     values: { email, code },
@@ -77,8 +79,9 @@ export function useSignInForm() {
   useEffect(() => {
     if (!resendAt) return;
     const timer = setInterval(() => {
-      setClock(Date.now());
-      if (!remainingSeconds(resendAt)) clearInterval(timer);
+      const tick = Date.now();
+      setNow(tick);
+      if (!remainingSeconds(resendAt, tick)) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
   }, [resendAt]);
@@ -96,7 +99,11 @@ export function useSignInForm() {
   function send() {
     if (inert("send") || (state.step !== "email" && state.step !== "code"))
       return;
-    if (state.step === "code" && remainingSeconds(state.resendAt) > 0) return;
+    if (
+      state.step === "code" &&
+      remainingSeconds(state.resendAt, Date.now()) > 0
+    )
+      return;
     const address = state.step === "email" ? email.trim() : state.email;
     setLastAction("send");
     return form.submit(async () => {
@@ -115,10 +122,12 @@ export function useSignInForm() {
           }
           sent = true;
           setCode("");
+          const sentAt = Date.now();
+          setNow(sentAt);
           return {
             step: "code",
             email: address,
-            resendAt: Date.now() + SIGN_IN_RESEND_SECONDS * 1000,
+            resendAt: sentAt + SIGN_IN_RESEND_SECONDS * 1000,
           };
         },
         () => state,
