@@ -76,6 +76,8 @@ describe("hyphenate", () => {
     "пошта@приклад.укр",
     "https://kavtsya.com/privacy/",
     "kavtsya.com",
+    "/меню/Капучино",
+    "https://localhost/винагороди",
     "Київський.укр".normalize("NFD"),
     "₴390/міс",
     "30-денний",

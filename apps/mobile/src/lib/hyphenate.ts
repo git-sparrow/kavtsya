@@ -1,7 +1,7 @@
 export const SOFT_HYPHEN = "\u00AD";
 
 /** Codes, emails, URLs and file names: copied or dictated exactly, so never split. */
-const LITERAL = /[\d@\\_]|\p{L}\.\p{L}/u;
+const LITERAL = /[\d@\\_]|^\/|:\/\/|\p{L}\.\p{L}/u;
 const CYRILLIC_WORD =
   /(?<![\p{L}\p{M}])\p{Script=Cyrillic}[\p{Script=Cyrillic}'’ʼ\u0301]*(?![\p{L}\p{M}])/gu;
 /** The brand stays whole in every case form. */
