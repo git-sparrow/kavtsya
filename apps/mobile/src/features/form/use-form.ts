@@ -114,11 +114,14 @@ export function useForm<K extends string>({
   }
 
   function apply(outcome: SubmitOutcome<K>) {
-    if ("ok" in outcome) edited.current.clear();
+    if ("ok" in outcome) {
+      edited.current.clear();
+      refused.current.clear();
+    }
     if ("field" in outcome) {
       pending.current = outcome;
       if (outcome.selectAll) refused.current.add(outcome.field);
-    } else refused.current.clear();
+    }
     dispatch({ type: "result", outcome });
   }
 

@@ -184,7 +184,7 @@ it("speaks the slot's trailing counter with the label", () => {
   act(() => root.unmount());
 });
 
-it("selects a refused value again on each focus until it is edited", async () => {
+it("selects a refused value again on each focus, even after a form failure, until it is edited", async () => {
   const form = open("abc");
   const setSelection = vi.fn();
   form.current.first.ref.current = {
@@ -204,7 +204,12 @@ it("selects a refused value again on each focus until it is edited", async () =>
   act(() => form.current.first.onBlur());
   act(() => form.current.first.onFocus());
   expect(setSelection).toHaveBeenCalledExactlyOnceWith(0, 3);
+  await act(() =>
+    form.current.submit(async () => ({ form: { title: "Збій" } })),
+  );
+  act(() => form.current.first.onFocus());
+  expect(setSelection).toHaveBeenCalledTimes(2);
   act(() => form.current.first.onChangeText("d"));
   act(() => form.current.first.onFocus());
-  expect(setSelection).toHaveBeenCalledOnce();
+  expect(setSelection).toHaveBeenCalledTimes(2);
 });

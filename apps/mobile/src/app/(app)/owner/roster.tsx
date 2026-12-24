@@ -2,7 +2,12 @@ import type { RosterBoardResponse, RosterMemberEntry } from "@kavtsya/shared";
 import { formatMemberCode } from "@kavtsya/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
@@ -302,14 +307,25 @@ export default function OwnerRoster() {
   );
 }
 
+/** «WWWW-» in Manrope Bold: 4.322 em by the font file (2026-12-24), rounded up. */
+const WIDEST_GROUP_EM = 4.33;
+
 /**
  * One `Text`, so the whole code can be selected and copied. At the
- * accessibility text sizes each group takes its own line, at a size that fits it
- * whole; entry strips the copied line break (`normalizeMemberCode`).
+ * accessibility text sizes each group takes its own line, at a size that fits
+ * the widest group whole; entry strips the copied line break
+ * (`normalizeMemberCode`).
  */
 function PosterCode({ code }: { code: string }) {
   const t = useTheme();
   const large = useLargeText();
+  const { width, fontScale } = useWindowDimensions();
+  const letterSpacing = 2;
+  const normal = t.font.size["2xl"];
+  const card = width - 2 * (t.space[6] + t.space[5] + 1);
+  // Android scales letter spacing with the text, up to its maximum of 2.0.
+  const letters = card - 5 * letterSpacing * 2;
+  const fitting = letters / (WIDEST_GROUP_EM * fontScale);
   const formatted = formatMemberCode(code);
   return (
     <Text
@@ -317,9 +333,9 @@ function PosterCode({ code }: { code: string }) {
       testID="roster.poster-code"
       accessibilityLabel={formatted}
       style={{
-        fontSize: large ? t.font.size.lg : t.font.size["2xl"],
+        fontSize: large ? Math.min(normal, fitting) : normal,
         fontVariant: ["tabular-nums"],
-        letterSpacing: 2,
+        letterSpacing,
         fontFamily: fontFamily.body.bold,
         color: t.c.foreground,
       }}
