@@ -183,3 +183,28 @@ it("speaks the slot's trailing counter with the label", () => {
   );
   act(() => root.unmount());
 });
+
+it("selects a refused value again on each focus until it is edited", async () => {
+  const form = open("abc");
+  const setSelection = vi.fn();
+  form.current.first.ref.current = {
+    isFocused: () => true,
+    setSelection,
+  } as unknown as TextInput;
+  act(() => form.current.first.onFocus());
+  expect(setSelection).not.toHaveBeenCalled();
+  await act(() =>
+    form.current.submit(async () => ({
+      field: "first",
+      error: "Повтори.",
+      selectAll: true,
+    })),
+  );
+  setSelection.mockClear();
+  act(() => form.current.first.onBlur());
+  act(() => form.current.first.onFocus());
+  expect(setSelection).toHaveBeenCalledExactlyOnceWith(0, 3);
+  act(() => form.current.first.onChangeText("d"));
+  act(() => form.current.first.onFocus());
+  expect(setSelection).toHaveBeenCalledOnce();
+});

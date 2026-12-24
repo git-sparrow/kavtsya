@@ -38,6 +38,7 @@ vi.mock("@/theme", async () => {
 const { Text } = await import("@/components/text");
 const { BackHeader } = await import("@/components/back-header");
 const { ListRow } = await import("@/components/list-row");
+const { RadioCard } = await import("@/components/radio-card");
 const { Wordmark } = await import("@/components/wordmark");
 
 const NORMAL = 1;
@@ -95,9 +96,14 @@ describe("reflow at the accessibility text sizes", () => {
   const header = <BackHeader title="Налаштування" testID="back" />;
   const row = <ListRow icon="user" title="Зміни" onPress={() => {}} />;
 
+  const radio = (
+    <RadioCard label="Фіксована знижка" selected={false} onPress={() => {}} />
+  );
+
   it.each([
     ["the Back title", header],
     ["a list row's text", row],
+    ["a radio card's label", radio],
   ])("gives %s the full width", (_name, element) => {
     const text = (scale: number) => byType(render(scale, element), "text")[0];
     expect(rowsAround(text(NORMAL))).toHaveLength(1);

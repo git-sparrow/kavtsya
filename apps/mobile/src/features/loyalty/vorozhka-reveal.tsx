@@ -9,6 +9,7 @@ import { Berehynia } from "@/components/berehynia";
 import { Button } from "@/components/button";
 import { EdgeFade } from "@/components/edge-fade";
 import { Circle, Defs, RadialGradient, Stop, Svg } from "@/components/svg";
+import { useLargeText } from "@/components/screen-context";
 import { Heading, Text } from "@/components/text";
 import { VorozhkaCup } from "@/components/vorozhka-cup";
 import { ThemeProvider, fontFamily, useTheme } from "@/theme";
@@ -55,6 +56,7 @@ function RevealBody({
 }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const large = useLargeText();
   const ready = isRedemptionReady(fortune);
   // 1l: «Отримати Винагороду» opens the redemption sheet right here (over the
   // dark reveal, so it renders as the dark 1q sheet); closing it ends the reveal.
@@ -96,7 +98,7 @@ function RevealBody({
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
-          <Berehynia size={15} />
+          {large ? null : <Berehynia size={15} />}
           <Text
             accessibilityRole="header"
             style={{
@@ -108,7 +110,7 @@ function RevealBody({
           >
             ВОРОЖКА
           </Text>
-          <Berehynia size={15} />
+          {large ? null : <Berehynia size={15} />}
         </View>
         <Text
           style={{
@@ -187,6 +189,8 @@ function RevealBody({
 /** The fortune in serif guillemets, its lead phrase in `primary` (1k). */
 function FortuneText({ text }: { text: string }) {
   const t = useTheme();
+  const large = useLargeText();
+  const fontSize = 24;
   // Lead = up to the first comma / em-dash / period; the rest stays in body ink.
   const match = text.match(/^([^,—.]*)(.*)$/s);
   const lead = match ? match[1] : text;
@@ -195,15 +199,15 @@ function FortuneText({ text }: { text: string }) {
     <Text
       style={{
         fontFamily: fontFamily.display.semibold,
-        fontSize: 24,
-        lineHeight: 24 * 1.38,
+        fontSize,
+        lineHeight: fontSize * 1.38,
         color: t.c.foreground,
         textAlign: "center",
-        maxWidth: 260,
+        maxWidth: large ? undefined : 260,
         marginTop: 20,
       }}
     >
-      «<Text style={{ color: t.c.primary }}>{lead}</Text>
+      «<Text style={{ fontSize, color: t.c.primary }}>{lead}</Text>
       {rest}»
     </Text>
   );

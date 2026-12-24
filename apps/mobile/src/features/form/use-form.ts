@@ -44,6 +44,7 @@ export function useForm<K extends string>({
   );
   const edited = useRef(new Set<K>());
   const pending = useRef<{ field: K; selectAll?: boolean } | null>(null);
+  const refused = useRef(new Set<K>());
   const validate = (k: K, value = values[k]) => rules[k]?.(value);
   function error(k: K) {
     return state.server[k] ?? (state.shown.has(k) ? validate(k) : undefined);
@@ -66,7 +67,7 @@ export function useForm<K extends string>({
     } else {
       announce(fieldErrorLabel(label, message));
     }
-    if (request.selectAll) node?.setSelection(0, values[k].length);
+    if (request.selectAll) selectAll(k);
     groupRef.current?.revealAfterFailedSubmit();
   });
 
@@ -75,6 +76,10 @@ export function useForm<K extends string>({
     const { title, detail } = state.formError;
     announce(detail ? `${title}. ${detail}` : title);
   }, [state.formError]);
+
+  function selectAll(k: K) {
+    fields[k].ref.current?.setSelection(0, values[k].length);
+  }
 
   function field<R>(k: K, setValue: (v: string) => R) {
     const label = labels[k];
@@ -85,8 +90,13 @@ export function useForm<K extends string>({
       error: error(k),
       onChangeText(value: string) {
         edited.current.add(k);
+        refused.current.delete(k);
         dispatch({ type: "edit", field: k, invalid: !!validate(k, value) });
         return setValue(value);
+      },
+      // The reveal may have closed the keyboard and dropped the selection.
+      onFocus() {
+        if (refused.current.has(k)) selectAll(k);
       },
       onBlur() {
         const message = validate(k);
@@ -105,7 +115,10 @@ export function useForm<K extends string>({
 
   function apply(outcome: SubmitOutcome<K>) {
     if ("ok" in outcome) edited.current.clear();
-    if ("field" in outcome) pending.current = outcome;
+    if ("field" in outcome) {
+      pending.current = outcome;
+      if (outcome.selectAll) refused.current.add(outcome.field);
+    } else refused.current.clear();
     dispatch({ type: "result", outcome });
   }
 
@@ -124,6 +137,7 @@ export function useForm<K extends string>({
   }
   function resetField(field: K) {
     edited.current.delete(field);
+    refused.current.delete(field);
     dispatch({ type: "edit", field, invalid: false });
   }
   return {
