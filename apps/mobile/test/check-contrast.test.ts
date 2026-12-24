@@ -423,6 +423,67 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
       /cannot measure `headerTintColor`/,
     ],
     [
+      "options a wrapper forwards",
+      "app/(app)/_layout.tsx",
+      [
+        ["<Stack ", "<AppStack "],
+        [
+          "export default function",
+          `function AppStack(props) { return <Stack {...props} />; }
+           export default function`,
+        ],
+        ["headerShown: false", 'headerTintColor: "#ffffff"'],
+      ],
+      /cannot measure `headerTintColor`/,
+    ],
+    [
+      "a colour assigned in a case before the last",
+      card,
+      [
+        [
+          hooks,
+          `${hooks}
+           let ink;
+           switch (value) {
+             case 1: ink = t.c.background; break;
+             case 2: ink = t.c.foreground; break;
+             default: ink = t.c.foreground;
+           }`,
+        ],
+        [label, "color: ink"],
+      ],
+      /^background on surface/,
+    ],
+    [
+      "a colour assigned in a try that a catch replaces",
+      card,
+      [
+        [
+          hooks,
+          `${hooks}
+           let ink;
+           try { ink = t.c.background; } catch { ink = t.c.foreground; }`,
+        ],
+        [label, "color: ink"],
+      ],
+      /^background on surface/,
+    ],
+    [
+      "a return in a finally",
+      card,
+      [
+        [
+          hooks,
+          `${hooks}
+           function ink() {
+             try { return t.c.foreground; } finally { return t.c.background; }
+           }`,
+        ],
+        [label, "color: ink()"],
+      ],
+      /^background on surface/,
+    ],
+    [
       "a write to a style",
       card,
       [
@@ -480,6 +541,15 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
         case "quiet": return t.c["text-secondary"];
         default: return t.c.foreground;
       }`,
+    "assignments in a switch": `
+      let ink;
+      switch (variant) {
+        case "primary": ink = t.c["primary-foreground"]; break;
+        case "danger": ink = dangerLabel; break;
+        case "quiet": ink = t.c["text-secondary"]; break;
+        default: ink = t.c.foreground;
+      }
+      return ink;`,
     "a reassigned variable": `
       let ink = t.c.foreground;
       if (isPrimary) ink = t.c["primary-foreground"];
@@ -487,6 +557,26 @@ describe("text pairs found in the code", { timeout: 30_000 }, () => {
       else if (isQuiet) ink = t.c["text-secondary"];
       return ink;`,
   };
+  it("finds the same pairs when Surface picks its look with a switch", () => {
+    const file = "components/surface.tsx";
+    const sources = readSources();
+    const source = sources.get(file) ?? "";
+    const { pairs } = findTextPairs(sources);
+    const switched = source
+      .replace(
+        'if (emphasis === "reward") {',
+        'switch (emphasis) { case "reward":',
+      )
+      .replace('} else if (emphasis === "promise") {', 'break; case "promise":')
+      .replace(/\} else \{(\s+treatment)/, "break; default:$1");
+    expect(switched).toContain("default:");
+    const after = findTextPairs(sources.set(file, switched));
+    expect(after.problems).toEqual([]);
+    const names = (found: typeof pairs) =>
+      new Set(found.map((p) => `${p.theme} ${p.fg} ${p.bg} ${p.at}`));
+    expect(names(after.pairs)).toEqual(names(pairs));
+  });
+
   it.each(Object.entries(pick))(
     "accepts a button label chosen by %s",
     (_name, body) => {

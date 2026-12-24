@@ -104,6 +104,9 @@ const chain = (alts, next) =>
 
 const both = (as, bs) =>
   as.flatMap((a) => bs.map((b) => join(a, b)).filter(Boolean));
+/** The alternatives of `alts` that fit any of `conditions`. */
+const given = (alts, conditions) =>
+  alts.flatMap(({ v, c }) => both([c], conditions).map((c) => ({ v, c })));
 const when = (conditions, alts) =>
   conditions.flatMap((c) => chain([{ v: null, c }], () => alts));
 const isNothing = (v) =>
@@ -226,6 +229,10 @@ export function findTextPairs(sources) {
           chain(whole(), (from) =>
             always({
               kind: "object",
+              names: () =>
+                (from.names?.() ?? [null]).filter(
+                  (key) => !taken.includes(key),
+                ),
               get: (key) => (taken.includes(key) ? NOTHING : read1(from, key)),
             }),
           ),
@@ -243,46 +250,39 @@ export function findTextPairs(sources) {
     }
   }
 
-  /** When the `if`s around `node`, up to its function, let it run, and when not. */
-  function conditionsAround(node, env) {
-    const steps = [];
-    let at = node;
-    for (
-      ;
-      at.parent && !ts.isFunctionLike(at) && at !== env.block;
-      at = at.parent
-    )
-      if (ts.isIfStatement(at.parent) && at !== at.parent.expression) {
-        const [yes, no] = test(at.parent.expression, scopeAt(at.parent, env));
-        steps.unshift(at === at.parent.thenStatement ? [yes, no] : [no, yes]);
-      } else if (ts.isIterationStatement(at.parent, false))
-        steps.unshift([[ANYTIME], [ANYTIME]]);
-    // A nested function may never run.
-    if (ts.isFunctionLike(at)) steps.unshift([[ANYTIME], [ANYTIME]]);
-    return steps.reduce(
-      ([runs, not], [yes, no]) => [
-        both(runs, yes),
-        [...not, ...both(runs, no)],
-      ],
-      [[ANYTIME], []],
-    );
-  }
-
   /** The values a variable can hold: its first one and each later assignment. */
   function variable(node, env) {
     const name = node.name.getText();
-    let held = node.initializer ? evaluate(node.initializer, env) : null;
-    const visit = (child) => {
-      ts.forEachChild(child, visit);
-      if (!isAssignment(child) || child.left.getText() !== name) return;
-      const [yes, no] = conditionsAround(child, env);
-      const next = when(yes, evaluate(child.right, scopeAt(child, env)));
-      // Something may read the variable before an assignment outside any `if`.
-      const kept = child.parent.parent === env.block ? [ANYTIME] : no;
-      held = [...when(kept, held ?? NOTHING), ...next];
+    const first = node.initializer ? evaluate(node.initializer, env) : null;
+    if (!(node.parent.flags & ts.NodeFlags.Let))
+      return first ?? always(unknown(`${env.id}:${name}`));
+
+    // Every value it holds where the block ends or is left.
+    const held = [];
+    const assign = (assignment, live) => {
+      if (assignment.left.getText() !== name) return live;
+      // Something may read the variable before an assignment that stands directly
+      // in its block.
+      if (assignment.parent.parent === env.block)
+        held.push(...live.filter(({ v }) => !isNothing(v)));
+      const value = evaluate(assignment.right, scopeAt(assignment, env));
+      return given(
+        value,
+        live.map(({ c }) => c),
+      );
     };
-    if (node.parent.flags & ts.NodeFlags.Let) visit(node.parent.parent.parent);
-    return held ?? always(unknown(`${env.id}:${name}`));
+    const { statements = [env.block] } = env.block;
+    const end = statements.reduce(
+      (live, child) => follow(child, env, live, { assign, exits: held }, held),
+      first ?? NOTHING,
+    );
+    return unique([...held, ...end]);
+  }
+
+  function assignmentsIn(node) {
+    const found = isAssignment(node) ? [node] : [];
+    ts.forEachChild(node, (child) => void found.push(...assignmentsIn(child)));
+    return found;
   }
 
   /** Declares what a block holds, without entering nested blocks or functions. */
@@ -421,6 +421,9 @@ export function findTextPairs(sources) {
   }
   const get = (alts, key) => chain(alts, (v) => read1(v, key));
 
+  const namesOf = (alts) =>
+    alts.flatMap(({ v }) => (v.kind === "lit" ? [] : (v.names?.() ?? [null])));
+
   function objectValue(node, env) {
     return {
       kind: "object",
@@ -429,9 +432,7 @@ export function findTextPairs(sources) {
         ...new Set(
           node.properties.flatMap((p) => {
             if (ts.isSpreadAssignment(p))
-              return evaluate(p.expression, env).flatMap(({ v }) =>
-                v.kind === "lit" ? [] : (v.names?.() ?? [null]),
-              );
+              return namesOf(evaluate(p.expression, env));
             return ts.isComputedPropertyName(p.name) ? [null] : [p.name.text];
           }),
         ),
@@ -720,41 +721,55 @@ export function findTextPairs(sources) {
     if (!ts.isBlock(body)) return evaluate(body, env);
     hoist(body, env);
     const returns = [];
-    const after = follow(body, env, [ANYTIME], returns, []);
-    return unique([...returns, ...when(after, NOTHING)]);
+    const after = follow(body, env, NOTHING, { returns });
+    return unique([...returns, ...after]);
   }
 
   /**
-   * Follows a statement that runs under `live` conditions, collects what it
-   * returns, and gives the conditions under which the next statement runs.
+   * Follows a statement and gives the alternatives that reach the next one.
+   * `live` holds those that reach this one: a value (what a variable holds, when
+   * `assign` is there to change it) and its conditions. What is returned goes to
+   * `returns`, and what leaves early to `exits`.
    */
-  function follow(node, env, live, returns, breaks) {
+  function follow(node, env, live, to, breaks = []) {
     if (!live.length) return live;
-    const next = (child, conditions, out = breaks) =>
-      follow(child, env, conditions, returns, out);
-    const all = (statements, conditions, out) =>
-      statements.reduce((from, child) => next(child, from, out), conditions);
+    const { returns = [], exits = [], assign } = to;
+    const next = (child, from, out = breaks) =>
+      follow(child, env, from, to, out);
+    const all = (statements, from, out) =>
+      statements.reduce((state, child) => next(child, state, out), from);
     const local = scopeAt(node, env);
 
     if (ts.isReturnStatement(node)) {
       const value = node.expression
         ? evaluate(node.expression, local)
         : NOTHING;
-      returns.push(...when(live, value));
+      returns.push(
+        ...when(
+          live.map(({ c }) => c),
+          value,
+        ),
+      );
+    }
+    if (
+      ts.isReturnStatement(node) ||
+      ts.isThrowStatement(node) ||
+      ts.isContinueStatement(node)
+    ) {
+      exits.push(...live);
       return [];
     }
-    if (ts.isThrowStatement(node) || ts.isContinueStatement(node)) return [];
     if (ts.isBreakStatement(node)) {
       breaks.push(...live);
       return [];
     }
     if (ts.isBlock(node)) return all(node.statements, live);
     if (ts.isIfStatement(node)) {
-      if (!leaves(node)) return live;
+      if (!leaves(node) && !assign) return live;
       const [yes, no] = test(node.expression, local);
-      const otherwise = both(live, no);
+      const otherwise = given(live, no);
       return [
-        ...next(node.thenStatement, both(live, yes)),
+        ...next(node.thenStatement, given(live, yes)),
         ...(node.elseStatement
           ? next(node.elseStatement, otherwise)
           : otherwise),
@@ -768,25 +783,40 @@ export function findTextPairs(sources) {
           ? equality(node.expression, clause.expression, local)
           : null,
       );
-      const none = tests.reduce((c, t) => (t ? both(c, t[1]) : c), live);
+      const none = tests.reduce((c, t) => (t ? given(c, t[1]) : c), live);
       let through = [];
       let left = live;
       clauses.forEach((clause, i) => {
-        const enters = tests[i] ? both(left, tests[i][0]) : none;
-        if (tests[i]) left = both(left, tests[i][1]);
+        const enters = tests[i] ? given(left, tests[i][0]) : none;
+        if (tests[i]) left = given(left, tests[i][1]);
         through = all(clause.statements, [...through, ...enters], out);
       });
       return [...out, ...through, ...(tests.includes(null) ? [] : none)];
     }
-    if (ts.isTryStatement(node)) {
-      const done = [
-        ...next(node.tryBlock, live),
-        ...(node.catchClause ? next(node.catchClause.block, live) : []),
+    if (
+      assign &&
+      ts.isExpressionStatement(node) &&
+      isAssignment(node.expression)
+    )
+      return assign(node.expression, live);
+    // Elsewhere, such as in a loop, `try` or a nested function, an assignment may
+    // or may not have run.
+    if (assign)
+      live = [
+        ...live,
+        ...assignmentsIn(node).flatMap((found) => assign(found, live)),
       ];
-      return node.finallyBlock ? next(node.finallyBlock, done) : done;
+    const inside = (child, out = breaks) =>
+      follow(child, env, live, { returns, exits }, out);
+    if (ts.isTryStatement(node)) {
+      const done = [node.tryBlock, node.catchClause?.block].flatMap((block) =>
+        block ? inside(block) : [],
+      );
+      if (!node.finallyBlock) return done;
+      return inside(node.finallyBlock).length ? done : [];
     }
-    if (ts.isIterationStatement(node, false)) next(node.statement, live, []);
-    if (ts.isLabeledStatement(node)) next(node.statement, live, []);
+    if (ts.isIterationStatement(node, false) || ts.isLabeledStatement(node))
+      inside(node.statement, []);
     return live;
   }
 
@@ -896,7 +926,13 @@ export function findTextPairs(sources) {
     const prop = propsOf({ node, env });
     if (ts.isJsxFragment(node)) return render(prop("children"), on);
     const { tagName, attributes } = node.openingElement ?? node;
-    const props = always({ kind: "object", get: prop });
+    const names = () =>
+      attributes.properties.flatMap((attribute) =>
+        ts.isJsxSpreadAttribute(attribute)
+          ? namesOf(evaluate(attribute.expression, env))
+          : [attribute.name.getText()],
+      );
+    const props = always({ kind: "object", names, get: prop });
 
     for (const { v: tag, c } of evaluate(tagName, env)) {
       const conditions = join(on.c, c);
@@ -988,10 +1024,9 @@ export function findTextPairs(sources) {
         render(prop("children"), next);
         for (const attribute of attributes.properties) {
           if (ts.isJsxSpreadAttribute(attribute)) {
-            for (const { v } of evaluate(attribute.expression, env))
-              for (const key of v.names?.() ?? [])
-                if (key && !isDrawn(key))
-                  renderPassed(key, prop(key), next, node);
+            for (const key of namesOf(evaluate(attribute.expression, env)))
+              if (key && !isDrawn(key))
+                renderPassed(key, prop(key), next, node);
             continue;
           }
           const name = attribute.name.getText();
