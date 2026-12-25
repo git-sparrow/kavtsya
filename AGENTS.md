@@ -36,8 +36,9 @@ The stack serves the product and the learning goal; it is not fixed. When anothe
 
 ## Product principles
 
-The bar for every change. When these collide, resolve in priority order: **security & data integrity → logical consistency → UX → architectural elegance → speed**.
+The Customer came for coffee: earning a Зернятко takes no effort, progress is there for whoever wants to look, and the complexity is ours to carry. That is the bar for every change. When the principles below collide, resolve in priority order: **security & data integrity → logical consistency → UX → architectural elegance → speed**.
 
+- **Feels like magic** = it happens on its own, and forgetting a step is safe. Automate by default. When a barista, Customer or CafeOwner forgets, take the safe outcome for them, warn before it happens, and let one tap change it. Checks stay out of sight until someone must decide.
 - **Simple** = fewest *concepts* the user must hold, not fewest screens. Prefer one obvious path over three configurable ones.
 - **Role-aware** = each Mode shows only what that role needs, in that role's language — no role sees another's clutter or terminology (ADR 0015).
 - **Considered** = nothing is left to chance: consistent spacing/typography; every interaction has *designed* loading, empty, error, and success states; and accessibility is treated as craft — state changes are announced, type scales, contrast and touch targets are generous.
