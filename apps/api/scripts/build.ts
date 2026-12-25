@@ -10,6 +10,7 @@ export const entryPoints = [
   "src/index.ts",
   "scripts/migrate.ts",
   "scripts/delete-account.ts",
+  "scripts/repeat-deletions.ts",
   "scripts/generate-fortunes.ts",
   "scripts/prune-push-receipts.ts",
   "scripts/prune-expired-sessions.ts",

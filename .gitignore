@@ -52,6 +52,8 @@ android/app/build/
 Thumbs.db
 
 # ---- Misc ----
+# Ids of deleted accounts, listed during a recovery (docs/deploy.md)
+deletions.json
 # Dev servers this checkout started (scripts/dev.mjs)
 .dev/
 coverage/

@@ -14,7 +14,7 @@ import type { AuthedEnv } from "../require-user";
  */
 export function registerMeRoutes(
   app: Hono<AuthedEnv>,
-  { db, clock, auth }: AppDeps,
+  { db, clock, auth, recordDeletion }: AppDeps,
 ): void {
   // The account foundation every later slice builds on: who am I? (The 401 for
   // a missing session is the guard's, not this handler's — #51.) `roles`/`cafes`
@@ -59,13 +59,14 @@ export function registerMeRoutes(
   // In-app account deletion (#81, ADR 0014, App Store Guideline 5.1.1(v)):
   // tombstone the account, archive the Cafés it owns. Never blocked — not by
   // owning a Café (ADR 0014 rejected requiring a transfer first; that stays
-  // post-v1, #160) and not by anything else, because a legally required exit
-  // that can be refused is not an exit. Permanent and immediate: 204, and by
+  // post-v1, #160) and not by any other rule, because a legally required exit
+  // that can be refused is not an exit. The one failure is temporary: a deletion
+  // that can't be recorded outside the database is a 500 to retry (ADR 0014). Permanent and immediate: 204, and by
   // the time it returns the session that sent it no longer exists.
   app.delete("/api/me", async (c) => {
     const user = c.get("user");
 
-    await deleteAccount(db, user.id, clock.now(), auth);
+    await deleteAccount(db, user.id, clock.now(), auth, recordDeletion);
     return c.body(null, 204);
   });
 }

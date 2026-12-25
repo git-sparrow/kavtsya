@@ -4,6 +4,7 @@ import { signInCodeSchema } from "@kavtsya/shared";
 import { z } from "zod";
 
 const credential = z.string().trim().min(1);
+const r2Credential = z.string().regex(/^[\w-]+$/);
 const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -20,6 +21,19 @@ const envSchema = z.object({
   GOOGLE_IOS_CLIENT_ID: credential.optional(),
   RESEND_API_KEY: z.string().trim().min(1).optional(),
   SIGN_IN_EMAIL_FROM: z.string().trim().min(1).optional(),
+  // Where account deletions are recorded outside the database (ADR 0014).
+  // Strict, because a path in either of the first two would store records under
+  // keys that recovery does not look for.
+  DELETIONS_R2_ENDPOINT_URL: z
+    .string()
+    .regex(/^https:\/\/[a-f0-9]{32}(\.eu)?\.r2\.cloudflarestorage\.com$/)
+    .optional(),
+  DELETIONS_R2_BUCKET: z
+    .string()
+    .regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/)
+    .optional(),
+  DELETIONS_R2_ACCESS_KEY_ID: r2Credential.optional(),
+  DELETIONS_R2_SECRET_ACCESS_KEY: r2Credential.optional(),
   DATABASE_URL: z.string().url(),
   PORT: z.coerce.number().int().positive().default(3000),
   // Better Auth signs sessions with this; must be high-entropy (≥32 chars).
@@ -85,6 +99,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
     APPLE_PRIVATE_KEY: privateKey,
     GOOGLE_WEB_CLIENT_ID: webClientId,
     GOOGLE_IOS_CLIENT_ID: iosClientId,
+    DELETIONS_R2_ENDPOINT_URL: endpoint,
+    DELETIONS_R2_BUCKET: bucket,
+    DELETIONS_R2_ACCESS_KEY_ID: accessKeyId,
+    DELETIONS_R2_SECRET_ACCESS_KEY: secretAccessKey,
     ...env
   } = parseEnv(
     envSchema
@@ -117,7 +135,18 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
         (env) =>
           env.NODE_ENV !== "production" || env.DEV_SIGN_IN_CODE === undefined,
         "DEV_SIGN_IN_CODE is forbidden in production",
-      ),
+      )
+      .refine((env) => {
+        const missing = [
+          env.DELETIONS_R2_ENDPOINT_URL,
+          env.DELETIONS_R2_BUCKET,
+          env.DELETIONS_R2_ACCESS_KEY_ID,
+          env.DELETIONS_R2_SECRET_ACCESS_KEY,
+        ].filter((value) => !value).length;
+        return (
+          missing === 0 || (missing === 4 && env.NODE_ENV !== "production")
+        );
+      }, "Set all four DELETIONS_R2_ variables together; production requires them"),
     source,
   );
   return {
@@ -126,6 +155,10 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env) {
       teamId && keyId && privateKey ? { teamId, keyId, privateKey } : undefined,
     google:
       webClientId && iosClientId ? { webClientId, iosClientId } : undefined,
+    deletionJournal:
+      endpoint && bucket && accessKeyId && secretAccessKey
+        ? { endpoint, bucket, accessKeyId, secretAccessKey }
+        : undefined,
   };
 }
 

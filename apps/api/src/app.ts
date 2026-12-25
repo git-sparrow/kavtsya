@@ -5,6 +5,7 @@ import { isTombstoned } from "./account-deletion";
 import type { Auth, AuthSession, AuthUser } from "./auth";
 import type { Clock } from "./clock";
 import type { Database } from "./db";
+import type { RecordDeletion } from "./deletion-journal";
 import type { PlatformConfig } from "./platform-config";
 import type { PushProvider } from "./push";
 import { requireUser } from "./require-user";
@@ -37,6 +38,8 @@ export interface AppDeps {
   qrTokenSecret: string;
   /** The push transport (#24) — Expo in production, a fake under test. */
   pushProvider: PushProvider;
+  /** Where account deletions are recorded outside the database (ADR 0014). */
+  recordDeletion: RecordDeletion;
   /**
    * The Platform-config reader (#54). Injected rather than imported so its read
    * cache belongs to this app instance: one in production, a fresh one per test

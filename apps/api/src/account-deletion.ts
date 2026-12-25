@@ -1,6 +1,7 @@
 import type { DeletionPreview, OwnedCafeClosure } from "@kavtsya/shared";
 import type { Auth } from "./auth";
 import type { Database } from "./db";
+import type { RecordDeletion } from "./deletion-journal";
 import { countCustomersHoldingBeans, listBalances } from "./purchases";
 
 /**
@@ -56,6 +57,30 @@ export async function deletionPreview(
 }
 
 /**
+ * Delete a live account: record it outside the database, tombstone it, then
+ * revoke its Apple tokens. An account that cannot be recorded is not deleted,
+ * because restoring a backup would bring it back (ADR 0014). False when there
+ * was no such live account.
+ */
+export async function deleteAccount(
+  db: Database,
+  userId: string,
+  now: Date,
+  auth: Auth,
+  recordDeletion: RecordDeletion,
+  confirmedEmail?: string,
+): Promise<boolean> {
+  const { revokeAppleTokens } = await auth.$context;
+  const tokens = await tombstoneAccount(db, userId, now, {
+    recordDeletion,
+    confirmedEmail,
+  });
+  if (!tokens) return false;
+  await revokeAppleTokens(tokens);
+  return true;
+}
+
+/**
  * Tombstone the account and archive every Café it owns — one transaction, so an
  * account is never half-deleted (identities gone but the Café still scanning).
  *
@@ -89,16 +114,19 @@ export async function deletionPreview(
  * Café). The owner-only reads — program config, analytics, campaigns — need no
  * such filter, because the only account that can reach them is the one this
  * function just tombstoned.
+ *
+ * Returns the Apple tokens left to revoke, or null when it found no live account.
  */
-export async function deleteAccount(
+export async function tombstoneAccount(
   db: Database,
   userId: string,
   now: Date,
-  auth: Auth,
-  confirmedEmail?: string,
-): Promise<boolean> {
-  const { revokeAppleTokens } = await auth.$context;
-  const tokens = await db.begin(async (tx) => {
+  {
+    recordDeletion,
+    confirmedEmail,
+  }: { recordDeletion?: RecordDeletion; confirmedEmail?: string } = {},
+): Promise<string[] | null> {
+  return db.begin(async (tx) => {
     // Email support must still have exactly the confirmed mailbox at claim time.
     const mailbox =
       confirmedEmail === undefined
@@ -189,11 +217,11 @@ export async function deleteAccount(
       where "providerId" = 'apple' and "refreshToken" <> ''
     `;
     await tx`delete from "session" where "userId" = ${userId}`;
+    // Last, so that only a lost reply or a failed commit can leave a
+    // record without a deletion.
+    await recordDeletion?.(userId);
     return tokens.map(({ refreshToken }) => refreshToken);
   });
-  if (!tokens) return false;
-  await revokeAppleTokens(tokens);
-  return true;
 }
 
 /**
